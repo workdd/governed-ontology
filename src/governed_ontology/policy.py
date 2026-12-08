@@ -15,7 +15,7 @@ Why each piece exists (verified on PG16 + AGE 1.6.0, see docs/design.md):
   ``pg_has_role`` or other catalog functions from a schema of their own.
 * Access decisions use role membership, never a session setting, because any
   user can change their own settings. The point-in-time setting
-  ``ageguard.as_of`` is a view filter, not a security boundary.
+  ``governed_ontology.as_of`` is a view filter, not a security boundary.
 """
 
 from __future__ import annotations
@@ -23,42 +23,42 @@ from __future__ import annotations
 from .spec import Spec
 
 HELPERS = r"""
-CREATE SCHEMA IF NOT EXISTS ageguard;
+CREATE SCHEMA IF NOT EXISTS governed_ontology;
 
-CREATE OR REPLACE FUNCTION ageguard.prop(p ag_catalog.agtype, k text) RETURNS text
+CREATE OR REPLACE FUNCTION governed_ontology.prop(p ag_catalog.agtype, k text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $f$
   SELECT nullif(ag_catalog.agtype_access_operator(
            VARIADIC ARRAY[p, to_json(k)::text::ag_catalog.agtype])::text, 'null')
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.as_of() RETURNS timestamptz
+CREATE OR REPLACE FUNCTION governed_ontology.as_of() RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT coalesce(nullif(current_setting('ageguard.as_of', true), '')::timestamptz, now())
+  SELECT coalesce(nullif(current_setting('governed_ontology.as_of', true), '')::timestamptz, now())
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.acl_ok(p ag_catalog.agtype) RETURNS boolean
+CREATE OR REPLACE FUNCTION governed_ontology.acl_ok(p ag_catalog.agtype) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
   SELECT CASE
-    WHEN ageguard.prop(p, '_acl') IS NULL THEN true
+    WHEN governed_ontology.prop(p, '_acl') IS NULL THEN true
     ELSE EXISTS (SELECT 1 FROM pg_roles r
-                 WHERE r.rolname = ageguard.prop(p, '_acl')
+                 WHERE r.rolname = governed_ontology.prop(p, '_acl')
                    AND pg_has_role(current_user, r.oid, 'MEMBER'))
   END
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.valid_at(p ag_catalog.agtype, t timestamptz) RETURNS boolean
+CREATE OR REPLACE FUNCTION governed_ontology.valid_at(p ag_catalog.agtype, t timestamptz) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT (ageguard.prop(p, '_valid_from') IS NULL OR ageguard.prop(p, '_valid_from')::timestamptz <= t)
-     AND (ageguard.prop(p, '_valid_to')   IS NULL OR t < ageguard.prop(p, '_valid_to')::timestamptz)
+  SELECT (governed_ontology.prop(p, '_valid_from') IS NULL OR governed_ontology.prop(p, '_valid_from')::timestamptz <= t)
+     AND (governed_ontology.prop(p, '_valid_to')   IS NULL OR t < governed_ontology.prop(p, '_valid_to')::timestamptz)
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.row_ok(p ag_catalog.agtype) RETURNS boolean
+CREATE OR REPLACE FUNCTION governed_ontology.row_ok(p ag_catalog.agtype) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT ageguard.acl_ok(p) AND ageguard.valid_at(p, ageguard.as_of())
+  SELECT governed_ontology.acl_ok(p) AND governed_ontology.valid_at(p, governed_ontology.as_of())
 $f$;
 
-GRANT USAGE ON SCHEMA ageguard TO PUBLIC;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA ageguard TO PUBLIC;
+GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA governed_ontology TO PUBLIC;
 """
 
 
@@ -94,8 +94,8 @@ def _policy(schema: str, table: str, using: str) -> list[str]:
     t = f"{qi(schema)}.{qi(table)}"
     return [
         f"ALTER TABLE {t} ENABLE ROW LEVEL SECURITY;",
-        f"DROP POLICY IF EXISTS ageguard_read ON {t};",
-        f"CREATE POLICY ageguard_read ON {t} FOR SELECT USING ({using});",
+        f"DROP POLICY IF EXISTS governed_ontology_read ON {t};",
+        f"CREATE POLICY governed_ontology_read ON {t} FOR SELECT USING ({using});",
     ]
 
 
@@ -107,7 +107,7 @@ def render(spec: Spec, transaction: bool = True) -> str:
         f"AND EXISTS (SELECT 1 FROM {vparent} v WHERE v.id OPERATOR(ag_catalog.=) end_id)"
     )
     readers = sorted({r for l in spec.labels.values() for r in l.readers} | set(spec.vle_roles))
-    out: list[str] = [f"-- ageguard policy for graph {g}, ontology version {spec.version}"]
+    out: list[str] = [f"-- governed_ontology policy for graph {g}, ontology version {spec.version}"]
     if transaction:
         out.append("BEGIN;")
     out.append(HELPERS)
@@ -126,15 +126,15 @@ def render(spec: Spec, transaction: bool = True) -> str:
         out.append(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {qi(g)}.{qi(label.name)} FROM PUBLIC;")
         for role in label.readers:
             out.append(f"GRANT SELECT ON {qi(g)}.{qi(label.name)} TO {qi(role)};")
-        using = "ageguard.row_ok(properties)"
+        using = "governed_ontology.row_ok(properties)"
         if label.is_edge:
             using += f" AND {endpoints}"
         out += _policy(g, label.name, using)
 
     out.append("-- parent tables: re-check the child's privilege, catches MATCH (n) and ()-[e]->()")
-    out += _policy(g, "_ag_label_vertex", "has_table_privilege(tableoid, 'SELECT') AND ageguard.row_ok(properties)")
+    out += _policy(g, "_ag_label_vertex", "has_table_privilege(tableoid, 'SELECT') AND governed_ontology.row_ok(properties)")
     out += _policy(
-        g, "_ag_label_edge", f"has_table_privilege(tableoid, 'SELECT') AND ageguard.row_ok(properties) AND {endpoints}"
+        g, "_ag_label_edge", f"has_table_privilege(tableoid, 'SELECT') AND governed_ontology.row_ok(properties) AND {endpoints}"
     )
 
     out.append(

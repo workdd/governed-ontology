@@ -19,9 +19,9 @@ import psycopg
 from .spec import Spec
 
 SCHEMA = r"""
-CREATE SCHEMA IF NOT EXISTS ageguard;
+CREATE SCHEMA IF NOT EXISTS governed_ontology;
 
-CREATE TABLE IF NOT EXISTS ageguard.ontology_version (
+CREATE TABLE IF NOT EXISTS governed_ontology.ontology_version (
   graph text NOT NULL,
   version int NOT NULL,
   spec jsonb NOT NULL,
@@ -32,17 +32,17 @@ CREATE TABLE IF NOT EXISTS ageguard.ontology_version (
   PRIMARY KEY (graph, version)
 );
 
-CREATE TABLE IF NOT EXISTS ageguard.ontology_approval (
+CREATE TABLE IF NOT EXISTS governed_ontology.ontology_approval (
   graph text NOT NULL,
   version int NOT NULL,
   approver text NOT NULL DEFAULT current_user,
   decided_at timestamptz NOT NULL DEFAULT now(),
   comment text,
   PRIMARY KEY (graph, version, approver),
-  FOREIGN KEY (graph, version) REFERENCES ageguard.ontology_version (graph, version)
+  FOREIGN KEY (graph, version) REFERENCES governed_ontology.ontology_version (graph, version)
 );
 
-CREATE TABLE IF NOT EXISTS ageguard.apply_log (
+CREATE TABLE IF NOT EXISTS governed_ontology.apply_log (
   graph text NOT NULL,
   version int NOT NULL,
   applied_by text NOT NULL DEFAULT current_user,
@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS ageguard.apply_log (
 """
 
 TRIGGERS = r"""
-CREATE OR REPLACE FUNCTION ageguard.tg_version_insert() RETURNS trigger
+CREATE OR REPLACE FUNCTION governed_ontology.tg_version_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
   NEW.proposed_by := current_user;
@@ -63,24 +63,24 @@ BEGIN
   IF NEW.spec->>'graph' IS DISTINCT FROM NEW.graph OR (NEW.spec->>'version')::int IS DISTINCT FROM NEW.version THEN
     RAISE EXCEPTION 'spec graph/version do not match the row';
   END IF;
-  IF ageguard.max_version(NEW.graph) >= NEW.version THEN
+  IF governed_ontology.max_version(NEW.graph) >= NEW.version THEN
     RAISE EXCEPTION 'version % of % is not newer than existing versions', NEW.version, NEW.graph;
   END IF;
   RETURN NEW;
 END $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.max_version(g text) RETURNS int
+CREATE OR REPLACE FUNCTION governed_ontology.max_version(g text) RETURNS int
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT coalesce(max(version), 0) FROM ageguard.ontology_version WHERE graph = g
+  SELECT coalesce(max(version), 0) FROM governed_ontology.ontology_version WHERE graph = g
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.tg_approval_check() RETURNS trigger
+CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE v record;
 BEGIN
   NEW.approver := current_user;
   NEW.decided_at := now();
-  SELECT * INTO v FROM ageguard.version_info(NEW.graph, NEW.version);
+  SELECT * INTO v FROM governed_ontology.version_info(NEW.graph, NEW.version);
   IF v.status IS NULL THEN
     RAISE EXCEPTION 'no version % of %', NEW.version, NEW.graph;
   END IF;
@@ -99,42 +99,42 @@ BEGIN
   RETURN NEW;
 END $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.version_info(g text, ver int)
+CREATE OR REPLACE FUNCTION governed_ontology.version_info(g text, ver int)
 RETURNS TABLE (status text, proposed_by text, spec jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT status, proposed_by, spec FROM ageguard.ontology_version WHERE graph = g AND version = ver
+  SELECT status, proposed_by, spec FROM governed_ontology.ontology_version WHERE graph = g AND version = ver
 $f$;
 
-CREATE OR REPLACE FUNCTION ageguard.tg_approval_certify() RETURNS trigger
+CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_certify() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE need int; have int;
 BEGIN
   SELECT coalesce((spec->'governance'->>'min_approvals')::int, 1) INTO need
-    FROM ageguard.ontology_version WHERE graph = NEW.graph AND version = NEW.version;
-  SELECT count(*) INTO have FROM ageguard.ontology_approval WHERE graph = NEW.graph AND version = NEW.version;
+    FROM governed_ontology.ontology_version WHERE graph = NEW.graph AND version = NEW.version;
+  SELECT count(*) INTO have FROM governed_ontology.ontology_approval WHERE graph = NEW.graph AND version = NEW.version;
   IF have >= need THEN
-    UPDATE ageguard.ontology_version SET status = 'superseded'
+    UPDATE governed_ontology.ontology_version SET status = 'superseded'
       WHERE graph = NEW.graph AND status = 'certified' AND version < NEW.version;
-    UPDATE ageguard.ontology_version SET status = 'certified', certified_at = now()
+    UPDATE governed_ontology.ontology_version SET status = 'certified', certified_at = now()
       WHERE graph = NEW.graph AND version = NEW.version;
   END IF;
   RETURN NULL;
 END $f$;
 
-DROP TRIGGER IF EXISTS version_insert ON ageguard.ontology_version;
-CREATE TRIGGER version_insert BEFORE INSERT ON ageguard.ontology_version
-  FOR EACH ROW EXECUTE FUNCTION ageguard.tg_version_insert();
-DROP TRIGGER IF EXISTS approval_check ON ageguard.ontology_approval;
-CREATE TRIGGER approval_check BEFORE INSERT ON ageguard.ontology_approval
-  FOR EACH ROW EXECUTE FUNCTION ageguard.tg_approval_check();
-DROP TRIGGER IF EXISTS approval_certify ON ageguard.ontology_approval;
-CREATE TRIGGER approval_certify AFTER INSERT ON ageguard.ontology_approval
-  FOR EACH ROW EXECUTE FUNCTION ageguard.tg_approval_certify();
+DROP TRIGGER IF EXISTS version_insert ON governed_ontology.ontology_version;
+CREATE TRIGGER version_insert BEFORE INSERT ON governed_ontology.ontology_version
+  FOR EACH ROW EXECUTE FUNCTION governed_ontology.tg_version_insert();
+DROP TRIGGER IF EXISTS approval_check ON governed_ontology.ontology_approval;
+CREATE TRIGGER approval_check BEFORE INSERT ON governed_ontology.ontology_approval
+  FOR EACH ROW EXECUTE FUNCTION governed_ontology.tg_approval_check();
+DROP TRIGGER IF EXISTS approval_certify ON governed_ontology.ontology_approval;
+CREATE TRIGGER approval_certify AFTER INSERT ON governed_ontology.ontology_approval
+  FOR EACH ROW EXECUTE FUNCTION governed_ontology.tg_approval_certify();
 
-REVOKE ALL ON ageguard.ontology_version, ageguard.ontology_approval, ageguard.apply_log FROM PUBLIC;
-GRANT USAGE ON SCHEMA ageguard TO PUBLIC;
-GRANT SELECT, INSERT ON ageguard.ontology_version, ageguard.ontology_approval TO PUBLIC;
-GRANT SELECT ON ageguard.apply_log TO PUBLIC;
+REVOKE ALL ON governed_ontology.ontology_version, governed_ontology.ontology_approval, governed_ontology.apply_log FROM PUBLIC;
+GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
+GRANT SELECT, INSERT ON governed_ontology.ontology_version, governed_ontology.ontology_approval TO PUBLIC;
+GRANT SELECT ON governed_ontology.apply_log TO PUBLIC;
 """
 
 
@@ -151,7 +151,7 @@ def install(conn: psycopg.Connection) -> None:
 def propose(conn: psycopg.Connection, spec: Spec) -> None:
     try:
         conn.execute(
-            "INSERT INTO ageguard.ontology_version (graph, version, spec) VALUES (%s, %s, %s::jsonb)",
+            "INSERT INTO governed_ontology.ontology_version (graph, version, spec) VALUES (%s, %s, %s::jsonb)",
             (spec.graph, spec.version, json.dumps(spec.to_dict())),
         )
     except psycopg.errors.RaiseException as e:
@@ -161,7 +161,7 @@ def propose(conn: psycopg.Connection, spec: Spec) -> None:
 def approve(conn: psycopg.Connection, graph: str, version: int, comment: str | None = None) -> str:
     try:
         conn.execute(
-            "INSERT INTO ageguard.ontology_approval (graph, version, comment) VALUES (%s, %s, %s)",
+            "INSERT INTO governed_ontology.ontology_approval (graph, version, comment) VALUES (%s, %s, %s)",
             (graph, version, comment),
         )
     except psycopg.errors.RaiseException as e:
@@ -173,7 +173,7 @@ def approve(conn: psycopg.Connection, graph: str, version: int, comment: str | N
 
 def status(conn: psycopg.Connection, graph: str, version: int) -> str:
     row = conn.execute(
-        "SELECT status FROM ageguard.ontology_version WHERE graph = %s AND version = %s", (graph, version)
+        "SELECT status FROM governed_ontology.ontology_version WHERE graph = %s AND version = %s", (graph, version)
     ).fetchone()
     if not row:
         raise GovernanceError(f"no version {version} of {graph}")
@@ -184,9 +184,9 @@ def versions(conn: psycopg.Connection, graph: str) -> list[dict]:
     rows = conn.execute(
         """SELECT v.version, v.status, v.proposed_by, v.proposed_at, v.certified_at,
                   coalesce(array_agg(a.approver ORDER BY a.decided_at) FILTER (WHERE a.approver IS NOT NULL), '{}'),
-                  (SELECT applied_at FROM ageguard.apply_log l WHERE l.graph = v.graph AND l.version = v.version)
-           FROM ageguard.ontology_version v
-           LEFT JOIN ageguard.ontology_approval a USING (graph, version)
+                  (SELECT applied_at FROM governed_ontology.apply_log l WHERE l.graph = v.graph AND l.version = v.version)
+           FROM governed_ontology.ontology_version v
+           LEFT JOIN governed_ontology.ontology_approval a USING (graph, version)
            WHERE v.graph = %s GROUP BY v.graph, v.version ORDER BY v.version""",
         (graph,),
     ).fetchall()
@@ -196,7 +196,7 @@ def versions(conn: psycopg.Connection, graph: str) -> list[dict]:
 
 def get_spec(conn: psycopg.Connection, graph: str, version: int) -> Spec:
     row = conn.execute(
-        "SELECT spec FROM ageguard.ontology_version WHERE graph = %s AND version = %s", (graph, version)
+        "SELECT spec FROM governed_ontology.ontology_version WHERE graph = %s AND version = %s", (graph, version)
     ).fetchone()
     if not row:
         raise GovernanceError(f"no version {version} of {graph}")
@@ -205,7 +205,7 @@ def get_spec(conn: psycopg.Connection, graph: str, version: int) -> Spec:
 
 def certified_to_apply(conn: psycopg.Connection, graph: str) -> Spec:
     row = conn.execute(
-        "SELECT version, spec FROM ageguard.ontology_version WHERE graph = %s AND status = 'certified'", (graph,)
+        "SELECT version, spec FROM governed_ontology.ontology_version WHERE graph = %s AND status = 'certified'", (graph,)
     ).fetchone()
     if not row:
         raise GovernanceError(f"{graph} has no certified version")
@@ -216,15 +216,15 @@ def certified_to_apply(conn: psycopg.Connection, graph: str) -> Spec:
 
 
 def applied_version(conn: psycopg.Connection, graph: str) -> int | None:
-    return conn.execute("SELECT max(version) FROM ageguard.apply_log WHERE graph = %s", (graph,)).fetchone()[0]
+    return conn.execute("SELECT max(version) FROM governed_ontology.apply_log WHERE graph = %s", (graph,)).fetchone()[0]
 
 
 def applied_spec(conn: psycopg.Connection, graph: str) -> Spec:
     v = applied_version(conn, graph)
     if v is None:
-        raise GovernanceError(f"{graph} has no applied version; run `ageguard apply` first")
+        raise GovernanceError(f"{graph} has no applied version; run `governed-ontology apply` first")
     return get_spec(conn, graph, v)
 
 
 def record_apply(conn: psycopg.Connection, spec: Spec) -> None:
-    conn.execute("INSERT INTO ageguard.apply_log (graph, version) VALUES (%s, %s)", (spec.graph, spec.version))
+    conn.execute("INSERT INTO governed_ontology.apply_log (graph, version) VALUES (%s, %s)", (spec.graph, spec.version))

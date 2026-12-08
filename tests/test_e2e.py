@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 import psycopg
 import pytest
 
-from ageguard import audit, db, governance, introspect, loader, snapshot
-from ageguard.cli import apply_spec
-from ageguard.spec import RowAcl, Spec, diff
+from governed_ontology import audit, db, governance, introspect, loader, snapshot
+from governed_ontology.cli import apply_spec
+from governed_ontology.spec import RowAcl, Spec, diff
 
 pytestmark = pytest.mark.integration
 
@@ -194,7 +194,7 @@ def test_governance_flow(database):
         # a client cannot forge the proposer or mark its own version certified
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             with conn.transaction(), db.as_role(conn, "editor"):
-                conn.execute("UPDATE ageguard.ontology_version SET status = 'certified'")
+                conn.execute("UPDATE governed_ontology.ontology_version SET status = 'certified'")
 
         with conn.transaction(), db.as_role(conn, "reviewer"):
             assert governance.approve(conn, "shopgraph", 1, "looks right") == "certified"

@@ -1,7 +1,7 @@
 """Copy the graph as it was at one instant into a new graph.
 
 Variable-length paths (``age_vle``) ignore RLS and therefore also ignore the
-``ageguard.as_of`` filter. When a trusted role needs path queries at a past
+``governed_ontology.as_of`` filter. When a trusted role needs path queries at a past
 instant, run them on a snapshot. Row ACLs (``_acl``) are kept, and the same
 spec's policy is applied to the snapshot graph.
 """

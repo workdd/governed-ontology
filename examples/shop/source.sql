@@ -1,4 +1,4 @@
--- Synthetic shop schema for the ageguard example. All data is made up.
+-- Synthetic shop schema for the governed-ontology example. All data is made up.
 CREATE SCHEMA IF NOT EXISTS shop;
 
 CREATE TABLE shop.customers (id int PRIMARY KEY, name text NOT NULL, region text NOT NULL, email text);
@@ -29,5 +29,5 @@ END $$;
 GRANT USAGE ON SCHEMA shop TO sales, support, finance;
 GRANT SELECT ON shop.customers, shop.products, shop.orders TO sales;
 GRANT SELECT ON shop.customers, shop.products TO support;
-GRANT SELECT (id, order_id) ON shop.payments TO support;   -- column-level only: ageguard warns
+GRANT SELECT (id, order_id) ON shop.payments TO support;   -- column-level only: governed-ontology warns
 GRANT SELECT ON shop.orders, shop.payments, shop.customers TO finance;

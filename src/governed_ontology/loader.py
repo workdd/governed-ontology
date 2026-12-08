@@ -27,8 +27,8 @@ from .spec import Label, Spec
 SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at")
 
 LOAD_LOG = """
-CREATE SCHEMA IF NOT EXISTS ageguard;
-CREATE TABLE IF NOT EXISTS ageguard.load_log (
+CREATE SCHEMA IF NOT EXISTS governed_ontology;
+CREATE TABLE IF NOT EXISTS governed_ontology.load_log (
   graph text NOT NULL,
   as_of timestamptz NOT NULL,
   loaded_by text NOT NULL DEFAULT current_user,
@@ -112,8 +112,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
 
     with graph_conn.transaction():
         graph_conn.execute(LOAD_LOG)
-        graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('ageguard.load.' || %s))", (g,))
-        last = graph_conn.execute("SELECT max(as_of) FROM ageguard.load_log WHERE graph = %s", (g,)).fetchone()[0]
+        graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (g,))
+        last = graph_conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s", (g,)).fetchone()[0]
         if last is not None and as_of <= last:
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
         db.ensure_graph(graph_conn, g)
@@ -190,7 +190,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     stats.bump("closed", label.name)
 
         graph_conn.execute(
-            "INSERT INTO ageguard.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",
+            "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",
             (g, as_of, ontology_version, json.dumps(stats.as_dict())),
         )
     return stats

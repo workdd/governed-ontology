@@ -28,7 +28,7 @@ def server():
     if not _docker_ok():
         pytest.skip("Docker is not available")
     port = _free_port()
-    name = f"ageguard-test-{uuid.uuid4().hex[:8]}"
+    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
     subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=test",
                     "-p", f"127.0.0.1:{port}:5432", IMAGE], check=True, capture_output=True)
     dsn = f"postgresql://postgres:test@127.0.0.1:{port}/postgres"

@@ -1,0 +1,107 @@
+graph: shopgraph
+version: 1
+source:
+  schema: shop
+governance:
+  approvers:
+  - ontology_owner
+  min_approvals: 1
+policy:
+  vle_roles:
+  - graph_admin
+labels:
+  Customers:
+    kind: vertex
+    source:
+      table: customers
+      key:
+      - id
+    properties:
+    - id
+    - name
+    - region
+    - email
+    readers:
+    - finance
+    - sales
+    - support
+    row_acl:
+      column: region
+      role: region_{value}
+  Orders:
+    kind: vertex
+    source:
+      table: orders
+      key:
+      - id
+    properties:
+    - id
+    - customer_id
+    - product_id
+    - quantity
+    readers:
+    - finance
+    - sales
+  Payments:
+    kind: vertex
+    source:
+      table: payments
+      key:
+      - id
+    properties:
+    - id
+    - order_id
+    - card_last4
+    readers:
+    - finance
+  Products:
+    kind: vertex
+    source:
+      table: products
+      key:
+      - id
+    properties:
+    - id
+    - name
+    - price
+    readers:
+    - sales
+    - support
+  ORDERS_CUSTOMER:
+    kind: edge
+    source:
+      table: orders
+      from: Orders
+      to: Customers
+      from_columns:
+      - id
+      to_columns:
+      - customer_id
+    readers:
+    - finance
+    - sales
+  ORDERS_PRODUCT:
+    kind: edge
+    source:
+      table: orders
+      from: Orders
+      to: Products
+      from_columns:
+      - id
+      to_columns:
+      - product_id
+    readers:
+    - finance
+    - sales
+  PAYMENTS_ORDER:
+    kind: edge
+    source:
+      table: payments
+      from: Payments
+      to: Orders
+      from_columns:
+      - id
+      to_columns:
+      - order_id
+    readers:
+    - finance

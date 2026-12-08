@@ -7,7 +7,7 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from ageguard.cli import main
+from governed_ontology.cli import main
 
 pytestmark = pytest.mark.integration
 

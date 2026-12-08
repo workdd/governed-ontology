@@ -85,5 +85,5 @@ def as_role(conn: psycopg.Connection, role: str, as_of: str | None = None) -> It
         raise RuntimeError("as_role must run inside a transaction")
     conn.execute(f"SET LOCAL ROLE {qi(role)}")
     if as_of:
-        conn.execute("SELECT set_config('ageguard.as_of', %s, true)", (as_of,))
+        conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
     yield

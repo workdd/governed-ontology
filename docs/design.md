@@ -1,4 +1,4 @@
-# ageguard 설계
+# governed-ontology 설계
 
 Apache AGE 그래프를 원본 관계형 DB에서 만들면서, 원본 DB의 권한과 시점 이력을 그래프까지 가져가는 도구입니다.
 
@@ -15,7 +15,7 @@ Apache AGE 그래프를 원본 관계형 DB에서 만들면서, 원본 DB의 권
 | 목표 | 원본 스키마에서 온톨로지 초안 생성 (테이블 → 노드 라벨, FK → 엣지 라벨) |
 | 목표 | 원본 DB의 테이블 SELECT 권한을 라벨 단위 읽기 권한으로 가져오기 |
 | 목표 | 행 단위 권한: 원본 컬럼 값으로 행마다 접근 role을 지정 |
-| 목표 | 유효 시점 이력: 적재할 때마다 바뀐 노드와 엣지를 새 버전으로 남기고, `SET ageguard.as_of` 하나로 과거 시점 그래프 조회 |
+| 목표 | 유효 시점 이력: 적재할 때마다 바뀐 노드와 엣지를 새 버전으로 남기고, `SET governed_ontology.as_of` 하나로 과거 시점 그래프 조회 |
 | 목표 | 온톨로지 버전관리: 제안, 승인, 확정 단계와 버전 diff. 확정된 버전만 적용 |
 | 목표 | 누수 검사: 각 role로 접속해 라벨 조회, 라벨 없는 조회, 엣지, 가변 길이 경로를 실행하고 기대치와 비교 |
 | 범위 밖 | LLM 기반 semantic FK 추론 (auto-ontology 같은 도구의 결과를 스펙으로 가져오는 방식으로 연결) |
@@ -35,7 +35,7 @@ Apache AGE 그래프를 원본 관계형 DB에서 만들면서, 원본 DB의 권
 
 - GUC(`SET app.tenant`) 기반 판정은 사용자가 값을 바꿀 수 있어 보안 경계가 되지 못합니다. 권한 판정은 `pg_has_role`, `has_table_privilege` 로 합니다
 - 부모 테이블 정책에서 `has_table_privilege(tableoid, 'SELECT')` 로 라벨별 권한을 판정할 수 있습니다
-- 시점(`ageguard.as_of`)은 보안 경계가 아니므로 GUC를 씁니다
+- 시점(`governed_ontology.as_of`)은 보안 경계가 아니므로 GUC를 씁니다
 - 구현 중 발견: 정책 보조 함수가 호출자의 `search_path` 로 실행되면, 자기 스키마를 가진 사용자가 가짜 `pg_has_role` 을 앞에 두어 행 권한과 승인 검사를 통과할 수 있었습니다. 모든 보조 함수와 트리거 함수에 `SET search_path = pg_catalog, pg_temp` 를 고정했고, 두 공격 모두 회귀 테스트로 남겼습니다
 - 가변 길이 경로를 허용한 role 도 끝 노드는 RLS 로 걸러집니다. 다만 경로 중간의 숨긴 노드는 거쳐 가므로 전체를 봐도 되는 role 에만 허용합니다
 
@@ -70,7 +70,7 @@ labels:
     readers: [sales]
 ```
 
-### 5.2 권한 정책 생성 (`ageguard policy render|apply`)
+### 5.2 권한 정책 생성 (`governed-ontology policy render|apply`)
 
 | 대상 | 생성하는 SQL |
 | --- | --- |
@@ -82,30 +82,30 @@ labels:
 
 행 ACL은 적재할 때 `_acl` 속성에 role 이름을 넣고, 정책은 그 role 의 멤버인지 확인합니다. 없는 role 이면 보이지 않습니다.
 
-### 5.3 시점 이력 (`ageguard load --as-of`)
+### 5.3 시점 이력 (`governed-ontology load --as-of`)
 
 - 노드와 엣지마다 `_key`, `_valid_from`, `_valid_to` 속성을 둡니다
 - 적재 시각 T에서 원본 상태와 현재 열린 버전을 비교합니다. 바뀐 행은 이전 버전을 T로 닫고 새 버전을 만듭니다. 없어진 행은 닫습니다. 끝 노드가 새 버전이 된 엣지는 새 버전 노드로 다시 연결합니다
 - 따라서 어느 시점 t에서든 키마다 노드 버전이 하나만 보이고, 엣지는 그 시점의 노드 버전끼리 연결됩니다
 - 적재 시각은 단조 증가해야 합니다. 적재 시점(트랜잭션 시간) 축은 `_loaded_at` 속성 자리만 둡니다
-- `SET ageguard.as_of = '...'` 가 없으면 현재 시각 기준입니다
-- `age_vle` 와 superuser 는 RLS 밖에 있으므로 시점 필터가 걸리지 않습니다. 가변 길이 경로가 필요하면 `ageguard snapshot --as-of` 로 시점 사본 그래프를 만듭니다
+- `SET governed_ontology.as_of = '...'` 가 없으면 현재 시각 기준입니다
+- `age_vle` 와 superuser 는 RLS 밖에 있으므로 시점 필터가 걸리지 않습니다. 가변 길이 경로가 필요하면 `governed-ontology snapshot --as-of` 로 시점 사본 그래프를 만듭니다
 
-### 5.4 온톨로지 버전 승인 (`ageguard ontology propose|approve|status|diff`)
+### 5.4 온톨로지 버전 승인 (`governed-ontology ontology propose|approve|status|diff`)
 
-- `ageguard` 스키마에 `ontology_version`, `ontology_approval`, `apply_log` 테이블
+- `governed_ontology` 스키마에 `ontology_version`, `ontology_approval`, `apply_log` 테이블
 - 승인자 신원은 DB 접속 role(`current_user`)입니다. 스스로 이름을 적는 방식이 아닙니다
 - 승인자는 `governance.approvers` role 의 멤버여야 하고, 제안자와 달라야 합니다. 승인 수가 `min_approvals` 에 도달하면 확정됩니다
 - `apply` 는 확정 버전만, 마지막 적용 버전보다 큰 버전만 받습니다
 - diff 는 라벨, 속성, readers 변경을 보여 주고, readers 가 늘어난 변경은 권한 확대로 따로 표시합니다
 
-### 5.5 원본 권한 가져오기 (`ageguard init`, `ageguard grants`)
+### 5.5 원본 권한 가져오기 (`governed-ontology init`, `governed-ontology grants`)
 
 - `init`: 원본 스키마의 테이블, PK, FK, 컬럼으로 스펙 초안을 만들고 readers 를 원본 권한에서 채웁니다
 - `grants`: 기존 스펙의 readers 를 원본 권한과 비교해 차이를 보여 줍니다
 - 컬럼 SELECT 권한이 없는 role 이 있으면 경고합니다 (속성 단위 숨김은 범위 밖)
 
-### 5.6 누수 검사 (`ageguard audit`)
+### 5.6 누수 검사 (`governed-ontology audit`)
 
 - owner 로 기대 가시 집합을 계산하고, 각 role 로 `SET ROLE` 한 뒤 네 가지 조회 경로를 실행해 비교합니다
 - 기대보다 많이 보이면 누수(실패), 적게 보이면 과차단(경고)

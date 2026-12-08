@@ -8,4 +8,4 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: docker pull apache/age:release_PG16_1.6.0
       - run: uv sync
-      - run: uv run pytest --cov=ageguard --cov-fail-under=80
+      - run: uv run pytest --cov=governed_ontology --cov-fail-under=80

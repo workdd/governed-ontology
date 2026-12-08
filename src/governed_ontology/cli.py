@@ -1,4 +1,4 @@
-"""ageguard command line."""
+"""governed-ontology command line."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from . import db, governance, introspect, loader, policy
 from . import snapshot as snapshot_mod
 from .spec import Spec, diff as spec_diff
 
-DSN = click.option("--dsn", envvar="AGEGUARD_DSN", required=True, help="Graph database (env AGEGUARD_DSN).")
+DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
 
 
 def _ts(value: str | None) -> datetime | None:
@@ -38,7 +38,7 @@ def main() -> None:
 
 
 @main.command()
-@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True, help="Source database.")
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True, help="Source database.")
 @click.option("--schema", default="public", show_default=True)
 @click.option("--graph", required=True)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
@@ -57,7 +57,7 @@ def init(source: str, schema: str, graph: str, output: str | None) -> None:
 
 
 @main.command()
-@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True)
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True)
 @click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
 def grants(source: str, spec_file: str) -> None:
     """Compare label readers with the source tables' SELECT grants."""
@@ -91,7 +91,7 @@ def ontology() -> None:
 @ontology.command()
 @DSN
 def install(dsn: str) -> None:
-    """Create the ageguard governance tables and triggers."""
+    """Create the governance tables and triggers."""
     with db.connect(dsn) as conn:
         governance.install(conn)
     click.echo("installed")
@@ -173,7 +173,7 @@ def render(spec_file: str) -> None:
 
 @main.command()
 @DSN
-@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True)
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True)
 @click.option("--graph", required=True)
 @click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),

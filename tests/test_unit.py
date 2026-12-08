@@ -3,11 +3,11 @@ from decimal import Decimal
 
 import pytest
 
-from ageguard import db, policy
-from ageguard.audit import _valid
-from ageguard.introspect import ForeignKey, Table, draft_spec, edge_name, label_name
-from ageguard.loader import _key, _payload
-from ageguard.spec import Spec, SpecError, diff
+from governed_ontology import db, policy
+from governed_ontology.audit import _valid
+from governed_ontology.introspect import ForeignKey, Table, draft_spec, edge_name, label_name
+from governed_ontology.loader import _key, _payload
+from governed_ontology.spec import Spec, SpecError, diff
 
 BASE = {
     "graph": "shopgraph",
@@ -87,14 +87,14 @@ def test_diff_added_and_removed_labels():
 def test_policy_covers_every_leak_path():
     sql = policy.render(Spec.from_dict(BASE))
     for label in ("Customer", "Order", "PLACED", "_ag_label_vertex", "_ag_label_edge"):
-        assert f'CREATE POLICY ageguard_read ON "shopgraph"."{label}"' in sql
+        assert f'CREATE POLICY governed_ontology_read ON "shopgraph"."{label}"' in sql
     assert sql.count("has_table_privilege(tableoid, 'SELECT')") == 2
     assert sql.count("v.id OPERATOR(ag_catalog.=) start_id") == 2  # PLACED and the edge parent
     assert "'age_vle', 'age_vertex_stats', 'age_graph_stats'" in sql
     assert "TO %I', f, 'admin')" in sql
     assert 'GRANT SELECT ON "shopgraph"."Customer" TO "sales";' in sql
     assert "app." not in sql  # no session-setting based access decisions
-    assert sql.startswith("-- ageguard") and "BEGIN;" in sql
+    assert sql.startswith("-- governed_ontology") and "BEGIN;" in sql
     assert "BEGIN;" not in policy.render(Spec.from_dict(BASE), transaction=False)
 
 
