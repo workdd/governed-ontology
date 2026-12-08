@@ -7,7 +7,7 @@
 3. **Pull request.** Reference the issue (`Closes #N`), say how you checked the change, and what reviewers should look at.
 4. **Checks.** CI runs the full test suite, including integration tests on PostgreSQL 16 + Apache AGE 1.6.0. It must pass.
 5. **Review.** [CodeRabbit](https://coderabbit.ai) reviews every pull request automatically and again on each push. Answer each comment: fix it, or reply why not. Reply `@coderabbitai` in a comment to ask it a question or `@coderabbitai review` to request a fresh review.
-6. **Merge.** A maintainer merges once CI is green and review comments are resolved.
+6. **Merge.** A maintainer merges once CI is green, CodeRabbit has posted a completed review for the latest commit, and its comments are resolved. CI passing with no comments is not enough: check that the review ran.
 
 ## Local setup
 

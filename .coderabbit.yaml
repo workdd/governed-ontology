@@ -23,8 +23,6 @@ reviews:
     auto_pause_after_reviewed_commits: 0
     drafts: false
     ignore_title_keywords: ["wip", "do not merge"]
-  path_filters:
-    - "!uv.lock"
   path_instructions:
     - path: "src/governed_ontology/policy.py"
       instructions: >-
