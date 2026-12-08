@@ -76,22 +76,22 @@ class ClaudeJudge:
                 fallbacks="default",
             )
         except anthropic.AuthenticationError:
-            raise RuntimeError("no Anthropic credentials: run `ant auth login` or set ANTHROPIC_API_KEY")
+            return Verdict(False, 0.0, "no Anthropic credentials (run `ant auth login` or set ANTHROPIC_API_KEY), not judged", name, True)
         except anthropic.RateLimitError:
-            return Verdict(False, 0.0, "rate limited, not judged", name)
+            return Verdict(False, 0.0, "rate limited, not judged", name, True)
         except anthropic.APIStatusError as e:
-            return Verdict(False, 0.0, f"API error {e.status_code}, not judged", name)
+            return Verdict(False, 0.0, f"API error {e.status_code}, not judged", name, True)
         except anthropic.APIConnectionError:
-            return Verdict(False, 0.0, "network error, not judged", name)
+            return Verdict(False, 0.0, "network error, not judged", name, True)
 
         if response.stop_reason == "refusal":
-            return Verdict(False, 0.0, "model declined, not judged", name)
+            return Verdict(False, 0.0, "model declined, not judged", name, True)
         text = next((b.text for b in response.content if b.type == "text"), None)
         if text is None or response.stop_reason == "max_tokens":
-            return Verdict(False, 0.0, "no answer, not judged", name)
+            return Verdict(False, 0.0, "no answer, not judged", name, True)
         try:
             data = json.loads(text)
             return Verdict(bool(data["related"]), max(0.0, min(1.0, float(data["confidence"]))),
                            str(data["reason"]), f"claude:{response.model}")
         except (ValueError, KeyError, TypeError):
-            return Verdict(False, 0.0, "unreadable answer, not judged", name)
+            return Verdict(False, 0.0, "unreadable answer, not judged", name, True)

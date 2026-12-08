@@ -38,9 +38,16 @@ _FAMILIES = {
 }
 
 
+# Fractional numbers become JSON floats in the graph, so distinct source values
+# can collapse into one key and attach a child to the wrong parent.
+_NO_KEY = ("numeric", "real", "double precision")
+
+
 def key_compatible(child_type: str, parent_type: str) -> bool:
     def family(t: str) -> str:
         return _FAMILIES.get(re.sub(r"\(.*\)", "", t).strip(), t)
+    if any(re.sub(r"\(.*\)", "", t).strip() in _NO_KEY for t in (child_type, parent_type)):
+        return False
     return family(child_type) == family(parent_type)
 
 
@@ -59,12 +66,12 @@ class Candidate:
 
     @property
     def inclusion(self) -> float:
-        return round(self.contained / self.distinct, 4) if self.distinct else 0.0
+        return self.contained / self.distinct if self.distinct else 0.0
 
     def evidence(self) -> dict[str, Any]:
         ev: dict[str, Any] = {
             "method": self.method,
-            "inclusion": self.inclusion,
+            "inclusion": round(self.inclusion, 4),
             "values_checked": self.distinct,
         }
         if self.verdict:
@@ -85,6 +92,7 @@ class Verdict:
     confidence: float
     reason: str
     judge: str
+    failed: bool = False  # not judged (error, refusal, no answer); reason is ours, not the model's
 
 
 class Judge(Protocol):
@@ -113,7 +121,7 @@ def singular(name: str) -> str:
 
 
 def name_matches(column: str, parent: str, key: str) -> bool:
-    col = column.lower()
+    col, key = column.lower(), key.lower()
     stems = {parent.lower(), singular(parent.lower())}
     forms = set()
     for stem in stems:
@@ -205,7 +213,9 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             if c.verdict.related and c.verdict.confidence >= opts.min_confidence:
                 c.accepted = True
             else:
-                c.reason = f"judge: {c.verdict.reason}"
+                # model text stays in the evidence only, not in logs
+                c.reason = (f"judge: {c.verdict.reason}" if c.verdict.failed
+                            else f"judge: not related (confidence {c.verdict.confidence:.2f})")
 
     # one target per column: keep the best accepted candidate
     best: dict[tuple[str, str], Candidate] = {}

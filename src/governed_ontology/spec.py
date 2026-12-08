@@ -217,6 +217,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
         a, b = old.labels.get(name), new.labels.get(name)
         if a is None:
             detail = f"{b.kind} from {b.table}, readers={b.readers}"
+            if b.kind == "edge":
+                detail += f", {_ends(b)}"
             if b.inferred:
                 detail += f", evidence={_evidence_str(b.inferred)}"
             out.append(Change("added", name, detail, bool(b.readers), inferred=bool(b.inferred)))
@@ -254,7 +256,7 @@ def diff(old: Spec, new: Spec) -> list[Change]:
 
 
 def _evidence_str(ev: dict[str, Any]) -> str:
-    keys = ("method", "inclusion", "values_checked", "confidence")
+    keys = ("method", "inclusion", "values_checked", "judge", "confidence", "reason")
     return ", ".join(f"{k}={ev[k]}" for k in keys if k in ev)
 
 

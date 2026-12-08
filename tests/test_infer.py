@@ -45,7 +45,8 @@ def test_infer_on_shop(database):
     assert ref.method == "value_only" and ref.accepted and ref.verdict.judge == "fake"
     # the same values also fit reviews.id; the judge rejects that
     self_ref = by[("reviews", "written_by", "reviews")]
-    assert not self_ref.accepted and "coincidence" in self_ref.reason
+    # the model's own words stay in the evidence, not in the logged reason
+    assert not self_ref.accepted and self_ref.reason == "judge: not related (confidence 0.20)"
     # declared foreign keys are not candidates; quantity has too few values for a name-less guess
     assert ("orders", "customer_id", "customers") not in by
     assert not by[("orders", "quantity", "customers")].accepted
@@ -161,7 +162,10 @@ def test_claude_judge_api_errors():
     req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
     err = anthropic.APIConnectionError(request=req)
     v = ClaudeJudge(client=FakeClient(error=err)).judge(c, child, parent, None)
-    assert not v.related and "network" in v.reason
+    assert not v.related and v.failed and "network" in v.reason
+    auth = anthropic.AuthenticationError("bad key", response=httpx2.Response(401, request=req), body=None)
+    v = ClaudeJudge(client=FakeClient(error=auth)).judge(c, child, parent, None)
+    assert not v.related and v.failed and "credentials" in v.reason
 
 
 def test_key_types_must_match_in_sql_and_in_the_graph():
@@ -170,6 +174,14 @@ def test_key_types_must_match_in_sql_and_in_the_graph():
     assert not infer.key_compatible("double precision", "integer")  # 1.0 and 1 are different graph keys
     assert not infer.key_compatible("time without time zone", "date")  # no equality operator
     assert not infer.key_compatible("numeric(10,2)", "numeric")
+    assert not infer.key_compatible("numeric", "numeric")  # fractional values collapse as JSON floats
+    assert infer.key_compatible("uuid", "uuid") and infer.key_compatible("date", "date")
+
+
+def test_name_rule_ignores_key_case_and_threshold_is_not_rounded():
+    assert name_matches("product_id", "products", "ID")
+    c = Candidate("a", "b", "c", "d", "name_rule", distinct=20001, contained=19000)
+    assert c.inclusion < 0.95 and c.evidence()["inclusion"] == 0.95
 
 
 def _t(name, cols, pk):
