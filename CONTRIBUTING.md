@@ -1,0 +1,25 @@
+# Contributing
+
+## How work flows
+
+1. **Issue first.** Every change starts from an issue that says what and why.
+2. **Branch per issue.** `feat/...`, `fix/...`, `chore/...` from `main`.
+3. **Pull request.** Reference the issue (`Closes #N`), say how you checked the change, and what reviewers should look at.
+4. **Checks.** CI runs the full test suite, including integration tests on PostgreSQL 16 + Apache AGE 1.6.0. It must pass.
+5. **Review.** [CodeRabbit](https://coderabbit.ai) reviews every pull request automatically and again on each push. Answer each comment: fix it, or reply why not. Reply `@coderabbitai` in a comment to ask it a question or `@coderabbitai review` to request a fresh review.
+6. **Merge.** A maintainer merges once CI is green and review comments are resolved.
+
+## Local setup
+
+```bash
+uv sync --all-extras
+uv run pytest            # needs Docker for the integration tests
+```
+
+## What a change to access control needs
+
+Changes to `policy.py`, `governance.py` or the loader need a test that tries the leak or bypass the change is meant to prevent, run as a non-superuser role. `governed-ontology audit` should report zero leaks on the example.
+
+## Data
+
+Examples and tests use synthetic data only. Do not commit real schemas, data or role names from any organization.
