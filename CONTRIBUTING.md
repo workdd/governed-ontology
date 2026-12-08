@@ -6,8 +6,8 @@
 2. **Branch per issue.** `feat/...`, `fix/...`, `chore/...` from `main`.
 3. **Pull request.** Reference the issue (`Closes #N`), say how you checked the change, and what reviewers should look at.
 4. **Checks.** CI runs the full test suite, including integration tests on PostgreSQL 16 + Apache AGE 1.6.0. It must pass.
-5. **Review.** [CodeRabbit](https://coderabbit.ai) reviews every pull request automatically and again on each push. Answer each comment: fix it, or reply why not. Reply `@coderabbitai` in a comment to ask it a question or `@coderabbitai review` to request a fresh review. Automatic review skips draft PRs and titles containing "WIP" or "do not merge"; once such a PR is ready, mark it ready or retitle it, or comment `@coderabbitai review`.
-6. **Merge.** A maintainer merges once CI is green, CodeRabbit has posted a completed review for the latest commit, and its comments are resolved. CI passing with no comments is not enough: check that the review ran.
+5. **Review.** [CodeRabbit](https://coderabbit.ai) reviews every pull request automatically and again on each push. Answer each comment: fix it, or reply why not. Reply `@coderabbitai` in a comment to ask it a question `@coderabbitai review` to review commits it has not seen, or `@coderabbitai full review` to review the whole PR again. Automatic review skips draft PRs and titles containing "WIP" or "do not merge"; once such a PR is ready, mark it ready or retitle it, or comment `@coderabbitai review`.
+6. **Merge.** A maintainer merges once CI is green, CodeRabbit has posted a completed review for the latest commit, and its comments are resolved. CI passing with no comments is not enough: check that the review ran. If CodeRabbit reports that there is nothing to review (for example only ignored files changed), the maintainer says so in a PR comment before merging.
 
 ## Local setup
 
