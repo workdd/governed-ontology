@@ -16,6 +16,7 @@ approver of the ontology version decides with the numbers in front of them.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -26,6 +27,21 @@ from .policy import qi
 from .spec import Label, Spec
 
 COMPARABLE = {"N", "S", "U", "D"}  # numeric, string, uuid, date/time
+
+# Types whose values compare equal in SQL and also serialize to the same graph
+# key in the loader. Anything else must match the parent key type exactly, so
+# that e.g. integer 1 and double 1.0 (equal in SQL, different keys in the graph)
+# or date and time (no equality operator) never become candidates.
+_FAMILIES = {
+    "smallint": "int", "integer": "int", "bigint": "int",
+    "text": "text", "character varying": "text",
+}
+
+
+def key_compatible(child_type: str, parent_type: str) -> bool:
+    def family(t: str) -> str:
+        return _FAMILIES.get(re.sub(r"\(.*\)", "", t).strip(), t)
+    return family(child_type) == family(parent_type)
 
 
 @dataclass
@@ -117,16 +133,24 @@ def find_candidates(tables: dict[str, Table]) -> list[Candidate]:
         if not child.primary_key:
             continue
         for col in child.columns:
-            if col in child.primary_key or (child.name, col) in declared:
+            if (child.name, col) in declared:
                 continue
-            _, cat = child.column_types.get(col, ("", ""))
+            typ, cat = child.column_types.get(col, ("", ""))
             if cat not in COMPARABLE:
                 continue
+            in_pk = col in child.primary_key
             for parent in parents:
                 key = parent.primary_key[0]
-                if parent.column_types.get(key, ("", ""))[1] != cat:
+                if in_pk and parent.name == child.name:
+                    continue  # a key compared with itself
+                if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
                 method = "name_rule" if name_matches(col, parent.name, key) else "value_only"
+                # A single-column primary key (usually "id") is contained in many
+                # other keys by coincidence. Columns of a composite key, as in a
+                # junction table, stay eligible; a lone key only by name.
+                if in_pk and len(child.primary_key) == 1 and method != "name_rule":
+                    continue
                 out.append(Candidate(child.name, col, parent.name, key, method))
     return out
 
@@ -159,7 +183,12 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
     """Measure every candidate and decide which ones become relations."""
     cands = find_candidates(tables)
     for c in cands:
-        measure(conn, schema, c, opts.sample)
+        try:
+            with conn.transaction():  # a savepoint: one failed query must not end the run
+                measure(conn, schema, c, opts.sample)
+        except psycopg.Error as e:
+            c.reason = f"could not compare: {type(e).__name__}"
+            continue
         if c.distinct == 0:
             c.reason = "no values"
         elif c.inclusion < opts.threshold:

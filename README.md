@@ -156,7 +156,7 @@ ant auth login        # or set ANTHROPIC_API_KEY
 governed-ontology init --schema shop --graph shopgraph --infer --llm -o ontology.yaml
 ```
 
-Only schema information is sent. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
+By default no row values are sent: the judge gets the schema (names, types, comments) and two counts measured from the data, how many distinct values were checked and how many of them exist in the target key. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
 
 Each accepted relation is an edge label with its evidence (values below are illustrative):
 

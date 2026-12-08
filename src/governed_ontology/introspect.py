@@ -48,6 +48,7 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
         JOIN pg_namespace n ON n.oid = c.relnamespace
         JOIN pg_type t ON t.oid = a.atttypid
         WHERE n.nspname = %s AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege(c.oid, a.attnum, 'SELECT')
         ORDER BY c.relname, a.attnum
         """,
         (schema,),

@@ -226,6 +226,12 @@ def diff(old: Spec, new: Spec) -> list[Change]:
             continue
         if a.kind != b.kind or a.table != b.table:
             out.append(Change("changed", name, f"source {a.kind}:{a.table} -> {b.kind}:{b.table}"))
+        ends_a, ends_b = _ends(a), _ends(b)
+        if ends_a != ends_b:
+            out.append(Change("changed", name, f"endpoints {ends_a} -> {ends_b}", inferred=bool(b.inferred)))
+        if a.inferred != b.inferred:
+            ev = _evidence_str(b.inferred) if b.inferred else "none"
+            out.append(Change("changed", name, f"evidence -> {ev}", inferred=bool(b.inferred)))
         added_p, removed_p = set(b.properties) - set(a.properties), set(a.properties) - set(b.properties)
         if added_p or removed_p:
             out.append(
@@ -250,6 +256,12 @@ def diff(old: Spec, new: Spec) -> list[Change]:
 def _evidence_str(ev: dict[str, Any]) -> str:
     keys = ("method", "inclusion", "values_checked", "confidence")
     return ", ".join(f"{k}={ev[k]}" for k in keys if k in ev)
+
+
+def _ends(l: Label) -> str:
+    if l.kind != "edge":
+        return ""
+    return f"{l.from_label}{list(l.from_columns)} -> {l.to_label}{list(l.to_columns)}"
 
 
 def _acl_str(l: Label) -> str:

@@ -132,8 +132,9 @@ def propose(dsn: str, spec_file: str) -> None:
             prev = None
         governance.propose(conn, spec)
     click.echo(f"proposed {spec.graph} v{spec.version}")
-    if prev:
-        for c in spec_diff(prev, spec):
+    if prev is None:
+        prev = Spec(graph=spec.graph, version=0, schema=spec.schema)
+    for c in spec_diff(prev, spec):
             click.echo(f"  {c}")
 
 

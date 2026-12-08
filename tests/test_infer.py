@@ -162,3 +162,72 @@ def test_claude_judge_api_errors():
     err = anthropic.APIConnectionError(request=req)
     v = ClaudeJudge(client=FakeClient(error=err)).judge(c, child, parent, None)
     assert not v.related and "network" in v.reason
+
+
+def test_key_types_must_match_in_sql_and_in_the_graph():
+    assert infer.key_compatible("integer", "bigint")
+    assert infer.key_compatible("character varying(20)", "text")
+    assert not infer.key_compatible("double precision", "integer")  # 1.0 and 1 are different graph keys
+    assert not infer.key_compatible("time without time zone", "date")  # no equality operator
+    assert not infer.key_compatible("numeric(10,2)", "numeric")
+
+
+def _t(name, cols, pk):
+    return Table(name, list(cols), pk, column_types={c: (t, "N") for c, t in cols.items()})
+
+
+def test_junction_table_keys_are_candidates():
+    tables = {
+        "users": _t("users", {"id": "integer"}, ["id"]),
+        "roles": _t("roles", {"id": "bigint"}, ["id"]),
+        "user_roles": _t("user_roles", {"user_id": "integer", "role_id": "integer"}, ["user_id", "role_id"]),
+        "scores": _t("scores", {"id": "integer", "value": "double precision"}, ["id"]),
+    }
+    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables)}
+    assert ("user_roles", "user_id", "users", "name_rule") in got
+    assert ("user_roles", "role_id", "roles", "name_rule") in got
+    # a lone "id" key is not guessed against other keys by value, nor against itself
+    assert not any(child in ("users", "roles", "scores") and col == "id" for child, col, *_ in got)
+    # double precision never pairs with an integer key
+    assert not any(col == "value" for _, col, *_ in got)
+
+
+@pytest.mark.integration
+def test_failed_comparison_skips_only_that_candidate(database):
+    with db.connect(database) as conn:
+        tables = introspect.read_tables(conn, "shop")
+        bad = Candidate("reviews", "no_such_column", "products", "id", "name_rule")
+        orig = infer.find_candidates
+        infer.find_candidates = lambda t: [bad] + orig(t)
+        try:
+            cands = infer.infer(conn, "shop", tables, Options())
+        finally:
+            infer.find_candidates = orig
+    assert not bad.accepted and "could not compare" in bad.reason
+    assert any(c.column == "product_id" and c.accepted for c in cands)
+
+
+@pytest.mark.integration
+def test_only_readable_columns_are_drafted(database):
+    with db.connect(database) as conn:
+        conn.execute("CREATE ROLE col_reader LOGIN PASSWORD 'x'")
+        conn.execute("GRANT USAGE ON SCHEMA shop TO col_reader")
+        conn.execute("GRANT SELECT (id, order_id) ON shop.payments TO col_reader")
+        conn.commit()
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE col_reader")
+            tables = introspect.read_tables(conn, "shop")
+    assert tables["payments"].columns == ["id", "order_id"]
+    assert tables["customers"].columns == []
+
+
+def test_diff_shows_a_changed_target():
+    from governed_ontology.spec import Label
+
+    def spec(to):
+        s = Spec(graph="g1", version=1)
+        s.labels["E"] = Label(name="E", kind="edge", table="a", from_label="A", to_label=to,
+                              from_columns=["id"], to_columns=["x"], inferred={"method": "name_rule"})
+        return s
+    changes = [str(c) for c in diff(spec("B"), spec("C"))]
+    assert any("endpoints" in c and "-> C" in c and "[INFERRED]" in c for c in changes)
