@@ -1,0 +1,266 @@
+"""End-to-end against a real PostgreSQL 16 + AGE 1.6 container."""
+
+from datetime import datetime, timezone
+
+import psycopg
+import pytest
+
+from ageguard import audit, db, governance, introspect, loader, snapshot
+from ageguard.cli import apply_spec
+from ageguard.spec import RowAcl, Spec, diff
+
+pytestmark = pytest.mark.integration
+
+T1 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+T2 = datetime(2026, 2, 1, tzinfo=timezone.utc)
+BETWEEN = datetime(2026, 1, 15, tzinfo=timezone.utc)
+
+
+def drafted(conn) -> tuple[Spec, list[str]]:
+    spec, warnings = introspect.draft_spec(introspect.read_tables(conn, "shop"), "shopgraph", "shop")
+    spec.labels["Customers"].row_acl = RowAcl(column="region", role="region_{value}")
+    spec.approvers = ["ontology_owner"]
+    spec.vle_roles = ["graph_admin"]
+    for label in spec.labels.values():
+        label.readers.append("graph_admin")
+    return spec, warnings
+
+
+def roles(conn) -> None:
+    conn.execute("""
+      DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN
+          CREATE ROLE sales_north NOLOGIN IN ROLE sales, region_north; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'editor') THEN
+          CREATE ROLE editor NOLOGIN; END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN
+          CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF;
+      END $$;""")
+
+
+def ids(conn, role, graph, query, as_of=None):
+    with conn.transaction(), db.as_role(conn, role, as_of.isoformat() if as_of else None):
+        return [r[0] for r in db.cypher(conn, graph, query, ["x"])]
+
+
+def names(conn, role, as_of=None, graph="shopgraph"):
+    return sorted(str(v).strip('"') for v in ids(conn, role, graph, "MATCH (c:Customers) RETURN c.name", as_of))
+
+
+@pytest.fixture
+def loaded(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        yield conn, spec
+
+
+def test_init_maps_tables_keys_and_grants(database):
+    with db.connect(database) as conn:
+        spec, warnings = drafted(conn)
+    assert sorted(l.name for l in spec.vertices()) == ["Customers", "Orders", "Payments", "Products"]
+    assert sorted(l.name for l in spec.edges()) == ["ORDERS_CUSTOMER", "ORDERS_PRODUCT", "PAYMENTS_ORDER"]
+    oc = spec.labels["ORDERS_CUSTOMER"]
+    assert (oc.from_label, oc.to_label, oc.from_columns, oc.to_columns) == ("Orders", "Customers", ["id"], ["customer_id"])
+    assert spec.labels["Customers"].readers == ["finance", "sales", "support", "graph_admin"]
+    assert spec.labels["Payments"].readers == ["finance", "graph_admin"]
+    assert any("support can read only columns" in w for w in warnings)
+
+
+def test_grants_drift(database):
+    with db.connect(database) as conn:
+        tables = introspect.read_tables(conn, "shop")
+        spec, _ = introspect.draft_spec(tables, "shopgraph", "shop")
+        assert introspect.readers_drift(spec, tables) == []
+        spec.labels["Payments"].readers.append("sales")
+        drift = introspect.readers_drift(spec, introspect.read_tables(conn, "shop"))
+    assert drift == ["Payments: readers ['sales'] cannot read source table payments"]
+
+
+def test_label_and_row_level_access(loaded):
+    conn, _ = loaded
+    assert names(conn, "sales") == []                       # no region role: customers hidden
+    assert names(conn, "sales_north") == ["Ada", "Cyd"]     # region_north only
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):  # no grant on the Orders label
+        ids(conn, "support", "shopgraph", "MATCH (o:Orders) RETURN o")
+    # an edge to a hidden customer is hidden too
+    assert ids(conn, "sales", "shopgraph", "MATCH (o)-[e:ORDERS_CUSTOMER]->(c) RETURN e") == []
+    assert len(ids(conn, "sales_north", "shopgraph", "MATCH (o)-[e:ORDERS_CUSTOMER]->(c) RETURN e")) == 2
+
+
+def test_unlabeled_match_respects_label_grants(loaded):
+    conn, _ = loaded
+    got = ids(conn, "support", "shopgraph", "MATCH (n) RETURN label(n)")
+    assert {str(x).strip('"') for x in got} <= {"Customers", "Products"}
+
+
+def test_variable_length_paths_are_denied_for_untrusted_roles(loaded):
+    conn, _ = loaded
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        ids(conn, "sales_north", "shopgraph", "MATCH ()-[*1..2]->(m) RETURN m")
+    assert len(ids(conn, "graph_admin", "shopgraph", "MATCH ()-[*1..2]->(m) RETURN m")) > 0
+
+
+def test_global_graph_stats_are_denied_for_untrusted_roles(loaded):
+    conn, _ = loaded
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        with conn.transaction(), db.as_role(conn, "sales_north"):
+            conn.execute("SELECT ag_catalog.age_graph_stats('\"shopgraph\"'::ag_catalog.agtype)")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        ids(conn, "sales_north", "shopgraph", "MATCH (n:Customers) RETURN vertex_stats(n)")
+
+
+def test_audit_finds_no_leak_with_policy(loaded):
+    conn, spec = loaded
+    results = audit.run(conn, spec, ["sales", "sales_north", "support", "finance"], T2)
+    assert all(r.ok for r in results), [str(r) for r in results if not r.ok]
+    assert any(r.denied and r.probe == "var_length" for r in results)
+
+
+def test_audit_catches_a_missing_parent_policy(loaded):
+    conn, spec = loaded
+    conn.execute("ALTER TABLE shopgraph._ag_label_vertex DISABLE ROW LEVEL SECURITY")
+    results = audit.run(conn, spec, ["sales"], T2)
+    leaks = {r.probe for r in results if not r.ok}
+    assert "any_vertex" in leaks
+
+
+def test_point_in_time(loaded):
+    conn, spec = loaded
+    conn.execute("UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1")
+    conn.execute("DELETE FROM shop.orders WHERE id = 102")
+    stats = loader.load(conn, conn, spec, T2)
+    assert stats.created["Customers"] == 1 and stats.closed["Customers"] == 1
+    assert stats.closed["Orders"] == 1
+
+    assert names(conn, "sales_north", BETWEEN) == ["Ada", "Cyd"]
+    assert names(conn, "sales_north", T2) == ["Ada L.", "Cyd"]
+    assert names(conn, "sales_north") == ["Ada L.", "Cyd"]  # default: now
+    assert len(ids(conn, "sales", "shopgraph", "MATCH (o:Orders) RETURN o", BETWEEN)) == 3
+    assert len(ids(conn, "sales", "shopgraph", "MATCH (o:Orders) RETURN o", T2)) == 2
+
+    # the order of the renamed customer points at the version valid at each time
+    q = "MATCH (o:Orders {id: 100})-[:ORDERS_CUSTOMER]->(c) RETURN c.name"
+    assert [str(x) for x in ids(conn, "sales_north", "shopgraph", q, BETWEEN)] == ['"Ada"']
+    assert [str(x) for x in ids(conn, "sales_north", "shopgraph", q, T2)] == ['"Ada L."']
+    assert all(r.ok for r in audit.run(conn, spec, ["sales_north"], BETWEEN))
+
+    with pytest.raises(ValueError, match="later than the last load"):
+        loader.load(conn, conn, spec, BETWEEN)
+
+
+def test_unchanged_load_creates_nothing(loaded):
+    conn, spec = loaded
+    stats = loader.load(conn, conn, spec, T2)
+    assert stats.created == {} and stats.closed == {}
+
+
+def test_snapshot_for_path_queries(loaded):
+    conn, spec = loaded
+    conn.execute("DELETE FROM shop.orders WHERE id = 102")
+    loader.load(conn, conn, spec, T2)
+    snapshot.snapshot(conn, spec, BETWEEN, "shop_jan")
+    assert len(ids(conn, "sales", "shop_jan", "MATCH (o:Orders) RETURN o")) == 3
+    paths = ids(conn, "graph_admin", "shop_jan", "MATCH (:Orders)-[*1]->(m) RETURN m")
+    # VLE skips RLS while walking, but the end vertex is still row-filtered:
+    # graph_admin has no region role, so only the 3 product ends remain
+    assert len(paths) == 3
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        ids(conn, "sales", "shop_jan", "MATCH ()-[*1]->(m) RETURN m")
+
+
+def test_governance_flow(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        spec, _ = drafted(conn)
+        conn.execute("GRANT CREATE ON SCHEMA public TO editor")
+
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, spec)
+        assert governance.status(conn, "shopgraph", 1) == "review"
+
+        with pytest.raises(governance.GovernanceError, match="proposer cannot approve"):
+            with conn.transaction(), db.as_role(conn, "editor"):
+                governance.approve(conn, "shopgraph", 1)
+        with pytest.raises(governance.GovernanceError, match="not an approver"):
+            with conn.transaction(), db.as_role(conn, "sales"):
+                governance.approve(conn, "shopgraph", 1)
+        with pytest.raises(governance.GovernanceError, match="not newer"):
+            with conn.transaction(), db.as_role(conn, "editor"):
+                governance.propose(conn, spec)
+        # a client cannot forge the proposer or mark its own version certified
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction(), db.as_role(conn, "editor"):
+                conn.execute("UPDATE ageguard.ontology_version SET status = 'certified'")
+
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            assert governance.approve(conn, "shopgraph", 1, "looks right") == "certified"
+
+        v1 = governance.certified_to_apply(conn, "shopgraph")
+        apply_spec(conn, v1)
+        governance.record_apply(conn, v1)
+        with pytest.raises(governance.GovernanceError, match="already applied"):
+            governance.certified_to_apply(conn, "shopgraph")
+
+        v2 = Spec.from_dict(spec.to_dict())
+        v2.version = 2
+        v2.labels["Payments"].readers.append("sales")
+        changes = diff(v1, v2)
+        assert [c.widens_access for c in changes] == [True]
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, v2)
+        with pytest.raises(governance.GovernanceError, match="no certified|already applied"):
+            governance.certified_to_apply(conn, "shopgraph")  # v1 applied, v2 under review
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            governance.approve(conn, "shopgraph", 2)
+        assert [v["status"] for v in governance.versions(conn, "shopgraph")] == ["superseded", "certified"]
+        assert governance.certified_to_apply(conn, "shopgraph").version == 2
+
+
+def test_search_path_shadowing_cannot_bypass_row_acl(loaded):
+    """A role that owns a schema must not fool the policy helpers by shadowing catalog functions."""
+    conn, _ = loaded
+    conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mallory') THEN "
+                 "CREATE ROLE mallory NOLOGIN IN ROLE sales; END IF; END $$")
+    conn.execute("CREATE SCHEMA IF NOT EXISTS evil AUTHORIZATION mallory")
+    with conn.transaction(), db.as_role(conn, "mallory"):
+        conn.execute("CREATE FUNCTION evil.pg_has_role(name, oid, text) RETURNS boolean "
+                     "LANGUAGE sql AS 'SELECT true'")
+        conn.execute("CREATE FUNCTION evil.nullif(text, text) RETURNS text LANGUAGE sql AS 'SELECT NULL::text'")
+        conn.execute("SET LOCAL search_path = evil, pg_catalog, ag_catalog")
+        got = db.cypher(conn, "shopgraph", "MATCH (c:Customers) RETURN c.name", ["x"])
+    assert got == []
+
+
+def test_search_path_shadowing_cannot_forge_an_approval(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        spec, _ = drafted(conn)
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, spec)
+        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mallory') THEN "
+                     "CREATE ROLE mallory NOLOGIN; END IF; END $$")
+        conn.execute("CREATE SCHEMA IF NOT EXISTS evil AUTHORIZATION mallory")
+        with pytest.raises(governance.GovernanceError, match="not an approver"):
+            with conn.transaction(), db.as_role(conn, "mallory"):
+                conn.execute("CREATE FUNCTION evil.pg_has_role(name, oid, text) RETURNS boolean "
+                             "LANGUAGE sql AS 'SELECT true'")
+                conn.execute("SET LOCAL search_path = evil, pg_catalog")
+                governance.approve(conn, "shopgraph", 1)
+        assert governance.status(conn, "shopgraph", 1) == "review"
+
+
+def test_direct_login_without_superuser_load(loaded, database):
+    conn, _ = loaded
+    conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'nina') THEN "
+                 "CREATE ROLE nina LOGIN PASSWORD 'nina' IN ROLE sales, region_north; END IF; END $$")
+    host = database.split("@", 1)[1]
+    with db.connect(f"postgresql://nina:nina@{host}") as reader:
+        got = db.cypher(reader, "shopgraph", "MATCH (c:Customers) RETURN c.name", ["x"])
+        assert sorted(str(r[0]) for r in got) == ['"Ada"', '"Cyd"']
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            db.cypher(reader, "shopgraph", "MATCH (o:Payments) RETURN o", ["x"])

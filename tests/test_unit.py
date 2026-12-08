@@ -1,0 +1,146 @@
+from datetime import date, datetime, timezone
+from decimal import Decimal
+
+import pytest
+
+from ageguard import db, policy
+from ageguard.audit import _valid
+from ageguard.introspect import ForeignKey, Table, draft_spec, edge_name, label_name
+from ageguard.loader import _key, _payload
+from ageguard.spec import Spec, SpecError, diff
+
+BASE = {
+    "graph": "shopgraph",
+    "version": 1,
+    "governance": {"approvers": ["owner"], "min_approvals": 2},
+    "policy": {"vle_roles": ["admin"]},
+    "labels": {
+        "Customer": {"kind": "vertex", "source": {"table": "customers", "key": ["id"]},
+                     "properties": ["id", "name"], "readers": ["sales"],
+                     "row_acl": {"column": "region", "role": "region_{value}"}},
+        "Order": {"source": {"table": "orders", "key": ["id"]}, "readers": ["sales"]},
+        "PLACED": {"kind": "edge", "source": {"table": "orders", "from": "Order", "to": "Customer",
+                   "from_columns": ["id"], "to_columns": ["customer_id"]}, "readers": ["sales"]},
+    },
+}
+
+
+def spec(**changes) -> Spec:
+    d = Spec.from_dict(BASE).to_dict()
+    d.update(changes)
+    return Spec.from_dict(d)
+
+
+def test_round_trip_and_digest():
+    s = Spec.from_dict(BASE)
+    again = Spec.from_yaml(s.to_yaml())
+    assert again.to_dict() == s.to_dict()
+    assert again.digest() == s.digest()
+    assert s.min_approvals == 2 and s.vle_roles == ["admin"]
+    assert s.all_roles() == {"sales", "admin", "owner"}
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda d: d.update(graph="g"), "3\\+ characters"),
+    (lambda d: d["labels"]["PLACED"]["source"].update(to="Nope"), "unknown vertex label"),
+    (lambda d: d["labels"]["PLACED"]["source"].update(to_columns=[]), "to_columns"),
+    (lambda d: d["labels"]["Order"]["source"].pop("key"), "needs source.key"),
+    (lambda d: d["labels"]["Order"].update(readers=["bad role"]), "not a plain identifier"),
+    (lambda d: d["labels"]["Customer"]["row_acl"].update(role="fixed"), "{value}"),
+    (lambda d: d["labels"]["Order"].update(kind="hyperedge"), "vertex or edge"),
+    (lambda d: d["governance"].update(min_approvals=0), "min_approvals"),
+    (lambda d: d.pop("version"), "integer 'version'"),
+])
+def test_validation(mutate, message):
+    d = Spec.from_dict(BASE).to_dict()
+    mutate(d)
+    with pytest.raises(SpecError, match=message):
+        Spec.from_dict(d)
+
+
+def test_diff_flags_widening():
+    old = Spec.from_dict(BASE)
+    new = Spec.from_dict(BASE)
+    new.labels["Customer"].readers.append("support")
+    new.labels["Customer"].row_acl = None
+    new.labels["Order"].readers = []
+    new.vle_roles = ["admin", "analyst"]
+    changes = {(c.label, c.detail.split()[0]): c.widens_access for c in diff(old, new)}
+    assert changes == {
+        ("Customer", "readers"): True,
+        ("Customer", "row_acl"): True,
+        ("Order", "readers"): False,
+        ("(policy)", "vle_roles"): True,
+    }
+    assert diff(old, Spec.from_dict(BASE)) == []
+    assert "[ACCESS WIDENED]" in str(diff(old, new)[0])
+
+
+def test_diff_added_and_removed_labels():
+    old = Spec.from_dict(BASE)
+    new = Spec.from_dict(BASE)
+    del new.labels["PLACED"]
+    assert [(c.kind, c.label) for c in diff(old, new)] == [("removed", "PLACED")]
+    assert [(c.kind, c.widens_access) for c in diff(new, old)] == [("added", True)]
+
+
+def test_policy_covers_every_leak_path():
+    sql = policy.render(Spec.from_dict(BASE))
+    for label in ("Customer", "Order", "PLACED", "_ag_label_vertex", "_ag_label_edge"):
+        assert f'CREATE POLICY ageguard_read ON "shopgraph"."{label}"' in sql
+    assert sql.count("has_table_privilege(tableoid, 'SELECT')") == 2
+    assert sql.count("v.id OPERATOR(ag_catalog.=) start_id") == 2  # PLACED and the edge parent
+    assert "'age_vle', 'age_vertex_stats', 'age_graph_stats'" in sql
+    assert "TO %I', f, 'admin')" in sql
+    assert 'GRANT SELECT ON "shopgraph"."Customer" TO "sales";' in sql
+    assert "app." not in sql  # no session-setting based access decisions
+    assert sql.startswith("-- ageguard") and "BEGIN;" in sql
+    assert "BEGIN;" not in policy.render(Spec.from_dict(BASE), transaction=False)
+
+
+def test_quoting():
+    assert policy.qi('a"b') == '"a""b"'
+    assert policy.ql("o'k") == "'o''k'"
+
+
+def test_value_normalization():
+    assert db.to_agtype_value(Decimal("3")) == 3
+    assert db.to_agtype_value(Decimal("3.5")) == 3.5
+    assert db.to_agtype_value(date(2026, 1, 2)) == "2026-01-02"
+    assert db.to_agtype_value(float("nan")) == "nan"
+    assert db.to_agtype_value(b"x") == "b'x'"
+    assert db.loads(db.dumps({"b": 1, "a": "é"})) == {"a": "é", "b": 1}
+
+
+def test_payload_and_key():
+    s = Spec.from_dict(BASE)
+    row = {"id": 1, "name": None, "region": "north"}
+    assert _payload(row, s.labels["Customer"]) == {"id": 1, "_acl": "region_north"}
+    assert _payload({"id": 1, "name": "x", "region": None}, s.labels["Customer"]) == {"id": 1, "name": "x"}
+    assert _key([1, Decimal("2")]) == "[1, 2]"
+
+
+def test_validity_window():
+    t = lambda d: datetime(2026, 1, d, tzinfo=timezone.utc)
+    p = {"_valid_from": t(2).isoformat(), "_valid_to": t(5).isoformat()}
+    assert not _valid(p, t(1)) and _valid(p, t(2)) and _valid(p, t(4)) and not _valid(p, t(5))
+    assert _valid({}, t(1))
+
+
+def test_names():
+    assert label_name("order_items") == "OrderItems"
+    assert edge_name("orders", ForeignKey("fk", ["customer_id"], "customers", ["id"])) == "ORDERS_CUSTOMER"
+
+
+def test_draft_skips_what_it_cannot_map():
+    tables = {
+        "a": Table("a", ["id", "b_x"], ["id"], [ForeignKey("fk1", ["b_x"], "b", ["x"])], ["r1"]),
+        "b": Table("b", ["id", "x"], ["id"]),
+        "c": Table("c", ["v"], []),
+        "d": Table("d", ["id", "c_v"], ["id"], [ForeignKey("fk2", ["c_v"], "c", ["v"])]),
+    }
+    s, warnings = draft_spec(tables, "testgraph", "public")
+    assert sorted(s.labels) == ["A", "B", "D"]
+    assert any("does not reference the primary key" in w for w in warnings)
+    assert any("c: no primary key" in w for w in warnings)
+    assert any("target c is not a vertex" in w for w in warnings)

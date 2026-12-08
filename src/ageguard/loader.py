@@ -1,0 +1,196 @@
+"""Load source rows into AGE as valid-time versions.
+
+Every vertex and edge carries ``_key``, ``_valid_from`` and ``_valid_to``. A load
+at time T compares the source with the open versions (``_valid_to`` missing):
+
+* new or changed rows get a new version starting at T, the old one is closed at T
+* rows gone from the source are closed at T
+* an edge whose endpoint got a new vertex version is moved to that version
+
+So at any instant there is one version per key, and edges connect versions that
+are valid at the same instant.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Any
+
+import psycopg
+
+from . import db
+from .policy import qi
+from .spec import Label, Spec
+
+SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at")
+
+LOAD_LOG = """
+CREATE SCHEMA IF NOT EXISTS ageguard;
+CREATE TABLE IF NOT EXISTS ageguard.load_log (
+  graph text NOT NULL,
+  as_of timestamptz NOT NULL,
+  loaded_by text NOT NULL DEFAULT current_user,
+  loaded_at timestamptz NOT NULL DEFAULT now(),
+  ontology_version int,
+  stats jsonb NOT NULL
+);
+"""
+
+
+@dataclass
+class LoadStats:
+    created: dict[str, int] = field(default_factory=dict)
+    closed: dict[str, int] = field(default_factory=dict)
+    unchanged: dict[str, int] = field(default_factory=dict)
+    dangling_edges: dict[str, int] = field(default_factory=dict)
+
+    def bump(self, bucket: str, label: str, n: int = 1) -> None:
+        d = getattr(self, bucket)
+        d[label] = d.get(label, 0) + n
+
+    def as_dict(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges")}
+
+
+def _key(values: list[Any]) -> str:
+    return json.dumps([db.to_agtype_value(v) for v in values], ensure_ascii=False)
+
+
+def _payload(row: dict[str, Any], label: Label) -> dict[str, Any]:
+    cols = label.properties
+    props = {c: db.to_agtype_value(row[c]) for c in cols if row.get(c) is not None}
+    if label.row_acl:
+        role = label.row_acl.role_for(row.get(label.row_acl.column))
+        if role:
+            props["_acl"] = role
+    return props
+
+
+def _business(props: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in props.items() if k not in SYSTEM}
+
+
+def _source_rows(src: psycopg.Connection, schema: str, label: Label) -> list[dict[str, Any]]:
+    cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns)
+    if label.row_acl:
+        cols.add(label.row_acl.column)
+    collist = ", ".join(qi(c) for c in sorted(cols))
+    cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(label.table)}")
+    names = [d.name for d in cur.description]
+    return [dict(zip(names, r)) for r in cur.fetchall()]
+
+
+def _open_versions(conn: psycopg.Connection, graph: str, label: Label) -> dict[str, tuple[str, dict, str | None, str | None]]:
+    """key -> (id, props, start_id, end_id) for versions whose _valid_to is missing."""
+    cols = "id, properties::text" + (", start_id, end_id" if label.is_edge else ", NULL, NULL")
+    out = {}
+    for gid, props, s, e in conn.execute(f"SELECT {cols} FROM {qi(graph)}.{qi(label.name)}"):
+        p = db.loads(props)
+        if "_valid_to" not in p and "_key" in p:
+            out[p["_key"]] = (str(gid), p, None if s is None else str(s), None if e is None else str(e))
+    return out
+
+
+def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: dict, at: str) -> None:
+    props = dict(props, _valid_to=at)
+    conn.execute(
+        f"UPDATE {qi(graph)}.{qi(label)} SET properties = %s::ag_catalog.agtype WHERE id = %s::ag_catalog.graphid",
+        (db.dumps(props), gid),
+    )
+
+
+def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
+         ontology_version: int | None = None) -> LoadStats:
+    as_of = as_of or datetime.now(timezone.utc)
+    if as_of.tzinfo is None:
+        raise ValueError("as_of must be timezone-aware")
+    at = as_of.isoformat()
+    g = spec.graph
+    stats = LoadStats()
+
+    with graph_conn.transaction():
+        graph_conn.execute(LOAD_LOG)
+        graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('ageguard.load.' || %s))", (g,))
+        last = graph_conn.execute("SELECT max(as_of) FROM ageguard.load_log WHERE graph = %s", (g,)).fetchone()[0]
+        if last is not None and as_of <= last:
+            raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
+        db.ensure_graph(graph_conn, g)
+        for l in spec.labels.values():
+            db.ensure_label(graph_conn, g, l.name, l.is_edge)
+
+        current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
+        for label in spec.vertices():
+            open_v = _open_versions(graph_conn, g, label)
+            seen: set[str] = set()
+            ids: dict[str, str] = {}
+            for row in _source_rows(source_conn, spec.schema, label):
+                k = _key([row[c] for c in label.key])
+                if k in seen:
+                    raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
+                seen.add(k)
+                payload = _payload(row, label)
+                old = open_v.get(k)
+                if old and _business(old[1]) == payload:
+                    ids[k] = old[0]
+                    stats.bump("unchanged", label.name)
+                    continue
+                if old:
+                    _close(graph_conn, g, label.name, old[0], old[1], at)
+                    stats.bump("closed", label.name)
+                props = dict(payload, _key=k, _valid_from=at, _loaded_at=at)
+                (gid,) = graph_conn.execute(
+                    f"INSERT INTO {qi(g)}.{qi(label.name)} (properties) VALUES (%s::ag_catalog.agtype) RETURNING id",
+                    (db.dumps(props),),
+                ).fetchone()
+                ids[k] = str(gid)
+                stats.bump("created", label.name)
+            for k, (gid, props, _, _) in open_v.items():
+                if k not in seen:
+                    _close(graph_conn, g, label.name, gid, props, at)
+                    stats.bump("closed", label.name)
+            current[label.name] = ids
+
+        for label in spec.edges():
+            open_e = _open_versions(graph_conn, g, label)
+            seen = set()
+            counts: dict[str, int] = {}
+            for row in _source_rows(source_conn, spec.schema, label):
+                fk = _key([row[c] for c in label.from_columns])
+                tk = _key([row[c] for c in label.to_columns])
+                start = current[label.from_label].get(fk)
+                end = current[label.to_label].get(tk)
+                if start is None or end is None:
+                    stats.bump("dangling_edges", label.name)
+                    continue
+                base = f"{fk}->{tk}"
+                n = counts.get(base, 0)
+                counts[base] = n + 1
+                k = base if n == 0 else f"{base}#{n}"
+                seen.add(k)
+                payload = _payload(row, label)
+                old = open_e.get(k)
+                if old and _business(old[1]) == payload and old[2] == start and old[3] == end:
+                    stats.bump("unchanged", label.name)
+                    continue
+                if old:
+                    _close(graph_conn, g, label.name, old[0], old[1], at)
+                    stats.bump("closed", label.name)
+                props = dict(payload, _key=k, _valid_from=at, _loaded_at=at)
+                graph_conn.execute(
+                    f"INSERT INTO {qi(g)}.{qi(label.name)} (start_id, end_id, properties) "
+                    "VALUES (%s::ag_catalog.graphid, %s::ag_catalog.graphid, %s::ag_catalog.agtype)",
+                    (start, end, db.dumps(props)),
+                )
+                stats.bump("created", label.name)
+            for k, (gid, props, _, _) in open_e.items():
+                if k not in seen:
+                    _close(graph_conn, g, label.name, gid, props, at)
+                    stats.bump("closed", label.name)
+
+        graph_conn.execute(
+            "INSERT INTO ageguard.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",
+            (g, as_of, ontology_version, json.dumps(stats.as_dict())),
+        )
+    return stats

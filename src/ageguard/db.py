@@ -1,0 +1,89 @@
+"""Connection helpers for PostgreSQL + Apache AGE."""
+
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any, Iterator
+
+import psycopg
+
+from .policy import qi, ql
+
+
+def connect(dsn: str, autocommit: bool = True) -> psycopg.Connection:
+    conn = psycopg.connect(dsn, autocommit=autocommit)
+    prepare(conn)
+    return conn
+
+
+def prepare(conn: psycopg.Connection) -> None:
+    """Load AGE where allowed and put ag_catalog on the search path."""
+    try:
+        with conn.transaction():
+            conn.execute("LOAD 'age'")
+    except psycopg.Error:
+        pass  # non-superusers cannot LOAD; AGE then loads on first use of its functions
+    conn.execute('SET search_path = ag_catalog, "$user", public')
+
+
+def ensure_graph(conn: psycopg.Connection, graph: str) -> None:
+    exists = conn.execute("SELECT 1 FROM ag_catalog.ag_graph WHERE name = %s", (graph,)).fetchone()
+    if not exists:
+        conn.execute("SELECT ag_catalog.create_graph(%s)", (graph,))
+
+
+def ensure_label(conn: psycopg.Connection, graph: str, label: str, edge: bool) -> None:
+    row = conn.execute(
+        "SELECT l.kind FROM ag_catalog.ag_label l JOIN ag_catalog.ag_graph g ON g.graphid = l.graph "
+        "WHERE g.name = %s AND l.name = %s",
+        (graph, label),
+    ).fetchone()
+    if row:
+        if (row[0] == "e") != edge:
+            raise ValueError(f"label {label} already exists in {graph} with a different kind")
+        return
+    fn = "create_elabel" if edge else "create_vlabel"
+    conn.execute(f"SELECT ag_catalog.{fn}(%s, %s)", (graph, label))
+
+
+def cypher(conn: psycopg.Connection, graph: str, query: str, columns: list[str]) -> list[tuple]:
+    if "$$" in query:
+        raise ValueError("query must not contain $$")
+    cols = ", ".join(f"{qi(c)} ag_catalog.agtype" for c in columns)
+    sql = f"SELECT * FROM ag_catalog.cypher({ql(graph)}, $$ {query} $$) AS ({cols})"
+    return conn.execute(sql).fetchall()
+
+
+def to_agtype_value(v: Any) -> Any:
+    """Normalize a source value so it round-trips through agtype as JSON."""
+    if v is None or isinstance(v, (bool, int, str)):
+        return v
+    if isinstance(v, float):
+        return v if v == v and v not in (float("inf"), float("-inf")) else str(v)
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() else float(v)
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    return str(v)
+
+
+def dumps(props: dict[str, Any]) -> str:
+    return json.dumps(props, ensure_ascii=False, sort_keys=True)
+
+
+def loads(text: str) -> dict[str, Any]:
+    return json.loads(text)
+
+
+@contextmanager
+def as_role(conn: psycopg.Connection, role: str, as_of: str | None = None) -> Iterator[None]:
+    """Act as a role inside the current transaction; both settings end with it."""
+    if conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE and conn.autocommit:
+        raise RuntimeError("as_role must run inside a transaction")
+    conn.execute(f"SET LOCAL ROLE {qi(role)}")
+    if as_of:
+        conn.execute("SELECT set_config('ageguard.as_of', %s, true)", (as_of,))
+    yield

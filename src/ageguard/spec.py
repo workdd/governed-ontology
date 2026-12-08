@@ -1,0 +1,242 @@
+"""Ontology spec: the YAML file that describes labels, sources, readers and governance."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class SpecError(ValueError):
+    pass
+
+
+@dataclass
+class RowAcl:
+    column: str
+    role: str  # template with {value}
+
+    def role_for(self, value: Any) -> str | None:
+        if value is None:
+            return None
+        return self.role.format(value=value)
+
+
+@dataclass
+class Label:
+    name: str
+    kind: str  # vertex | edge
+    table: str
+    readers: list[str] = field(default_factory=list)
+    properties: list[str] = field(default_factory=list)
+    key: list[str] = field(default_factory=list)  # vertex only
+    from_label: str | None = None  # edge only
+    to_label: str | None = None
+    from_columns: list[str] = field(default_factory=list)
+    to_columns: list[str] = field(default_factory=list)
+    row_acl: RowAcl | None = None
+
+    @property
+    def is_edge(self) -> bool:
+        return self.kind == "edge"
+
+    def to_dict(self) -> dict[str, Any]:
+        src: dict[str, Any] = {"table": self.table}
+        if self.is_edge:
+            src.update(
+                {
+                    "from": self.from_label,
+                    "to": self.to_label,
+                    "from_columns": list(self.from_columns),
+                    "to_columns": list(self.to_columns),
+                }
+            )
+        else:
+            src["key"] = list(self.key)
+        d: dict[str, Any] = {"kind": self.kind, "source": src}
+        if self.properties:
+            d["properties"] = list(self.properties)
+        d["readers"] = list(self.readers)
+        if self.row_acl:
+            d["row_acl"] = {"column": self.row_acl.column, "role": self.row_acl.role}
+        return d
+
+
+@dataclass
+class Spec:
+    graph: str
+    version: int
+    schema: str = "public"
+    labels: dict[str, Label] = field(default_factory=dict)
+    approvers: list[str] = field(default_factory=list)
+    min_approvals: int = 1
+    vle_roles: list[str] = field(default_factory=list)
+
+    # ---- construction -------------------------------------------------
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Spec":
+        try:
+            graph = d["graph"]
+            version = int(d["version"])
+        except (KeyError, TypeError, ValueError) as e:
+            raise SpecError(f"spec needs 'graph' and integer 'version': {e}") from e
+        gov = d.get("governance") or {}
+        pol = d.get("policy") or {}
+        spec = cls(
+            graph=graph,
+            version=version,
+            schema=(d.get("source") or {}).get("schema", "public"),
+            approvers=list(gov.get("approvers") or []),
+            min_approvals=int(gov.get("min_approvals", 1)),
+            vle_roles=list(pol.get("vle_roles") or []),
+        )
+        for name, ld in (d.get("labels") or {}).items():
+            spec.labels[name] = _label_from_dict(name, ld)
+        spec.validate()
+        return spec
+
+    @classmethod
+    def load(cls, path: str | Path) -> "Spec":
+        return cls.from_dict(yaml.safe_load(Path(path).read_text()))
+
+    @classmethod
+    def from_yaml(cls, text: str) -> "Spec":
+        return cls.from_dict(yaml.safe_load(text))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "graph": self.graph,
+            "version": self.version,
+            "source": {"schema": self.schema},
+            "governance": {"approvers": list(self.approvers), "min_approvals": self.min_approvals},
+            "policy": {"vle_roles": list(self.vle_roles)},
+            "labels": {n: l.to_dict() for n, l in self.labels.items()},
+        }
+
+    def to_yaml(self) -> str:
+        return yaml.safe_dump(self.to_dict(), sort_keys=False, allow_unicode=True)
+
+    def digest(self) -> str:
+        return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode()).hexdigest()
+
+    # ---- queries ------------------------------------------------------
+    def vertices(self) -> list[Label]:
+        return [l for l in self.labels.values() if not l.is_edge]
+
+    def edges(self) -> list[Label]:
+        return [l for l in self.labels.values() if l.is_edge]
+
+    def all_roles(self) -> set[str]:
+        roles: set[str] = set(self.vle_roles) | set(self.approvers)
+        for l in self.labels.values():
+            roles |= set(l.readers)
+        return roles
+
+    def validate(self) -> None:
+        if not IDENT.match(self.graph) or len(self.graph) < 3:
+            # AGE rejects very short graph names
+            raise SpecError(f"graph name {self.graph!r} must be an identifier of 3+ characters")
+        if self.min_approvals < 1:
+            raise SpecError("governance.min_approvals must be >= 1")
+        for l in self.labels.values():
+            if not IDENT.match(l.name):
+                raise SpecError(f"label {l.name!r} is not a plain identifier")
+            for r in l.readers:
+                if not IDENT.match(r):
+                    raise SpecError(f"reader role {r!r} on {l.name} is not a plain identifier")
+            if l.is_edge:
+                for end in (l.from_label, l.to_label):
+                    if end not in self.labels or self.labels[end].is_edge:
+                        raise SpecError(f"edge {l.name} refers to unknown vertex label {end!r}")
+                if len(l.from_columns) != len(self.labels[l.from_label].key):
+                    raise SpecError(f"edge {l.name}: from_columns must match key of {l.from_label}")
+                if len(l.to_columns) != len(self.labels[l.to_label].key):
+                    raise SpecError(f"edge {l.name}: to_columns must match key of {l.to_label}")
+            elif not l.key:
+                raise SpecError(f"vertex {l.name} needs source.key")
+
+
+def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
+    kind = d.get("kind", "vertex")
+    if kind not in ("vertex", "edge"):
+        raise SpecError(f"label {name}: kind must be vertex or edge")
+    src = d.get("source") or {}
+    if "table" not in src:
+        raise SpecError(f"label {name}: source.table is required")
+    acl = d.get("row_acl")
+    row_acl = None
+    if acl:
+        if "{value}" not in acl.get("role", ""):
+            raise SpecError(f"label {name}: row_acl.role must contain {{value}}")
+        row_acl = RowAcl(column=acl["column"], role=acl["role"])
+    return Label(
+        name=name,
+        kind=kind,
+        table=src["table"],
+        readers=list(d.get("readers") or []),
+        properties=list(d.get("properties") or []),
+        key=list(src.get("key") or []),
+        from_label=src.get("from"),
+        to_label=src.get("to"),
+        from_columns=list(src.get("from_columns") or []),
+        to_columns=list(src.get("to_columns") or []),
+        row_acl=row_acl,
+    )
+
+
+# ---- diff -------------------------------------------------------------
+@dataclass
+class Change:
+    kind: str  # added | removed | changed
+    label: str
+    detail: str
+    widens_access: bool = False
+
+    def __str__(self) -> str:
+        flag = "  [ACCESS WIDENED]" if self.widens_access else ""
+        return f"{self.kind:8} {self.label}: {self.detail}{flag}"
+
+
+def diff(old: Spec, new: Spec) -> list[Change]:
+    """Changes from old to new. Additions of readers or removal of row ACLs widen access."""
+    out: list[Change] = []
+    for name in sorted(set(old.labels) | set(new.labels)):
+        a, b = old.labels.get(name), new.labels.get(name)
+        if a is None:
+            out.append(Change("added", name, f"{b.kind} from {b.table}, readers={b.readers}", bool(b.readers)))
+            continue
+        if b is None:
+            out.append(Change("removed", name, f"{a.kind} from {a.table}"))
+            continue
+        if a.kind != b.kind or a.table != b.table:
+            out.append(Change("changed", name, f"source {a.kind}:{a.table} -> {b.kind}:{b.table}"))
+        added_p, removed_p = set(b.properties) - set(a.properties), set(a.properties) - set(b.properties)
+        if added_p or removed_p:
+            out.append(
+                Change("changed", name, f"properties +{sorted(added_p)} -{sorted(removed_p)}", bool(added_p))
+            )
+        added_r, removed_r = set(b.readers) - set(a.readers), set(a.readers) - set(b.readers)
+        if added_r or removed_r:
+            out.append(
+                Change("changed", name, f"readers +{sorted(added_r)} -{sorted(removed_r)}", bool(added_r))
+            )
+        if (a.row_acl is None) != (b.row_acl is None) or (
+            a.row_acl and b.row_acl and (a.row_acl.column, a.row_acl.role) != (b.row_acl.column, b.row_acl.role)
+        ):
+            widened = a.row_acl is not None and b.row_acl is None
+            out.append(Change("changed", name, f"row_acl {_acl_str(a)} -> {_acl_str(b)}", widened))
+    added_v = set(new.vle_roles) - set(old.vle_roles)
+    if set(new.vle_roles) != set(old.vle_roles):
+        out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
+    return out
+
+
+def _acl_str(l: Label) -> str:
+    return f"{l.row_acl.column}->{l.row_acl.role}" if l.row_acl else "none"

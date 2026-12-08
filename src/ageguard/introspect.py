@@ -1,0 +1,183 @@
+"""Read a source PostgreSQL schema and its grants, and draft a spec from it."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+import psycopg
+
+from .spec import Label, Spec
+
+
+@dataclass
+class ForeignKey:
+    name: str
+    columns: list[str]
+    ref_table: str
+    ref_columns: list[str]
+
+
+@dataclass
+class Table:
+    name: str
+    columns: list[str]
+    primary_key: list[str]
+    foreign_keys: list[ForeignKey] = field(default_factory=list)
+    readers: list[str] = field(default_factory=list)
+    column_only_readers: dict[str, list[str]] = field(default_factory=dict)  # role -> columns
+
+
+def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
+    tables: dict[str, Table] = {}
+    for (name,) in conn.execute(
+        "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE n.nspname = %s AND c.relkind IN ('r', 'p') ORDER BY c.relname",
+        (schema,),
+    ):
+        tables[name] = Table(name=name, columns=[], primary_key=[])
+
+    for table, col in conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = %s ORDER BY table_name, ordinal_position",
+        (schema,),
+    ):
+        if table in tables:
+            tables[table].columns.append(col)
+
+    cons = conn.execute(
+        """
+        SELECT con.conname, con.contype, c.relname,
+               ARRAY(SELECT a.attname FROM unnest(con.conkey) WITH ORDINALITY k(n, i)
+                     JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.n ORDER BY k.i),
+               rc.relname,
+               ARRAY(SELECT a.attname FROM unnest(con.confkey) WITH ORDINALITY k(n, i)
+                     JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.i)
+        FROM pg_constraint con
+        JOIN pg_class c ON c.oid = con.conrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        LEFT JOIN pg_class rc ON rc.oid = con.confrelid
+        WHERE n.nspname = %s AND con.contype IN ('p', 'f')
+        ORDER BY con.conname
+        """,
+        (schema,),
+    ).fetchall()
+    for conname, contype, table, cols, ref_table, ref_cols in cons:
+        if table not in tables:
+            continue
+        if contype == "p":
+            tables[table].primary_key = list(cols)
+        else:
+            tables[table].foreign_keys.append(ForeignKey(conname, list(cols), ref_table, list(ref_cols or [])))
+
+    for table, role in conn.execute(
+        """
+        SELECT DISTINCT c.relname, r.rolname
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+             aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+        JOIN pg_roles r ON r.oid = a.grantee
+        WHERE n.nspname = %s AND a.privilege_type = 'SELECT' AND a.grantee <> c.relowner
+        ORDER BY 1, 2
+        """,
+        (schema,),
+    ):
+        if table in tables:
+            tables[table].readers.append(role)
+
+    for table, col, role in conn.execute(
+        """
+        SELECT c.relname, at.attname, r.rolname
+        FROM pg_attribute at
+        JOIN pg_class c ON c.oid = at.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace,
+             aclexplode(at.attacl) a
+        JOIN pg_roles r ON r.oid = a.grantee
+        WHERE n.nspname = %s AND at.attacl IS NOT NULL AND a.privilege_type = 'SELECT'
+        ORDER BY 1, 3, 2
+        """,
+        (schema,),
+    ):
+        t = tables.get(table)
+        if t and role not in t.readers:
+            t.column_only_readers.setdefault(role, []).append(col)
+    return tables
+
+
+def label_name(table: str) -> str:
+    return "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", table) if p) or table
+
+
+def edge_name(table: str, fk: ForeignKey) -> str:
+    target = "_".join(re.sub(r"_id$", "", c) for c in fk.columns)
+    return f"{table}_{target}".upper()
+
+
+def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec, list[str]]:
+    """Tables with a primary key become vertex labels, their foreign keys become edges."""
+    warnings: list[str] = []
+    spec = Spec(graph=graph, version=1, schema=schema)
+    by_table: dict[str, Label] = {}
+    for t in tables.values():
+        if not t.primary_key:
+            warnings.append(f"{t.name}: no primary key, skipped")
+            continue
+        label = Label(
+            name=label_name(t.name),
+            kind="vertex",
+            table=t.name,
+            readers=sorted(t.readers),
+            properties=list(t.columns),
+            key=list(t.primary_key),
+        )
+        spec.labels[label.name] = label
+        by_table[t.name] = label
+        for role, cols in t.column_only_readers.items():
+            warnings.append(
+                f"{t.name}: role {role} can read only columns {cols}; column-level access is not mapped, "
+                "split those columns into their own label if they must stay hidden"
+            )
+
+    for t in tables.values():
+        child = by_table.get(t.name)
+        if not child:
+            continue
+        for fk in t.foreign_keys:
+            parent = by_table.get(fk.ref_table)
+            if not parent:
+                warnings.append(f"{t.name}.{fk.name}: target {fk.ref_table} is not a vertex, skipped")
+                continue
+            if set(fk.ref_columns) != set(parent.key):
+                warnings.append(f"{t.name}.{fk.name}: does not reference the primary key of {fk.ref_table}, skipped")
+                continue
+            mapping = dict(zip(fk.ref_columns, fk.columns))
+            name = edge_name(t.name, fk)
+            while name in spec.labels:
+                name += "_"
+            spec.labels[name] = Label(
+                name=name,
+                kind="edge",
+                table=t.name,
+                readers=sorted(t.readers),
+                from_label=child.name,
+                to_label=parent.name,
+                from_columns=list(child.key),
+                to_columns=[mapping[k] for k in parent.key],
+            )
+    spec.validate()
+    return spec, warnings
+
+
+def readers_drift(spec: Spec, tables: dict[str, Table]) -> list[str]:
+    """Where a label's readers differ from the source table's SELECT grants."""
+    out: list[str] = []
+    for l in spec.labels.values():
+        t = tables.get(l.table)
+        if t is None:
+            out.append(f"{l.name}: source table {l.table} not found")
+            continue
+        src, spc = set(t.readers), set(l.readers)
+        if spc - src:
+            out.append(f"{l.name}: readers {sorted(spc - src)} cannot read source table {l.table}")
+        if src - spc:
+            out.append(f"{l.name}: source readers {sorted(src - spc)} of {l.table} are not readers of the label")
+    return out

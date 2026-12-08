@@ -1,0 +1,75 @@
+"""The README walkthrough, run through the CLI."""
+
+from urllib.parse import quote
+
+import psycopg
+import pytest
+import yaml
+from click.testing import CliRunner
+
+from ageguard.cli import main
+
+pytestmark = pytest.mark.integration
+
+
+def as_role(dsn: str, role: str) -> str:
+    return f"{dsn}?options={quote(f'-c role={role}')}"
+
+
+def run(*args, ok=True):
+    result = CliRunner().invoke(main, list(args), catch_exceptions=False)
+    if ok:
+        assert result.exit_code == 0, result.output
+    return result
+
+
+def test_walkthrough(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
+                  "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; "
+                  "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN "
+                  "CREATE ROLE sales_north NOLOGIN IN ROLE sales, region_north; END IF; END $$")
+    spec_file = tmp_path / "ontology.yaml"
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(spec_file))
+    assert "support can read only columns" in out.output
+
+    d = yaml.safe_load(spec_file.read_text())
+    d["labels"]["Customers"]["row_acl"] = {"column": "region", "role": "region_{value}"}
+    d["governance"]["approvers"] = ["ontology_owner"]
+    spec_file.write_text(yaml.safe_dump(d, sort_keys=False))
+
+    assert "readers match" in run("grants", "--source", database, str(spec_file)).output
+    assert "SELECT has_table_privilege" not in run("policy", "render", str(spec_file)).output
+    assert "CREATE POLICY" in run("policy", "render", str(spec_file)).output
+
+    run("ontology", "install", "--dsn", database)
+    run("ontology", "propose", "--dsn", database, str(spec_file))
+    denied = run("ontology", "approve", "--dsn", database, "--graph", "shopgraph", "--version", "1", ok=False)
+    assert "proposer cannot approve" in denied.output
+    assert "certified" in run("ontology", "approve", "--dsn", as_role(database, "reviewer"),
+                              "--graph", "shopgraph", "--version", "1").output
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    assert "already applied" in run("apply", "--dsn", database, "--graph", "shopgraph", ok=False).output
+
+    loaded = run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
+    assert "created" in loaded.output and "Customers=3" in loaded.output
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")
+    run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-02-01")
+
+    report = run("audit", "--dsn", database, "--graph", "shopgraph", "--role", "sales_north", "--role", "support")
+    assert "0 leaking probe(s)" in report.output
+    assert "denied" in report.output  # variable-length paths
+
+    status = run("ontology", "status", "--dsn", database, "--graph", "shopgraph").output
+    assert "v1" in status and "certified" in status and "reviewer" in status
+
+    run("snapshot", "--dsn", database, "--graph", "shopgraph", "--as-of", "2026-01-15", "--target", "shop_jan")
+
+    v2 = tmp_path / "v2.yaml"
+    d["version"] = 2
+    d["labels"]["Payments"]["readers"].append("sales")
+    v2.write_text(yaml.safe_dump(d, sort_keys=False))
+    assert "[ACCESS WIDENED]" in run("diff", str(spec_file), str(v2)).output
+    drift = run("grants", "--source", database, str(v2), ok=False)
+    assert drift.exit_code == 1 and "cannot read source table payments" in drift.output

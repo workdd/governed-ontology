@@ -1,0 +1,123 @@
+# ageguard 설계
+
+Apache AGE 그래프를 원본 관계형 DB에서 만들면서, 원본 DB의 권한과 시점 이력을 그래프까지 가져가는 도구입니다.
+
+## 01. 결론
+
+- **만드는 것**: 원본 PostgreSQL 스키마에서 온톨로지 초안을 만들고, 승인된 온톨로지 버전만 AGE에 적용하며, 그래프 조회 권한(RLS 정책)과 시점 조회를 함께 생성하는 CLI와 Python 라이브러리
+- **해결하는 문제**: (1) 보면 안 되는 노드가 Cypher 조회로 보이는 문제 (2) 특정 기간의 그래프를 다시 조회해야 하는 문제
+- **설계의 근거가 된 사실**: AGE에서 RLS는 라벨 지정 조회에만 걸리고, 라벨 없는 조회와 엣지 순회는 부모 테이블 정책이 없으면 새어 나갑니다. 가변 길이 경로(`age_vle`)는 RLS를 아예 우회합니다. 따라서 정책은 사람이 손으로 쓰지 않고 도구가 생성하고, 생성 결과를 역할별 탐침 조회로 검사합니다
+
+## 02. 목표와 범위
+
+| 구분 | 내용 |
+| --- | --- |
+| 목표 | 원본 스키마에서 온톨로지 초안 생성 (테이블 → 노드 라벨, FK → 엣지 라벨) |
+| 목표 | 원본 DB의 테이블 SELECT 권한을 라벨 단위 읽기 권한으로 가져오기 |
+| 목표 | 행 단위 권한: 원본 컬럼 값으로 행마다 접근 role을 지정 |
+| 목표 | 유효 시점 이력: 적재할 때마다 바뀐 노드와 엣지를 새 버전으로 남기고, `SET ageguard.as_of` 하나로 과거 시점 그래프 조회 |
+| 목표 | 온톨로지 버전관리: 제안, 승인, 확정 단계와 버전 diff. 확정된 버전만 적용 |
+| 목표 | 누수 검사: 각 role로 접속해 라벨 조회, 라벨 없는 조회, 엣지, 가변 길이 경로를 실행하고 기대치와 비교 |
+| 범위 밖 | LLM 기반 semantic FK 추론 (auto-ontology 같은 도구의 결과를 스펙으로 가져오는 방식으로 연결) |
+| 범위 밖 | 속성(컬럼) 단위 숨김. RLS는 행 단위이므로, 숨길 속성은 별도 라벨로 분리하도록 안내 |
+| 범위 밖 | 원본 DB의 RLS 정책 번역, 웹 UI, Neo4j 지원 |
+| 실패로 보는 것 | 정책을 적용했는데 어떤 조회 경로로든 숨긴 행이 보이는 상태. 이 경우를 audit가 반드시 잡아야 함 |
+
+## 03. spike 결과 (PG16, AGE 1.6.0)
+
+| 조회 경로 | 라벨 테이블 RLS만 | 부모 테이블 정책, 엣지 양 끝 조건 추가 | `age_vle` EXECUTE 회수 |
+| --- | --- | --- | --- |
+| `MATCH (n:Label)` | 차단 | 차단 | 차단 |
+| `MATCH (n)` | 누수 | 차단 | 차단 |
+| `MATCH ()-[e]->()` | 누수 | 차단 | 차단 |
+| `MATCH ()-[*2]->()` | 누수 | 누수 (숨긴 노드를 거쳐 감) | 오류로 거부 |
+| `vertex_stats(n)`, `age_graph_stats` | 누수 | 누수 (전역 그래프 캐시 사용) | 오류로 거부 |
+
+- GUC(`SET app.tenant`) 기반 판정은 사용자가 값을 바꿀 수 있어 보안 경계가 되지 못합니다. 권한 판정은 `pg_has_role`, `has_table_privilege` 로 합니다
+- 부모 테이블 정책에서 `has_table_privilege(tableoid, 'SELECT')` 로 라벨별 권한을 판정할 수 있습니다
+- 시점(`ageguard.as_of`)은 보안 경계가 아니므로 GUC를 씁니다
+- 구현 중 발견: 정책 보조 함수가 호출자의 `search_path` 로 실행되면, 자기 스키마를 가진 사용자가 가짜 `pg_has_role` 을 앞에 두어 행 권한과 승인 검사를 통과할 수 있었습니다. 모든 보조 함수와 트리거 함수에 `SET search_path = pg_catalog, pg_temp` 를 고정했고, 두 공격 모두 회귀 테스트로 남겼습니다
+- 가변 길이 경로를 허용한 role 도 끝 노드는 RLS 로 걸러집니다. 다만 경로 중간의 숨긴 노드는 거쳐 가므로 전체를 봐도 되는 role 에만 허용합니다
+
+## 04. 접근 방식
+
+| 안 | 내용 | 판단 |
+| --- | --- | --- |
+| A. 정책 생성 + DB 집행 (채택) | 스펙에서 GRANT, RLS, 함수 권한 회수 SQL을 생성하고 PostgreSQL이 집행 | 기존 클라이언트를 그대로 쓰고, 집행 주체가 DB라 우회 경로가 적음 |
+| B. 쿼리 게이트웨이 | 도구가 Cypher를 받아 재작성 후 실행 | Cypher 파싱과 재작성이 불안정하고, 직접 접속하면 우회됨 |
+| C. 역할별 그래프 사본 | 역할마다 보이는 부분만 복사한 그래프 | 단순하지만 역할 수만큼 저장, 동기화 비용. 가변 길이 경로가 필요한 분석용 `snapshot` 으로만 제공 |
+
+## 05. 구성
+
+### 5.1 온톨로지 스펙 (`ontology.yaml`)
+
+```yaml
+graph: shop
+version: 1
+source: {schema: public}
+governance: {approvers: [ontology_owner], min_approvals: 1}
+policy: {vle_roles: [graph_admin]}
+labels:
+  Customer:
+    kind: vertex
+    source: {table: customers, key: [id]}
+    properties: [id, name, region]
+    readers: [sales, support]
+    row_acl: {column: region, role: "region_{value}"}
+  PLACED:
+    kind: edge
+    source: {table: orders, from: Customer, to: Order, from_columns: [customer_id], to_columns: [id]}
+    readers: [sales]
+```
+
+### 5.2 권한 정책 생성 (`ageguard policy render|apply`)
+
+| 대상 | 생성하는 SQL |
+| --- | --- |
+| 라벨 테이블 | `GRANT SELECT` 를 readers 에게. RLS 정책 = 행 ACL 통과 AND 시점 통과 |
+| 부모 테이블 `_ag_label_vertex`, `_ag_label_edge` | RLS 정책 = `has_table_privilege(tableoid)` AND 행 ACL AND 시점 |
+| 엣지 | 위 조건 AND 시작, 끝 노드가 모두 보일 때 |
+| `age_vle`, `age_vertex_stats`, `age_graph_stats` | PUBLIC 에서 EXECUTE 회수, `vle_roles` 에만 부여 (DB 전체에 적용) |
+| 쓰기 | readers 에게 INSERT, UPDATE, DELETE 를 주지 않음 |
+
+행 ACL은 적재할 때 `_acl` 속성에 role 이름을 넣고, 정책은 그 role 의 멤버인지 확인합니다. 없는 role 이면 보이지 않습니다.
+
+### 5.3 시점 이력 (`ageguard load --as-of`)
+
+- 노드와 엣지마다 `_key`, `_valid_from`, `_valid_to` 속성을 둡니다
+- 적재 시각 T에서 원본 상태와 현재 열린 버전을 비교합니다. 바뀐 행은 이전 버전을 T로 닫고 새 버전을 만듭니다. 없어진 행은 닫습니다. 끝 노드가 새 버전이 된 엣지는 새 버전 노드로 다시 연결합니다
+- 따라서 어느 시점 t에서든 키마다 노드 버전이 하나만 보이고, 엣지는 그 시점의 노드 버전끼리 연결됩니다
+- 적재 시각은 단조 증가해야 합니다. 적재 시점(트랜잭션 시간) 축은 `_loaded_at` 속성 자리만 둡니다
+- `SET ageguard.as_of = '...'` 가 없으면 현재 시각 기준입니다
+- `age_vle` 와 superuser 는 RLS 밖에 있으므로 시점 필터가 걸리지 않습니다. 가변 길이 경로가 필요하면 `ageguard snapshot --as-of` 로 시점 사본 그래프를 만듭니다
+
+### 5.4 온톨로지 버전 승인 (`ageguard ontology propose|approve|status|diff`)
+
+- `ageguard` 스키마에 `ontology_version`, `ontology_approval`, `apply_log` 테이블
+- 승인자 신원은 DB 접속 role(`current_user`)입니다. 스스로 이름을 적는 방식이 아닙니다
+- 승인자는 `governance.approvers` role 의 멤버여야 하고, 제안자와 달라야 합니다. 승인 수가 `min_approvals` 에 도달하면 확정됩니다
+- `apply` 는 확정 버전만, 마지막 적용 버전보다 큰 버전만 받습니다
+- diff 는 라벨, 속성, readers 변경을 보여 주고, readers 가 늘어난 변경은 권한 확대로 따로 표시합니다
+
+### 5.5 원본 권한 가져오기 (`ageguard init`, `ageguard grants`)
+
+- `init`: 원본 스키마의 테이블, PK, FK, 컬럼으로 스펙 초안을 만들고 readers 를 원본 권한에서 채웁니다
+- `grants`: 기존 스펙의 readers 를 원본 권한과 비교해 차이를 보여 줍니다
+- 컬럼 SELECT 권한이 없는 role 이 있으면 경고합니다 (속성 단위 숨김은 범위 밖)
+
+### 5.6 누수 검사 (`ageguard audit`)
+
+- owner 로 기대 가시 집합을 계산하고, 각 role 로 `SET ROLE` 한 뒤 네 가지 조회 경로를 실행해 비교합니다
+- 기대보다 많이 보이면 누수(실패), 적게 보이면 과차단(경고)
+
+## 06. 기술 선택
+
+- Python 3.11 이상, `psycopg` 3, `PyYAML`, `click`. 패키지 관리는 `uv`
+- 테스트는 pytest. 통합 테스트는 Docker 의 `apache/age:release_PG16_1.6.0` 컨테이너를 띄워 실행하고, Docker 가 없으면 건너뜁니다
+- 예제 데이터는 직접 만든 합성 쇼핑몰 스키마만 씁니다
+- 라이선스 Apache-2.0
+
+## 07. 검증 상태
+
+- 테스트 35개: 단위 19개, 실제 PG16 + AGE 1.6.0 컨테이너 통합 16개 (CLI 전체 흐름 포함)
+- 통합 테스트가 확인하는 것: 라벨 권한, 행 권한, 숨긴 끝 노드의 엣지 차단, 라벨 없는 조회, 가변 길이 경로와 그래프 통계 거부, 정책을 빼면 audit 가 누수를 잡는지, 시점별 이름과 주문 수, 바뀐 고객 버전으로 엣지 이동, 시간 역행 적재 거부, 스냅샷, 승인 절차의 자기 승인 거부와 위조 차단, `search_path` 공격 두 가지, 일반 로그인 role 의 직접 조회

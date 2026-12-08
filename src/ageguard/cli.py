@@ -1,0 +1,233 @@
+"""ageguard command line."""
+
+from __future__ import annotations
+
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import click
+
+from . import audit as audit_mod
+from . import db, governance, introspect, loader, policy
+from . import snapshot as snapshot_mod
+from .spec import Spec, diff as spec_diff
+
+DSN = click.option("--dsn", envvar="AGEGUARD_DSN", required=True, help="Graph database (env AGEGUARD_DSN).")
+
+
+def _ts(value: str | None) -> datetime | None:
+    if value is None:
+        return None
+    t = datetime.fromisoformat(value)
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def apply_spec(conn, spec: Spec) -> None:
+    """Create the graph and labels and apply the access policy for a spec."""
+    with conn.transaction():
+        db.ensure_graph(conn, spec.graph)
+        for l in spec.labels.values():
+            db.ensure_label(conn, spec.graph, l.name, l.is_edge)
+        conn.execute(policy.render(spec, transaction=False))
+
+
+@click.group()
+def main() -> None:
+    """Build Apache AGE graphs with inherited permissions and point-in-time history."""
+
+
+@main.command()
+@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True, help="Source database.")
+@click.option("--schema", default="public", show_default=True)
+@click.option("--graph", required=True)
+@click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
+def init(source: str, schema: str, graph: str, output: str | None) -> None:
+    """Draft an ontology spec from a source schema and its grants."""
+    with db.connect(source) as conn:
+        spec, warnings = introspect.draft_spec(introspect.read_tables(conn, schema), graph, schema)
+    for w in warnings:
+        click.echo(f"warning: {w}", err=True)
+    text = spec.to_yaml()
+    if output:
+        Path(output).write_text(text)
+        click.echo(f"wrote {output}: {len(spec.vertices())} vertex and {len(spec.edges())} edge labels", err=True)
+    else:
+        click.echo(text, nl=False)
+
+
+@main.command()
+@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True)
+@click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
+def grants(source: str, spec_file: str) -> None:
+    """Compare label readers with the source tables' SELECT grants."""
+    spec = Spec.load(spec_file)
+    with db.connect(source) as conn:
+        drift = introspect.readers_drift(spec, introspect.read_tables(conn, spec.schema))
+    for line in drift:
+        click.echo(line)
+    if drift:
+        sys.exit(1)
+    click.echo("readers match the source grants")
+
+
+@main.command()
+@click.argument("old", type=click.Path(exists=True, dir_okay=False))
+@click.argument("new", type=click.Path(exists=True, dir_okay=False))
+def diff(old: str, new: str) -> None:
+    """Show changes between two spec files; access widening is flagged."""
+    changes = spec_diff(Spec.load(old), Spec.load(new))
+    for c in changes:
+        click.echo(str(c))
+    if not changes:
+        click.echo("no changes")
+
+
+@main.group()
+def ontology() -> None:
+    """Propose, approve and inspect ontology versions."""
+
+
+@ontology.command()
+@DSN
+def install(dsn: str) -> None:
+    """Create the ageguard governance tables and triggers."""
+    with db.connect(dsn) as conn:
+        governance.install(conn)
+    click.echo("installed")
+
+
+@ontology.command()
+@DSN
+@click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
+def propose(dsn: str, spec_file: str) -> None:
+    """Submit a spec version for review."""
+    spec = Spec.load(spec_file)
+    with db.connect(dsn) as conn:
+        try:
+            prev = governance.applied_spec(conn, spec.graph)
+        except governance.GovernanceError:
+            prev = None
+        governance.propose(conn, spec)
+    click.echo(f"proposed {spec.graph} v{spec.version}")
+    if prev:
+        for c in spec_diff(prev, spec):
+            click.echo(f"  {c}")
+
+
+@ontology.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--version", "version", type=int, required=True)
+@click.option("--comment")
+def approve(dsn: str, graph: str, version: int, comment: str | None) -> None:
+    """Approve a version as the connected role."""
+    with db.connect(dsn) as conn:
+        try:
+            state = governance.approve(conn, graph, version, comment)
+        except governance.GovernanceError as e:
+            raise click.ClickException(str(e)) from e
+    click.echo(f"{graph} v{version}: {state}")
+
+
+@ontology.command()
+@DSN
+@click.option("--graph", required=True)
+def status(dsn: str, graph: str) -> None:
+    """List versions with approvals and apply time."""
+    with db.connect(dsn) as conn:
+        for v in governance.versions(conn, graph):
+            applied = v["applied_at"].isoformat(timespec="seconds") if v["applied_at"] else "-"
+            click.echo(
+                f"v{v['version']:<4} {v['status']:<11} by {v['proposed_by']:<14} "
+                f"approved by {','.join(v['approvers']) or '-':<20} applied {applied}"
+            )
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+def apply(dsn: str, graph: str) -> None:
+    """Apply the newest certified version: labels and access policy."""
+    with db.connect(dsn) as conn:
+        try:
+            spec = governance.certified_to_apply(conn, graph)
+        except governance.GovernanceError as e:
+            raise click.ClickException(str(e)) from e
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+    click.echo(f"applied {graph} v{spec.version}")
+
+
+@main.group(name="policy")
+def policy_cmd() -> None:
+    """Access policy SQL."""
+
+
+@policy_cmd.command()
+@click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
+def render(spec_file: str) -> None:
+    """Print the policy SQL for a spec without applying it."""
+    click.echo(policy.render(Spec.load(spec_file)), nl=False)
+
+
+@main.command()
+@DSN
+@click.option("--source", envvar="AGEGUARD_SOURCE_DSN", required=True)
+@click.option("--graph", required=True)
+@click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now.")
+@click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
+              help="Use this spec instead of the applied version (no governance).")
+def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None) -> None:
+    """Load source rows as a new point-in-time version of the graph."""
+    with db.connect(dsn) as conn, db.connect(source) as src:
+        if spec_file:
+            spec = Spec.load(spec_file)
+            if spec.graph != graph:
+                raise click.ClickException(f"spec is for graph {spec.graph}, not {graph}")
+            version = None
+        else:
+            spec = governance.applied_spec(conn, graph)
+            version = spec.version
+        stats = loader.load(conn, src, spec, _ts(as_of), ontology_version=version)
+    for bucket, counts in stats.as_dict().items():
+        if counts:
+            click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--role", "roles", multiple=True, help="Role to probe. Default: every reader in the spec.")
+@click.option("--as-of", "as_of")
+@click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False))
+def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_file: str | None) -> None:
+    """Query the graph as each role and report rows it should not see."""
+    with db.connect(dsn) as conn:
+        spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
+        targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
+        results = audit_mod.run(conn, spec, targets, _ts(as_of))
+    for r in results:
+        click.echo(str(r))
+    leaks = [r for r in results if not r.ok]
+    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}")
+    if leaks:
+        sys.exit(2)
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--as-of", "as_of", required=True)
+@click.option("--target", required=True, help="Name of the new graph.")
+@click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False))
+def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | None) -> None:
+    """Copy the graph as of one instant into a new graph with the same policy."""
+    with db.connect(dsn) as conn:
+        spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
+        snapshot_mod.snapshot(conn, spec, _ts(as_of), target)
+    click.echo(f"created {target} as of {as_of}")
+
+
+if __name__ == "__main__":
+    main()

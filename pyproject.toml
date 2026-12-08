@@ -1,0 +1,22 @@
+[project]
+name = "ageguard"
+version = "0.1.0"
+description = "Build Apache AGE graphs from relational sources with inherited permissions, row-level security, point-in-time queries and governed ontology versions."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8"]
+
+[project.scripts]
+ageguard = "ageguard.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-cov>=5"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs Docker and the apache/age image"]
