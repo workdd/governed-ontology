@@ -23,6 +23,7 @@ Same graph, same query: each role sees only the rows it is allowed to see, at th
 | | |
 | --- | --- |
 | **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
+| **Relations nobody declared** | Columns that reference another table without a foreign key are found by name and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
@@ -54,10 +55,17 @@ psql "$ONTOLOGY_DSN" -c 'CREATE ROLE reviewer IN ROLE ontology_owner' \
                      -c 'CREATE ROLE sales_north IN ROLE sales, region_north'
 ```
 
-**1. Draft the ontology** from the source schema and its grants:
+**1. Draft the ontology** from the source schema and its grants, including relations that have no foreign key:
 
 ```bash
-governed-ontology init --schema shop --graph shopgraph -o ontology.yaml
+governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml
+```
+
+```
+infer: reviews.product_id -> products.id [name_rule, inclusion 100% of 2] accepted
+infer: reviews.written_by -> customers.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: 1 relation(s) added: REVIEWS_PRODUCT
 ```
 
 The draft has every label and reader. Add what only you know, such as the row ACL and the approvers. `examples/shop/ontology.yaml` is the finished version used below.
@@ -83,7 +91,7 @@ governed-ontology load --graph shopgraph --as-of 2026-02-01
 ```
 created         Customers=1, ORDERS_CUSTOMER=1
 closed          Customers=1, ORDERS_CUSTOMER=1
-unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, ...
+unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, PAYMENTS_ORDER=2, ...
 ```
 
 Only the renamed customer and the edge pointing at it got new versions.
@@ -105,7 +113,7 @@ sales_north      any_edge             ok
 sales_north      var_length           denied (permission denied for function age_vle)
 support          label:Orders         denied (permission denied for table Orders)
 ...
-0 leaking probe(s) out of 14
+0 leaking probe(s) out of 16
 ```
 
 ## The ontology spec
@@ -131,11 +139,43 @@ labels:
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. It skips tables without a primary key and foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
+## Inferring relations
+
+`init --infer` looks for columns that reference a single-column primary key without a declared foreign key.
+
+| Candidate | Found by | Accepted when |
+| --- | --- | --- |
+| `name_rule` | The column is named after the table: `product_id`, `productid`, `product`, `product_ref`, `product_no`, `product_code` for `products` | At least `--threshold` (default 95%) of its distinct values exist in the key |
+| `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
+
+Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
+
+```bash
+pip install 'governed-ontology[llm]'
+ant auth login        # or set ANTHROPIC_API_KEY
+governed-ontology init --schema shop --graph shopgraph --infer --llm -o ontology.yaml
+```
+
+Only schema information is sent. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
+
+Each accepted relation is an edge label with its evidence (values below are illustrative):
+
+```yaml
+  REVIEWS_WRITTEN_BY:
+    kind: edge
+    source: {table: reviews, from: Reviews, to: Customers, from_columns: [id], to_columns: [written_by]}
+    readers: [sales, support]
+    inferred: {method: value_only, inclusion: 1.0, values_checked: 3, judge: "claude:claude-opus-5-5",
+               confidence: 0.9, reason: "..."}
+```
+
+`diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `init` | Draft a spec from a source schema |
+| `init` | Draft a spec from a source schema. `--infer` adds relations without foreign keys, `--llm` lets Claude judge name-less ones |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |

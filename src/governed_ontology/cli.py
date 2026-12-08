@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 
 from . import audit as audit_mod
-from . import db, governance, introspect, loader, policy
+from . import db, governance, infer as infer_mod, introspect, loader, policy
 from . import snapshot as snapshot_mod
 from .spec import Spec, diff as spec_diff
 
@@ -42,10 +42,32 @@ def main() -> None:
 @click.option("--schema", default="public", show_default=True)
 @click.option("--graph", required=True)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
-def init(source: str, schema: str, graph: str, output: str | None) -> None:
+@click.option("--infer", is_flag=True, help="Also infer relations that are not declared as foreign keys.")
+@click.option("--threshold", default=0.95, show_default=True, help="Share of values that must exist in the target key.")
+@click.option("--min-distinct", default=3, show_default=True, help="Distinct values needed for a name-less candidate.")
+@click.option("--sample", default=10000, show_default=True, help="Distinct values checked per candidate.")
+@click.option("--llm", is_flag=True, help="Ask Claude about candidates whose names do not match (needs the llm extra).")
+@click.option("--llm-model", default="claude-opus-5-5", show_default=True)
+@click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
+def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
+         min_distinct: int, sample: int, llm: bool, llm_model: str, llm_samples: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     with db.connect(source) as conn:
-        spec, warnings = introspect.draft_spec(introspect.read_tables(conn, schema), graph, schema)
+        tables = introspect.read_tables(conn, schema)
+        spec, warnings = introspect.draft_spec(tables, graph, schema)
+        if infer or llm:
+            judge = None
+            if llm:
+                from .judge import ClaudeJudge
+                judge = ClaudeJudge(model=llm_model)
+            opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample,
+                                     judge=judge, send_samples=llm_samples)
+            cands = infer_mod.infer(conn, schema, tables, opts)
+            added = infer_mod.add_to_spec(spec, tables, cands)
+            for c in cands:
+                if c.accepted or c.inclusion >= threshold:
+                    click.echo(f"infer: {c}", err=True)
+            click.echo(f"infer: {len(added)} relation(s) added: {', '.join(added) or '-'}", err=True)
     for w in warnings:
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()

@@ -67,6 +67,20 @@ labels:
     readers:
     - sales
     - support
+  Reviews:
+    kind: vertex
+    source:
+      table: reviews
+      key:
+      - id
+    properties:
+    - id
+    - product_id
+    - written_by
+    - rating
+    readers:
+    - sales
+    - support
   ORDERS_CUSTOMER:
     kind: edge
     source:
@@ -105,3 +119,20 @@ labels:
       - order_id
     readers:
     - finance
+  REVIEWS_PRODUCT:
+    kind: edge
+    source:
+      table: reviews
+      from: Reviews
+      to: Products
+      from_columns:
+      - id
+      to_columns:
+      - product_id
+    readers:
+    - sales
+    - support
+    inferred:
+      method: name_rule
+      inclusion: 1.0
+      values_checked: 2
