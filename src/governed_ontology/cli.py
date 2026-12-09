@@ -195,7 +195,13 @@ def apply(dsn: str, graph: str, indexes: bool) -> None:
         try:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:
-            raise click.ClickException(str(e)) from e
+            if not (indexes and "already applied" in str(e)):
+                raise click.ClickException(str(e)) from e
+            # nothing new to apply: only index the applied version's labels, no new apply_log row
+            spec = governance.applied_spec(conn, graph)
+            made = sum(len(db.ensure_indexes(conn, graph, l.name, l.is_edge)) for l in spec.labels.values())
+            click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
+            return
         made = apply_spec(conn, spec, indexes=indexes)
         governance.record_apply(conn, spec)
     click.echo(f"applied {graph} v{spec.version}" + (f", {made} indexes created" if indexes else ""))

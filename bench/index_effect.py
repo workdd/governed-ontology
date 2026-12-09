@@ -65,10 +65,14 @@ def main() -> None:
         loader.load(conn, conn, spec, datetime.now(timezone.utc))
         load_s = time.perf_counter() - t0
         conn.execute("ANALYZE")
+        probe = n // 8 * 4  # a customer in the north region, which b_reader may see
+        with conn.transaction(), db.as_role(conn, "b_reader"):
+            seen = db.cypher(conn, graph, f"MATCH (c:Customers {{id: {probe}}})<-[:{edge}]-(o) RETURN count(o)", ["x"])
+        assert str(seen[0][0]) == "5", f"probe customer {probe} should show 5 orders, got {seen}"
         queries = {
-            "one customer's orders": f"MATCH (c:Customers {{id: {n // 2 + 1}}})<-[:{edge}]-(o:Orders) RETURN count(o)",
+            "one customer's orders": f"MATCH (c:Customers {{id: {probe}}})<-[:{edge}]-(o:Orders) RETURN count(o)",
             "orders of visible customers": f"MATCH (o:Orders)-[:{edge}]->(c:Customers) RETURN count(o)",
-            "unlabelled one hop": f"MATCH (c:Customers {{id: {n // 2 + 1}}})-[r]-(x) RETURN count(r)",
+            "unlabelled one hop": f"MATCH (c:Customers {{id: {probe}}})-[r]-(x) RETURN count(r)",
         }
         before = {k: timed(conn, graph, q) for k, q in queries.items()}
         made = sum(len(db.ensure_indexes(conn, graph, l.name, l.is_edge)) for l in spec.labels.values())

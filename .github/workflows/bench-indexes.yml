@@ -22,7 +22,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
-      - run: |
+      - shell: bash  # with pipefail, so a failing benchmark fails the step despite tee
+        run: |
           sleep 3
           psql postgresql://postgres:test@localhost:5432/postgres -c "CREATE EXTENSION IF NOT EXISTS age"
           uv run python bench/index_effect.py postgresql://postgres:test@localhost:5432/postgres "${{ inputs.customers || '20000' }}" | tee -a "$GITHUB_STEP_SUMMARY"
