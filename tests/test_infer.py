@@ -209,6 +209,55 @@ def test_junction_table_keys_are_candidates():
     assert not any(col == "value" for _, col, *_ in got)
 
 
+
+def test_same_name_as_a_specific_parent_key():
+    tables = {
+        "races": _t("races", {"raceId": "integer"}, ["raceId"]),
+        "results": _t("results", {"resultId": "integer", "raceId": "integer", "id": "integer"}, ["resultId"]),
+        "circuits": _t("circuits", {"id": "integer"}, ["id"]),
+        "laps": _t("laps", {"raceId": "integer"}, ["raceId"]),  # its own lone key: not pointed at races by name
+    }
+    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables, value_only=False)}
+    assert ("results", "raceId", "races", "name_rule") in got
+    assert not any(col == "id" and parent == "circuits" for _, col, parent, _ in got)  # generic key
+    assert not any(child == "laps" for child, *_ in got)
+
+
+def test_key_less_table_references_become_one_edge():
+    tables = {
+        "hero": _t("hero", {"id": "integer"}, ["id"]),
+        "power": _t("power", {"id": "integer"}, ["id"]),
+        "hero_power": _t("hero_power", {"hero_id": "integer", "power_id": "integer", "level": "integer"}, []),
+        "log": _t("log", {"hero_id": "integer"}, []),
+    }
+    got = infer.find_candidates(tables, value_only=False)
+    assert {(c.child, c.column) for c in got} >= {("hero_power", "hero_id"), ("hero_power", "power_id"), ("log", "hero_id")}
+    spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
+    assert any(w.startswith("hero_power: no primary key") for w in warnings)
+    for c in got:
+        c.accepted = c.method == "name_rule"
+    added = infer.add_to_spec(spec, tables, got, warnings)
+    assert "HEROPOWER" in added
+    e = spec.labels["HEROPOWER"]
+    assert (e.from_label, e.to_label, e.from_columns, e.to_columns) == ("Hero", "Power", ["hero_id"], ["power_id"])
+    assert e.properties == ["level"] and e.inferred["junction"]
+    assert not any(w.startswith("hero_power:") for w in warnings)
+    assert any(w.startswith("log: no primary key and 1 inferred") for w in warnings)
+
+
+def test_declared_junction_table_is_drafted_as_an_edge():
+    from governed_ontology.introspect import ForeignKey
+    tables = {
+        "a": Table("a", ["id"], ["id"]),
+        "b": Table("b", ["id"], ["id"]),
+        "a_b": Table("a_b", ["a_id", "b_id", "since"], [],
+                     [ForeignKey("f1", ["a_id"], "a", ["id"]), ForeignKey("f2", ["b_id"], "b", ["id"])]),
+    }
+    spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
+    e = spec.labels["AB"]
+    assert e.is_edge and (e.from_label, e.to_label) == ("A", "B") and e.properties == ["since"]
+    assert not warnings
+
 @pytest.mark.integration
 def test_failed_comparison_skips_only_that_candidate(database):
     with db.connect(database) as conn:

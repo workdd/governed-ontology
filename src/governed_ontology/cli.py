@@ -71,7 +71,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
             cands = infer_mod.infer(conn, schema, tables, opts)
             for e in opts.errors:
                 click.echo(f"infer: {e}", err=True)
-            added = infer_mod.add_to_spec(spec, tables, cands)
+            added = infer_mod.add_to_spec(spec, tables, cands, warnings)
             for c in cands:
                 if c.accepted or c.inclusion >= threshold:
                     click.echo(f"infer: {c}", err=True)
