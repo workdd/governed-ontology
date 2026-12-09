@@ -19,7 +19,8 @@ reviews:
   in_progress_fortune: false
   auto_review:
     enabled: true
-    auto_incremental_review: true
+    # Review once when a PR opens; ask again with "@coderabbitai review".
+    auto_incremental_review: false
     auto_pause_after_reviewed_commits: 0
     drafts: false
     ignore_title_keywords: ["wip", "do not merge"]
