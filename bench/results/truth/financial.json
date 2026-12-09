@@ -1,0 +1,82 @@
+[
+ {
+  "child": "account",
+  "columns": [
+   "district_id"
+  ],
+  "parent": "district",
+  "parent_columns": [
+   "district_id"
+  ]
+ },
+ {
+  "child": "card",
+  "columns": [
+   "disp_id"
+  ],
+  "parent": "disp",
+  "parent_columns": [
+   "disp_id"
+  ]
+ },
+ {
+  "child": "client",
+  "columns": [
+   "district_id"
+  ],
+  "parent": "district",
+  "parent_columns": [
+   "district_id"
+  ]
+ },
+ {
+  "child": "disp",
+  "columns": [
+   "client_id"
+  ],
+  "parent": "client",
+  "parent_columns": [
+   "client_id"
+  ]
+ },
+ {
+  "child": "disp",
+  "columns": [
+   "account_id"
+  ],
+  "parent": "account",
+  "parent_columns": [
+   "account_id"
+  ]
+ },
+ {
+  "child": "loan",
+  "columns": [
+   "account_id"
+  ],
+  "parent": "account",
+  "parent_columns": [
+   "account_id"
+  ]
+ },
+ {
+  "child": "order",
+  "columns": [
+   "account_id"
+  ],
+  "parent": "account",
+  "parent_columns": [
+   "account_id"
+  ]
+ },
+ {
+  "child": "trans",
+  "columns": [
+   "account_id"
+  ],
+  "parent": "account",
+  "parent_columns": [
+   "account_id"
+  ]
+ }
+]

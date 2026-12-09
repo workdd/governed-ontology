@@ -1,0 +1,8 @@
+{
+ "db": "financial",
+ "arm": "rules",
+ "relations": [],
+ "llm_calls": 0,
+ "seconds": 6.1,
+ "errors": []
+}

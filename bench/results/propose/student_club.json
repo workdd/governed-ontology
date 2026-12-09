@@ -1,0 +1,97 @@
+{
+ "db": "student_club",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "budget",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_budget"
+   ],
+   "parent": "budget",
+   "parent_columns": [
+    "budget_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "income",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "link_to_major"
+   ],
+   "parent": "major",
+   "parent_columns": [
+    "major_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "zip"
+   ],
+   "parent": "zip_code",
+   "parent_columns": [
+    "zip_code"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 8,
+ "seconds": 28.0,
+ "errors": []
+}

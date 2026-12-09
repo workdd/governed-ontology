@@ -1,0 +1,20 @@
+{
+ "db": "thrombosis_prediction",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "laboratory",
+   "columns": [
+    "id"
+   ],
+   "parent": "patient",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 2,
+ "seconds": 7.4,
+ "errors": []
+}

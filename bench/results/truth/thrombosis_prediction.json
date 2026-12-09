@@ -1,0 +1,22 @@
+[
+ {
+  "child": "examination",
+  "columns": [
+   "id"
+  ],
+  "parent": "patient",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "laboratory",
+  "columns": [
+   "id"
+  ],
+  "parent": "patient",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

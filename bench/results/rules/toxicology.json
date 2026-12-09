@@ -1,0 +1,8 @@
+{
+ "db": "toxicology",
+ "arm": "rules",
+ "relations": [],
+ "llm_calls": 0,
+ "seconds": 2.2,
+ "errors": []
+}

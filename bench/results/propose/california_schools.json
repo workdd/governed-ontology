@@ -1,0 +1,20 @@
+{
+ "db": "california_schools",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "frpm",
+   "columns": [
+    "cdscode"
+   ],
+   "parent": "schools",
+   "parent_columns": [
+    "cdscode"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 3,
+ "seconds": 14.1,
+ "errors": []
+}

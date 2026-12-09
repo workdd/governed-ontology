@@ -1,0 +1,8 @@
+{
+ "db": "card_games",
+ "arm": "propose",
+ "relations": [],
+ "llm_calls": 6,
+ "seconds": 39.0,
+ "errors": []
+}

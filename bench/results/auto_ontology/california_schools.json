@@ -1,0 +1,473 @@
+{
+ "store": "ao_bird_california_schools",
+ "source": "bird_california_schools",
+ "terms": [
+  {
+   "table": "public.frpm",
+   "term": "School Meal Eligibility",
+   "desc": "Annual record per California school or district office of student enrollment and eligibility for free or reduced-price meals (FRPM), with school characteristics.",
+   "synonyms": []
+  },
+  {
+   "table": "public.satscores",
+   "term": "SAT Score Result",
+   "desc": "Aggregated SAT test results for a California school or district, identified by CDS code, including grade 12 enrollment, number of test takers, average section scores, and count of high scorers.",
+   "synonyms": []
+  },
+  {
+   "table": "public.schools",
+   "term": "School",
+   "desc": "A California public or charter school or district office, with its identifiers, location, contact details, ownership and type classifications, instruction level, status, and administrator.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.frpm.2013_14_calpads_fall_1_certification_status",
+   "attr": "201314CalpadsFall1CertificationStatus",
+   "desc": "Status code showing whether the school's 2013–14 CALPADS Fall 1 data submission was certified; the only value seen is 1."
+  },
+  {
+   "col": "public.frpm.academic_year",
+   "attr": "Academic Year",
+   "desc": "School year covered by the enrollment and meal eligibility figures, formatted as YYYY-YYYY (e.g., 2014-2015)."
+  },
+  {
+   "col": "public.frpm.cdscode",
+   "attr": "CDS Code",
+   "desc": "Unique 14-digit County-District-School identifier for the California school or district office this meal eligibility record describes."
+  },
+  {
+   "col": "public.frpm.charter_funding_type",
+   "attr": "Charter Funding Type",
+   "desc": "Charter school's funding arrangement: directly funded, locally funded, or not part of the charter school funding model."
+  },
+  {
+   "col": "public.frpm.charter_school_number",
+   "attr": "Charter School Number",
+   "desc": "Four-digit state-assigned charter number, stored as text with leading zeros, identifying the charter school (e.g., 0728)."
+  },
+  {
+   "col": "public.frpm.charter_school_y_n",
+   "attr": "Is Charter School",
+   "desc": "Indicates whether the school is a charter school, coded 1 for charter and 0 for non-charter."
+  },
+  {
+   "col": "public.frpm.county_code",
+   "attr": "countyCode",
+   "desc": "Two-digit text code of the California county where the school or district office is located, preserving leading zeros (e.g., 01)."
+  },
+  {
+   "col": "public.frpm.county_name",
+   "attr": "County Name",
+   "desc": "Name of the California county where the school or district office is located, such as Alameda or Fresno."
+  },
+  {
+   "col": "public.frpm.district_code",
+   "attr": "districtCode",
+   "desc": "Numeric identifier of the local education agency, such as a school district, that oversees the school or office."
+  },
+  {
+   "col": "public.frpm.district_name",
+   "attr": "District Name",
+   "desc": "Name of the school district responsible for the school, for example Oakland Unified."
+  },
+  {
+   "col": "public.frpm.district_type",
+   "attr": "District Type",
+   "desc": "Category of local education agency, such as Unified, Elementary, or High School District, or State Special Schools."
+  },
+  {
+   "col": "public.frpm.educational_option_type",
+   "attr": "Educational Option Type",
+   "desc": "Instructional setting the school offers, such as Traditional, Continuation, Community Day, Alternative School of Choice, or Special Education."
+  },
+  {
+   "col": "public.frpm.enrollment_ages_5_17",
+   "attr": "enrollmentAges517",
+   "desc": "How many enrolled students are between 5 and 17 years old at the school or district office."
+  },
+  {
+   "col": "public.frpm.enrollment_k_12",
+   "attr": "enrollmentK12",
+   "desc": "How many students in kindergarten through twelfth grade are enrolled at the school or district office for the year."
+  },
+  {
+   "col": "public.frpm.free_meal_count_ages_5_17",
+   "attr": "freeMealCountAges517",
+   "desc": "How many enrolled students aged 5 to 17 qualify for free school meals."
+  },
+  {
+   "col": "public.frpm.free_meal_count_k_12",
+   "attr": "freeMealCountK12",
+   "desc": "How many kindergarten-through-twelfth-grade students qualify for free school meals."
+  },
+  {
+   "col": "public.frpm.frpm_count_ages_5_17",
+   "attr": "frpmCountAges517",
+   "desc": "How many enrolled students aged 5 to 17 qualify for either free or reduced-price school meals."
+  },
+  {
+   "col": "public.frpm.frpm_count_k_12",
+   "attr": "frpmCountK12",
+   "desc": "How many kindergarten-through-twelfth-grade students qualify for either free or reduced-price school meals."
+  },
+  {
+   "col": "public.frpm.high_grade",
+   "attr": "High Grade",
+   "desc": "The highest grade level the school serves, recorded as a grade number such as 5, 8 or 12."
+  },
+  {
+   "col": "public.frpm.irc",
+   "attr": "Is Independently Reporting Charter",
+   "desc": "Indicates whether the school is a charter that reports its data independently; 1 means yes and 0 means no."
+  },
+  {
+   "col": "public.frpm.low_grade",
+   "attr": "Low Grade",
+   "desc": "The lowest grade level the school serves, recorded as a code such as P for preschool, K for kindergarten, or a grade number."
+  },
+  {
+   "col": "public.frpm.nslp_provision_status",
+   "attr": "NSLP Provision Status",
+   "desc": "Special National School Lunch Program provision the school operates under, such as Provision 1, Provision 2, or Community Eligibility Provision (CEP)."
+  },
+  {
+   "col": "public.frpm.percent_eligible_free_ages_5_17",
+   "attr": "percentEligibleFreeAges517",
+   "desc": "The share of enrolled students aged 5 to 17 who qualify for free meals, given as a decimal ratio from 0 to 1."
+  },
+  {
+   "col": "public.frpm.percent_eligible_free_k_12",
+   "attr": "percentEligibleFreeK12",
+   "desc": "The share of kindergarten-through-twelfth-grade enrollment that qualifies for free meals, given as a decimal ratio from 0 to 1."
+  },
+  {
+   "col": "public.frpm.percent_eligible_frpm_ages_5_17",
+   "attr": "percentEligibleFrpmAges517",
+   "desc": "The share of enrolled students aged 5 to 17 who qualify for free or reduced-price meals, given as a decimal ratio from 0 to 1."
+  },
+  {
+   "col": "public.frpm.percent_eligible_frpm_k_12",
+   "attr": "percentEligibleFrpmK12",
+   "desc": "The share of kindergarten-through-twelfth-grade enrollment that qualifies for free or reduced-price meals, given as a decimal ratio from 0 to 1."
+  },
+  {
+   "col": "public.frpm.school_code",
+   "attr": "School Code",
+   "desc": "Seven-digit school portion of the CDS code; the value 0000000 indicates a district-level office rather than an individual school."
+  },
+  {
+   "col": "public.frpm.school_name",
+   "attr": "School Name",
+   "desc": "Name of the school, or 'District Office' when the record represents the district as a whole."
+  },
+  {
+   "col": "public.frpm.school_type",
+   "attr": "School Type",
+   "desc": "Classification of the school by grade span or program, such as public elementary, public high, continuation, or alternative school of choice."
+  },
+  {
+   "col": "public.satscores.avgscrmath",
+   "attr": "Average Math Score",
+   "desc": "Average score that the school's or district's test takers earned on the SAT Math section."
+  },
+  {
+   "col": "public.satscores.avgscrread",
+   "attr": "Average Reading Score",
+   "desc": "Average score that the school's or district's test takers earned on the SAT Critical Reading section."
+  },
+  {
+   "col": "public.satscores.avgscrwrite",
+   "attr": "Average Writing Score",
+   "desc": "Average score that the school's or district's test takers earned on the SAT Writing section."
+  },
+  {
+   "col": "public.satscores.cds",
+   "attr": "CDS Code",
+   "desc": "Identifies the California school or district that the SAT results describe, as a numeric County-District-School code such as 1100170109835."
+  },
+  {
+   "col": "public.satscores.cname",
+   "attr": "County Name",
+   "desc": "Name of the California county where the school or district with these SAT results is located."
+  },
+  {
+   "col": "public.satscores.dname",
+   "attr": "District Name",
+   "desc": "Name of the school district the SAT results belong to, for example Los Angeles Unified."
+  },
+  {
+   "col": "public.satscores.enroll12",
+   "attr": "enroll12",
+   "desc": "Number of grade 12 students enrolled at the school or district, which is the pool of possible SAT takers."
+  },
+  {
+   "col": "public.satscores.numge1500",
+   "attr": "numge1500",
+   "desc": "Number of test takers at the school or district whose combined SAT score was 1500 or higher."
+  },
+  {
+   "col": "public.satscores.numtsttakr",
+   "attr": "Number Of Test Takers",
+   "desc": "Number of students at the school or district who took the SAT."
+  },
+  {
+   "col": "public.satscores.rtype",
+   "attr": "Record Type",
+   "desc": "Shows whether the SAT result row covers a single school ('S') or a whole district ('D')."
+  },
+  {
+   "col": "public.satscores.sname",
+   "attr": "School Name",
+   "desc": "Name of the high school whose students' SAT results are reported."
+  },
+  {
+   "col": "public.schools.admemail1",
+   "attr": "admemail1",
+   "desc": "Email address for reaching the school's main listed administrator."
+  },
+  {
+   "col": "public.schools.admemail2",
+   "attr": "admemail2",
+   "desc": "Email address for reaching the school's second listed administrator."
+  },
+  {
+   "col": "public.schools.admemail3",
+   "attr": "admemail3",
+   "desc": "Email address used to reach the third listed administrator of the school or district office, usually on the institution's own domain."
+  },
+  {
+   "col": "public.schools.admfname1",
+   "attr": "Administrator First Name",
+   "desc": "Given name of the main administrator contact listed for the school."
+  },
+  {
+   "col": "public.schools.admfname2",
+   "attr": "admfname2",
+   "desc": "Given name of the second administrator contact listed for the school, which can include a preferred name in parentheses."
+  },
+  {
+   "col": "public.schools.admfname3",
+   "attr": "admfname3",
+   "desc": "Given name of the third administrator listed as a contact for the school or district office."
+  },
+  {
+   "col": "public.schools.admlname1",
+   "attr": "Administrator Last Name",
+   "desc": "Surname of the main administrator contact listed for the school."
+  },
+  {
+   "col": "public.schools.admlname2",
+   "attr": "admlname2",
+   "desc": "Surname of the second administrator contact listed for the school."
+  },
+  {
+   "col": "public.schools.admlname3",
+   "attr": "admlname3",
+   "desc": "Surname of the third administrator listed as a contact for the school or district office."
+  },
+  {
+   "col": "public.schools.cdscode",
+   "attr": "CDS Code",
+   "desc": "California's official 14-digit County-District-School code, the primary identifier for each school or district office."
+  },
+  {
+   "col": "public.schools.charter",
+   "attr": "Is Charter School",
+   "desc": "Shows whether the school runs as a charter school: 1 means charter, 0 means not charter."
+  },
+  {
+   "col": "public.schools.charternum",
+   "attr": "Charter Number",
+   "desc": "Four-digit number assigned to a charter school, kept with leading zeros (for example, 0728)."
+  },
+  {
+   "col": "public.schools.city",
+   "attr": "City",
+   "desc": "City where the school is physically located."
+  },
+  {
+   "col": "public.schools.closeddate",
+   "attr": "Closed Date",
+   "desc": "Date the school or district stopped operating, in YYYY-MM-DD format; left empty if it is still open."
+  },
+  {
+   "col": "public.schools.county",
+   "attr": "County",
+   "desc": "California county where the school is located, such as Alameda or Butte."
+  },
+  {
+   "col": "public.schools.district",
+   "attr": "District",
+   "desc": "School district or county office of education that runs the school, e.g., Oakland Unified."
+  },
+  {
+   "col": "public.schools.doc",
+   "attr": "District Ownership Code",
+   "desc": "Two-digit code for the type of district or authority that owns or oversees the school."
+  },
+  {
+   "col": "public.schools.doctype",
+   "attr": "District Ownership Type",
+   "desc": "Name of the type of district that oversees the school, such as Unified, Elementary or High School District."
+  },
+  {
+   "col": "public.schools.edopscode",
+   "attr": "Educational Option Code",
+   "desc": "Short code for the school's educational option, such as traditional (TRAD), continuation (CON), community day (COMMDAY), or special education (SPEC)."
+  },
+  {
+   "col": "public.schools.edopsname",
+   "attr": "Educational Option Name",
+   "desc": "Descriptive label of the educational option a school provides, e.g. Traditional, Continuation School, Community Day School or Alternative School of Choice."
+  },
+  {
+   "col": "public.schools.eilcode",
+   "attr": "Instruction Level Code",
+   "desc": "Short code for the instruction level a school delivers, using values such as ELEM, HS, INTMIDJR, ELEMHIGH or UG."
+  },
+  {
+   "col": "public.schools.eilname",
+   "attr": "Instruction Level Name",
+   "desc": "Readable name of the school's instruction level, such as Elementary, High School, Ungraded or Elementary-High Combination."
+  },
+  {
+   "col": "public.schools.ext",
+   "attr": "Phone Extension",
+   "desc": "Extension to dial after the main phone number to reach the right contact at the school or district."
+  },
+  {
+   "col": "public.schools.fundingtype",
+   "attr": "Funding Type",
+   "desc": "How a charter school gets its funding: Directly funded, Locally funded, or Not in CS funding model."
+  },
+  {
+   "col": "public.schools.gsoffered",
+   "attr": "Grade Span Offered",
+   "desc": "Grade range the school is set up to offer, written as lowest-to-highest grade with a hyphen, e.g. K-5 or 9-12."
+  },
+  {
+   "col": "public.schools.gsserved",
+   "attr": "Grade Span Served",
+   "desc": "Grade range of students the school actually enrolls, written as lowest-to-highest grade with a hyphen, e.g. K-8 or 6-8."
+  },
+  {
+   "col": "public.schools.lastupdate",
+   "attr": "lastupdate",
+   "desc": "Date the school or district office record was most recently changed, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.schools.latitude",
+   "attr": "Latitude",
+   "desc": "North-south position of the school's location, given in decimal degrees."
+  },
+  {
+   "col": "public.schools.longitude",
+   "attr": "Longitude",
+   "desc": "East-west position of the school's location, given in decimal degrees; California values are negative."
+  },
+  {
+   "col": "public.schools.magnet",
+   "attr": "Is Magnet School",
+   "desc": "Shows whether the school runs as a magnet school, coded 1 for yes and 0 for no."
+  },
+  {
+   "col": "public.schools.mailcity",
+   "attr": "Mailing City",
+   "desc": "City in the school's mailing address."
+  },
+  {
+   "col": "public.schools.mailstate",
+   "attr": "Mailing State",
+   "desc": "State of the mailing address, stored as a two-letter abbreviation; in practice this is California (CA)."
+  },
+  {
+   "col": "public.schools.mailstrabr",
+   "attr": "Abbreviated Mailing Street Address",
+   "desc": "Mailing street address or PO Box of the school, with abbreviated street suffixes such as St. or Ave."
+  },
+  {
+   "col": "public.schools.mailstreet",
+   "attr": "Mailing Street Address",
+   "desc": "Street address or PO Box where the school gets mail, with street suffixes spelled out in full."
+  },
+  {
+   "col": "public.schools.mailzip",
+   "attr": "Mailing ZIP Code",
+   "desc": "Postal ZIP code used when sending mail to the school or district, which may differ from its physical location."
+  },
+  {
+   "col": "public.schools.ncesdist",
+   "attr": "ncesdist",
+   "desc": "Federal 7-digit NCES identifier of the school's district, starting with California's state code 06."
+  },
+  {
+   "col": "public.schools.ncesschool",
+   "attr": "NCES School ID",
+   "desc": "Federal NCES 5-digit school number that distinguishes the school from others in the same district."
+  },
+  {
+   "col": "public.schools.opendate",
+   "attr": "Open Date",
+   "desc": "Date the school or district started operating, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.schools.phone",
+   "attr": "Phone Number",
+   "desc": "Main phone number for reaching the school or district office, formatted as (XXX) XXX-XXXX."
+  },
+  {
+   "col": "public.schools.school",
+   "attr": "School Name",
+   "desc": "Official name of the school, such as Washington Elementary."
+  },
+  {
+   "col": "public.schools.soc",
+   "attr": "School Ownership Code",
+   "desc": "Two-digit code for the school's ownership type."
+  },
+  {
+   "col": "public.schools.soctype",
+   "attr": "School Type",
+   "desc": "Name of the school's type, such as public elementary, public high, continuation high, or adult education center."
+  },
+  {
+   "col": "public.schools.state",
+   "attr": "State",
+   "desc": "Two-letter state code of the school's physical address; CA in all samples."
+  },
+  {
+   "col": "public.schools.statustype",
+   "attr": "Status Type",
+   "desc": "Current operating status of the school: Active, Closed, Merged, or Pending."
+  },
+  {
+   "col": "public.schools.street",
+   "attr": "Street Address",
+   "desc": "Street address of the school's physical location, with street suffixes spelled out in full (e.g., Boulevard, Street)."
+  },
+  {
+   "col": "public.schools.streetabr",
+   "attr": "Abbreviated Street Address",
+   "desc": "Physical street address of the school, with abbreviated street suffixes such as St., Ave., or Blvd."
+  },
+  {
+   "col": "public.schools.virtual",
+   "attr": "Virtual Instruction Status",
+   "desc": "How much of the school's instruction is virtual, coded N for not virtual, P for partially virtual or F for fully virtual."
+  },
+  {
+   "col": "public.schools.website",
+   "attr": "Website",
+   "desc": "Web address of the school or district's public website, usually given without the protocol prefix."
+  },
+  {
+   "col": "public.schools.zip",
+   "attr": "ZIP Code",
+   "desc": "Postal ZIP code of the school's physical location, such as 94566."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": []
+}

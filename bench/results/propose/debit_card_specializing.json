@@ -1,0 +1,53 @@
+{
+ "db": "debit_card_specializing",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "gasstationid"
+   ],
+   "parent": "gasstations",
+   "parent_columns": [
+    "gasstationid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "productid"
+   ],
+   "parent": "products",
+   "parent_columns": [
+    "productid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "yearmonth",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 5,
+ "seconds": 19.8,
+ "errors": []
+}

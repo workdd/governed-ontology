@@ -1,0 +1,233 @@
+{
+ "db": "formula_1",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "constructorresults",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "constructorresults",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "constructorstandings",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "constructorstandings",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "driverstandings",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "driverstandings",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "laptimes",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "laptimes",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "pitstops",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "pitstops",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "pitstops",
+   "columns": [
+    "raceid",
+    "driverid",
+    "lap"
+   ],
+   "parent": "laptimes",
+   "parent_columns": [
+    "raceid",
+    "driverid",
+    "lap"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "races",
+   "columns": [
+    "year"
+   ],
+   "parent": "seasons",
+   "parent_columns": [
+    "year"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "races",
+   "columns": [
+    "circuitid"
+   ],
+   "parent": "circuits",
+   "parent_columns": [
+    "circuitid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "statusid"
+   ],
+   "parent": "status",
+   "parent_columns": [
+    "statusid"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 13,
+ "seconds": 52.3,
+ "errors": []
+}

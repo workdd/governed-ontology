@@ -1,0 +1,174 @@
+{
+ "db": "codebase_community",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "badges",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "comments",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "comments",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posthistory",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posthistory",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "postlinks",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "postlinks",
+   "columns": [
+    "relatedpostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "owneruserid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "lasteditoruserid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "parentid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "acceptedanswerid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "tags",
+   "columns": [
+    "excerptpostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "tags",
+   "columns": [
+    "wikipostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 8,
+ "seconds": 39.3,
+ "errors": []
+}

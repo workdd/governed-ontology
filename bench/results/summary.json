@@ -1,0 +1,273 @@
+{
+ "dbs": [
+  "california_schools",
+  "card_games",
+  "codebase_community",
+  "debit_card_specializing",
+  "european_football_2",
+  "financial",
+  "formula_1",
+  "student_club",
+  "superhero",
+  "thrombosis_prediction",
+  "toxicology"
+ ],
+ "arms": {
+  "rules": {
+   "precision": 1.0,
+   "recall": 0.14423076923076922,
+   "f1": 0.25210084033613445,
+   "tp": 15,
+   "fp": 0,
+   "fn": 89,
+   "llm_calls": 0,
+   "seconds": 64.5,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 5,
+     "recall": 0.6153846153846154
+    },
+    "debit_card_specializing": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.0
+    },
+    "european_football_2": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 28,
+     "recall": 0.0967741935483871
+    },
+    "financial": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 8,
+     "recall": 0.0
+    },
+    "formula_1": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 19,
+     "recall": 0.0
+    },
+    "student_club": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 8,
+     "recall": 0.0
+    },
+    "superhero": {
+     "tp": 4,
+     "fp": 0,
+     "fn": 7,
+     "recall": 0.36363636363636365
+    },
+    "thrombosis_prediction": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "toxicology": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 5,
+     "recall": 0.0
+    }
+   }
+  },
+  "judge": {
+   "precision": 0.9264705882352942,
+   "recall": 0.6057692307692307,
+   "f1": 0.7325581395348838,
+   "tp": 63,
+   "fp": 5,
+   "fn": 41,
+   "llm_calls": 788,
+   "seconds": 2748.7,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 13,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "debit_card_specializing": {
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "european_football_2": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 28,
+     "recall": 0.0967741935483871
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 19,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "student_club": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "superhero": {
+     "tp": 7,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.6363636363636364
+    },
+    "thrombosis_prediction": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "toxicology": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.6
+    }
+   }
+  },
+  "propose": {
+   "precision": 0.8888888888888888,
+   "recall": 0.6153846153846154,
+   "f1": 0.7272727272727274,
+   "tp": 64,
+   "fp": 8,
+   "fn": 40,
+   "llm_calls": 72,
+   "seconds": 306.4,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 13,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "debit_card_specializing": {
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "european_football_2": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 28,
+     "recall": 0.0967741935483871
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 19,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "student_club": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "superhero": {
+     "tp": 7,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.6363636363636364
+    },
+    "thrombosis_prediction": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "toxicology": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.6
+    }
+   }
+  },
+  "auto_ontology": {
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "tp": 11,
+   "fp": 0,
+   "fn": 0,
+   "llm_calls": 80,
+   "seconds": 155.0,
+   "complete": false,
+   "per_db": {
+    "superhero": {
+     "tp": 11,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    }
+   }
+  }
+ }
+}
