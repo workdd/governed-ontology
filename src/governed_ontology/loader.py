@@ -9,6 +9,10 @@ at time T compares the source with the open versions (``_valid_to`` missing):
 
 So at any instant there is one version per key, and edges connect versions that
 are valid at the same instant.
+
+``_loaded_at`` and ``_closed_at`` record the wall-clock time of the load that
+created and closed a version (transaction time), so ``governed_ontology.known_at``
+can show the graph as it stood at a past moment, before later loads changed it.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from . import db
 from .policy import qi
 from .spec import Label, Spec
 
-SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at")
+SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at", "_closed_at")
 
 LOAD_LOG = """
 CREATE SCHEMA IF NOT EXISTS governed_ontology;
@@ -97,8 +101,10 @@ def _open_versions(conn: psycopg.Connection, graph: str, label: Label) -> dict[s
     return out
 
 
-def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: dict, at: str) -> None:
-    props = dict(props, _valid_to=at)
+def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: dict, at: str,
+           now: str | None = None) -> None:
+    """End a version at valid time at; now is the wall-clock time of the load that closes it."""
+    props = dict(props, _valid_to=at, _closed_at=now or datetime.now(timezone.utc).isoformat())
     conn.execute(
         f"UPDATE {qi(graph)}.{qi(label)} SET properties = %s::ag_catalog.agtype WHERE id = %s::ag_catalog.graphid",
         (db.dumps(props), gid),
@@ -111,6 +117,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     at = as_of.isoformat()
+    # transaction time of this load, from the database clock like load_log.loaded_at
+    now = graph_conn.execute("SELECT now()").fetchone()[0].isoformat()
     g = spec.graph
     stats = LoadStats()
 
@@ -150,9 +158,9 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     stats.bump("unchanged", label.name)
                     continue
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], at)
+                    _close(graph_conn, g, label.name, old[0], old[1], at, now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=at, _loaded_at=at)
+                props = dict(payload, _key=k, _valid_from=at, _loaded_at=now)
                 (gid,) = graph_conn.execute(
                     f"INSERT INTO {qi(g)}.{qi(label.name)} (properties) VALUES (%s::ag_catalog.agtype) RETURNING id",
                     (db.dumps(props),),
@@ -161,7 +169,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 stats.bump("created", label.name)
             for k, (gid, props, _, _) in open_v.items():
                 if k not in seen:
-                    _close(graph_conn, g, label.name, gid, props, at)
+                    _close(graph_conn, g, label.name, gid, props, at, now)
                     stats.bump("closed", label.name)
             current[label.name] = ids
             for alt in alts:
@@ -202,9 +210,9 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     stats.bump("unchanged", label.name)
                     continue
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], at)
+                    _close(graph_conn, g, label.name, old[0], old[1], at, now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=at, _loaded_at=at)
+                props = dict(payload, _key=k, _valid_from=at, _loaded_at=now)
                 graph_conn.execute(
                     f"INSERT INTO {qi(g)}.{qi(label.name)} (start_id, end_id, properties) "
                     "VALUES (%s::ag_catalog.graphid, %s::ag_catalog.graphid, %s::ag_catalog.agtype)",
@@ -213,7 +221,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 stats.bump("created", label.name)
             for k, (gid, props, _, _) in open_e.items():
                 if k not in seen:
-                    _close(graph_conn, g, label.name, gid, props, at)
+                    _close(graph_conn, g, label.name, gid, props, at, now)
                     stats.bump("closed", label.name)
 
         # labels the spec no longer lists: their open versions end at this load; history stays
@@ -225,7 +233,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 continue
             gone = Label(name=name, kind="edge" if kind == "e" else "vertex", table="")
             for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
-                _close(graph_conn, g, name, gid, props, at)
+                _close(graph_conn, g, name, gid, props, at, now)
                 stats.bump("retired", name)
 
         graph_conn.execute(

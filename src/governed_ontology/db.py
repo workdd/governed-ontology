@@ -79,11 +79,18 @@ def loads(text: str) -> dict[str, Any]:
 
 
 @contextmanager
-def as_role(conn: psycopg.Connection, role: str, as_of: str | None = None) -> Iterator[None]:
-    """Act as a role inside the current transaction; both settings end with it."""
+def as_role(conn: psycopg.Connection, role: str, as_of: str | None = None,
+            known_at: str | None = None) -> Iterator[None]:
+    """Act as a role inside the current transaction; every setting ends with it.
+
+    as_of is valid time (what was true then); known_at is transaction time (what the
+    graph held then, before later loads).
+    """
     if conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE and conn.autocommit:
         raise RuntimeError("as_role must run inside a transaction")
     conn.execute(f"SET LOCAL ROLE {qi(role)}")
     if as_of:
         conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
+    if known_at:
+        conn.execute("SELECT set_config('governed_ontology.known_at', %s, true)", (known_at,))
     yield
