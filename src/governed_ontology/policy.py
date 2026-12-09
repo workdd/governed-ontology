@@ -98,7 +98,8 @@ GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
 -- functions that return specs (governing, valid_votes), which governance.install revokes
 GRANT EXECUTE ON FUNCTION governed_ontology.prop(ag_catalog.agtype, text), governed_ontology.as_of(),
   governed_ontology.acl_ok(ag_catalog.agtype), governed_ontology.valid_at(ag_catalog.agtype, timestamptz),
-  governed_ontology.row_ok(ag_catalog.agtype) TO PUBLIC;
+  governed_ontology.row_ok(ag_catalog.agtype), governed_ontology.known_at(),
+  governed_ontology.known_valid_at(ag_catalog.agtype, timestamptz, timestamptz) TO PUBLIC;
 """
 
 
