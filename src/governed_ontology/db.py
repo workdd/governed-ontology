@@ -49,6 +49,25 @@ def ensure_label(conn: psycopg.Connection, graph: str, label: str, edge: bool) -
     conn.execute(f"SELECT ag_catalog.{fn}(%s, %s)", (graph, label))
 
 
+def ensure_indexes(conn: psycopg.Connection, graph: str, label: str, edge: bool) -> list[str]:
+    """Index the columns the access policy looks up: id, and for an edge start_id and end_id.
+
+    A column that already leads a single-column index is skipped. Returns the columns indexed now.
+    """
+    from .policy import qi
+
+    table = f"{qi(graph)}.{qi(label)}"
+    have = {r[0] for r in conn.execute(
+        "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] "
+        "WHERE i.indrelid = %s::regclass AND i.indnatts = 1", (table,))}
+    made = []
+    for col in ("id", "start_id", "end_id") if edge else ("id",):
+        if col not in have:
+            conn.execute(f"CREATE INDEX ON {table} ({col})")
+            made.append(col)
+    return made
+
+
 def cypher(conn: psycopg.Connection, graph: str, query: str, columns: list[str]) -> list[tuple]:
     if "$$" in query:
         raise ValueError("query must not contain $$")
