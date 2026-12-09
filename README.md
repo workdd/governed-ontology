@@ -210,7 +210,7 @@ flowchart TD
   end
   subgraph tload["Time: load"]
     direction LR
-    t1["SQL: read source rows at T, later than the last load"] --> t2["Close changed or removed versions at T"] --> t3["Open new versions from T, re-point edges"]
+    t1["SQL: read current source rows, stamped valid from T (later than the last load)"] --> t2["Close changed or removed versions at T"] --> t3["Open new versions from T, re-point edges"]
   end
   subgraph check["Check: audit and snapshot"]
     direction LR
