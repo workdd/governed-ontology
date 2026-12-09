@@ -117,14 +117,15 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
     if as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     at = as_of.isoformat()
-    # transaction time of this load, from the database clock like load_log.loaded_at
-    now = graph_conn.execute("SELECT now()").fetchone()[0].isoformat()
     g = spec.graph
     stats = LoadStats()
 
     with graph_conn.transaction():
         graph_conn.execute(LOAD_LOG)
         graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (g,))
+        # transaction time of this load, read after the lock: a load that waited for another
+        # must stamp a later time than everything that load wrote
+        now = graph_conn.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
         last = graph_conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s", (g,)).fetchone()[0]
         if last is not None and as_of <= last:
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
