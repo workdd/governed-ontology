@@ -144,8 +144,49 @@ labels:
 | `load` | Load the source as a new point-in-time version |
 | `audit` | Run labeled, unlabeled, edge and variable-length probes as each role. Exit code 2 on a leak |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
+| `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
+
+## Use it from an agent (MCP)
+
+`governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
+
+```bash
+pip install "governed-ontology[mcp] @ git+https://github.com/workdd/governed-ontology"
+
+# Claude Code
+claude mcp add shopgraph -e ONTOLOGY_DSN="postgresql://nina:secret@localhost:5432/app" \
+  -- governed-ontology mcp --graph shopgraph
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "shopgraph": {
+      "command": "governed-ontology",
+      "args": ["mcp", "--graph", "shopgraph"],
+      "env": { "ONTOLOGY_DSN": "postgresql://nina:secret@localhost:5432/app" }
+    }
+  }
+}
+```
+
+| Tool | What it does |
+| --- | --- |
+| `whoami` | The login role, the roles it belongs to, and the graph |
+| `labels` | Labels this role can read, with properties, edge endpoints and row ACL column |
+| `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000) |
+| `versions` | Ontology versions with status, proposer, approvers and apply time |
+| `spec` | A spec version as YAML, the applied one by default |
+| `diff` | Changes between two spec versions, with `[ACCESS WIDENED]` flags |
+| `propose` | Submit a spec for review. Only with `--allow-propose` |
+
+- Give the agent its own login role, as you would a person. A superuser DSN would let it see everything.
+- Write clauses are refused, and each query runs in a read-only transaction as a second check.
+- There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
 
 ## Why the access policy is generated
 
