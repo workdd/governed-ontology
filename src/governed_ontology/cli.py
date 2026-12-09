@@ -47,22 +47,30 @@ def main() -> None:
 @click.option("--min-distinct", default=3, show_default=True, help="Distinct values needed for a name-less candidate.")
 @click.option("--sample", default=10000, show_default=True, help="Distinct values checked per candidate.")
 @click.option("--llm", is_flag=True, help="Ask Claude about candidates whose names do not match (needs the llm extra).")
+@click.option("--llm-propose", is_flag=True,
+              help="Let Claude propose relations from the schema, including to unique and composite keys; "
+                   "every proposal is checked against the data (needs the llm extra).")
 @click.option("--llm-model", default="claude-opus-5-5", show_default=True)
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
-         min_distinct: int, sample: int, llm: bool, llm_model: str, llm_samples: bool) -> None:
+         min_distinct: int, sample: int, llm: bool, llm_propose: bool, llm_model: str, llm_samples: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     with db.connect(source) as conn:
         tables = introspect.read_tables(conn, schema)
         spec, warnings = introspect.draft_spec(tables, graph, schema)
-        if infer or llm:
-            judge = None
+        if infer or llm or llm_propose:
+            judge = proposer = None
             if llm:
                 from .judge import ClaudeJudge
                 judge = ClaudeJudge(model=llm_model)
+            if llm_propose:
+                from .judge import ClaudeProposer
+                proposer = ClaudeProposer(model=llm_model)
             opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample,
-                                     judge=judge, send_samples=llm_samples)
+                                     judge=judge, proposer=proposer, send_samples=llm_samples)
             cands = infer_mod.infer(conn, schema, tables, opts)
+            for e in opts.errors:
+                click.echo(f"infer: {e}", err=True)
             added = infer_mod.add_to_spec(spec, tables, cands)
             for c in cands:
                 if c.accepted or c.inclusion >= threshold:

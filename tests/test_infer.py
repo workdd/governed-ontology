@@ -215,7 +215,7 @@ def test_failed_comparison_skips_only_that_candidate(database):
         tables = introspect.read_tables(conn, "shop")
         bad = Candidate("reviews", "no_such_column", "products", "id", "name_rule")
         orig = infer.find_candidates
-        infer.find_candidates = lambda t: [bad] + orig(t)
+        infer.find_candidates = lambda t, **k: [bad] + orig(t, **k)
         try:
             cands = infer.infer(conn, "shop", tables, Options())
         finally:

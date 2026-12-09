@@ -28,6 +28,13 @@ class Table:
     column_only_readers: dict[str, list[str]] = field(default_factory=dict)  # role -> columns
     column_types: dict[str, tuple[str, str]] = field(default_factory=dict)  # column -> (type, category)
     comments: dict[str, str] = field(default_factory=dict)  # column -> comment
+    unique_keys: list[list[str]] = field(default_factory=list)  # UNIQUE constraints and plain unique indexes
+
+    @property
+    def keys(self) -> list[list[str]]:
+        """Column sets that identify one row: the primary key first, then unique keys."""
+        out = [list(self.primary_key)] if self.primary_key else []
+        return out + [k for k in self.unique_keys if k != self.primary_key]
 
 
 def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
@@ -84,6 +91,24 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
             tables[table].primary_key = list(cols)
         else:
             tables[table].foreign_keys.append(ForeignKey(conname, list(cols), ref_table, list(ref_cols or [])))
+
+    for table, cols in conn.execute(
+        """
+        SELECT c.relname,
+               ARRAY(SELECT a.attname FROM unnest(i.indkey) WITH ORDINALITY k(n, o)
+                     JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.n ORDER BY k.o)
+        FROM pg_index i
+        JOIN pg_class c ON c.oid = i.indrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = %s AND i.indisunique AND NOT i.indisprimary
+          AND i.indpred IS NULL AND i.indexprs IS NULL AND 0 <> ALL (i.indkey)
+        ORDER BY 1, 2
+        """,
+        (schema,),
+    ):
+        t = tables.get(table)
+        if t and list(cols) not in t.unique_keys and all(c in t.columns for c in cols):
+            t.unique_keys.append(list(cols))
 
     for table, role in conn.execute(
         """
