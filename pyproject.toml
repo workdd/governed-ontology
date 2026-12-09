@@ -5,17 +5,36 @@ description = "Build Apache AGE graphs from relational sources with inherited pe
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"
+authors = [{ name = "workdd" }]
+keywords = ["apache-age", "postgresql", "ontology", "knowledge-graph", "row-level-security", "graph"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+]
 dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8"]
 
 [project.optional-dependencies]
 llm = ["anthropic>=1.0"]
 mcp = ["mcp>=2"]
 
+[project.urls]
+Homepage = "https://github.com/workdd/governed-ontology"
+Issues = "https://github.com/workdd/governed-ontology/issues"
+
 [project.scripts]
 governed-ontology = "governed_ontology.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "examples/shop", "README.md", "LICENSE", "pyproject.toml"]
 
 [build-system]
 requires = ["hatchling"]
