@@ -72,8 +72,8 @@ def _business(props: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in props.items() if k not in SYSTEM}
 
 
-def _source_rows(src: psycopg.Connection, schema: str, label: Label) -> list[dict[str, Any]]:
-    cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns)
+def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[str] = frozenset()) -> list[dict[str, Any]]:
+    cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns) | set(extra)
     if label.row_acl:
         cols.add(label.row_acl.column)
     collist = ", ".join(qi(c) for c in sorted(cols))
@@ -121,11 +121,20 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             db.ensure_label(graph_conn, g, l.name, l.is_edge)
 
         current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
+        # edges that point at a unique key other than the primary key: label -> those keys
+        alt_keys: dict[str, set[tuple[str, ...]]] = {}
+        for e in spec.edges():
+            if e.to_key and list(e.to_key) != list(spec.labels[e.to_label].key):
+                alt_keys.setdefault(e.to_label, set()).add(tuple(e.to_key))
+        by_alt: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {}
         for label in spec.vertices():
             open_v = _open_versions(graph_conn, g, label)
             seen: set[str] = set()
             ids: dict[str, str] = {}
-            for row in _source_rows(source_conn, spec.schema, label):
+            alts = alt_keys.get(label.name, set())
+            extra = {c for a in alts for c in a}
+            rows = _source_rows(source_conn, spec.schema, label, extra)
+            for row in rows:
                 k = _key([row[c] for c in label.key])
                 if k in seen:
                     raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
@@ -151,6 +160,17 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     _close(graph_conn, g, label.name, gid, props, at)
                     stats.bump("closed", label.name)
             current[label.name] = ids
+            for alt in alts:
+                index: dict[str, str] = {}
+                for row in rows:
+                    vals = [row[c] for c in alt]
+                    if any(v is None for v in vals):
+                        continue
+                    ak = _key(vals)
+                    if ak in index:
+                        raise ValueError(f"{label.name}: {list(alt)} is not unique in {label.table} ({ak})")
+                    index[ak] = ids[_key([row[c] for c in label.key])]
+                by_alt[(label.name, alt)] = index
 
         for label in spec.edges():
             open_e = _open_versions(graph_conn, g, label)
@@ -160,7 +180,10 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 fk = _key([row[c] for c in label.from_columns])
                 tk = _key([row[c] for c in label.to_columns])
                 start = current[label.from_label].get(fk)
-                end = current[label.to_label].get(tk)
+                if label.to_key and list(label.to_key) != list(spec.labels[label.to_label].key):
+                    end = by_alt[(label.to_label, tuple(label.to_key))].get(tk)
+                else:
+                    end = current[label.to_label].get(tk)
                 if start is None or end is None:
                     stats.bump("dangling_edges", label.name)
                     continue

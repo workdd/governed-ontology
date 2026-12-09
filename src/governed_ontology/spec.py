@@ -41,6 +41,7 @@ class Label:
     to_label: str | None = None
     from_columns: list[str] = field(default_factory=list)
     to_columns: list[str] = field(default_factory=list)
+    to_key: list[str] = field(default_factory=list)  # parent columns to_columns match; default its key
     row_acl: RowAcl | None = None
     inferred: dict[str, Any] | None = None  # evidence for a relation that is not a declared FK
 
@@ -59,6 +60,8 @@ class Label:
                     "to_columns": list(self.to_columns),
                 }
             )
+            if self.to_key:
+                src["to_key"] = list(self.to_key)
         else:
             src["key"] = list(self.key)
         d: dict[str, Any] = {"kind": self.kind, "source": src}
@@ -160,8 +163,10 @@ class Spec:
                         raise SpecError(f"edge {l.name} refers to unknown vertex label {end!r}")
                 if len(l.from_columns) != len(self.labels[l.from_label].key):
                     raise SpecError(f"edge {l.name}: from_columns must match key of {l.from_label}")
-                if len(l.to_columns) != len(self.labels[l.to_label].key):
-                    raise SpecError(f"edge {l.name}: to_columns must match key of {l.to_label}")
+                target = l.to_key or self.labels[l.to_label].key
+                if len(l.to_columns) != len(target):
+                    raise SpecError(f"edge {l.name}: to_columns must match "
+                                    f"{'to_key' if l.to_key else 'key'} of {l.to_label}")
             elif not l.key:
                 raise SpecError(f"vertex {l.name} needs source.key")
 
@@ -190,6 +195,7 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
         to_label=src.get("to"),
         from_columns=list(src.get("from_columns") or []),
         to_columns=list(src.get("to_columns") or []),
+        to_key=list(src.get("to_key") or []),
         row_acl=row_acl,
         inferred=dict(d["inferred"]) if d.get("inferred") else None,
     )
@@ -263,7 +269,8 @@ def _evidence_str(ev: dict[str, Any]) -> str:
 def _ends(l: Label) -> str:
     if l.kind != "edge":
         return ""
-    return f"{l.from_label}{list(l.from_columns)} -> {l.to_label}{list(l.to_columns)}"
+    to = f"{l.to_label}.{list(l.to_key)}" if l.to_key else l.to_label
+    return f"{l.from_label}{list(l.from_columns)} -> {to}{list(l.to_columns)}"
 
 
 def _acl_str(l: Label) -> str:

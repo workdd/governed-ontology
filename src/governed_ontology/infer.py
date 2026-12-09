@@ -9,6 +9,11 @@ Two kinds of candidate, both checked against the data:
   key of the same type category. Such containment is often a coincidence
   (small integers fit many keys), so these are accepted only when a judge,
   usually an LLM, says the columns mean the same thing.
+* ``llm_proposed``: an LLM read the schema and proposed the relation. Real
+  schemas rarely follow naming conventions (prefixes, abbreviations, code
+  tables, business keys), so this finds what name rules cannot. The parent side
+  may be a primary key, a unique key or a composite key. Every proposal is
+  still checked against the data and kept only above the inclusion threshold.
 
 Every accepted relation becomes an edge label carrying its evidence, so the
 approver of the ontology version decides with the numbers in front of them.
@@ -57,12 +62,23 @@ class Candidate:
     column: str
     parent: str
     parent_key: str
-    method: str  # name_rule | value_only
+    method: str  # name_rule | value_only | llm_proposed
     distinct: int = 0
     contained: int = 0
     verdict: "Verdict | None" = None
     accepted: bool = False
     reason: str = ""
+    columns: list[str] = field(default_factory=list)  # child columns; [column] when empty
+    parent_columns: list[str] = field(default_factory=list)  # parent key columns; [parent_key] when empty
+    proposed: "Verdict | None" = None  # an LLM proposal that agrees with a rule candidate
+
+    def __post_init__(self) -> None:
+        self.columns = list(self.columns) or [self.column]
+        self.parent_columns = list(self.parent_columns) or [self.parent_key]
+
+    @property
+    def pair(self) -> tuple[str, tuple[str, ...], str, tuple[str, ...]]:
+        return self.child, tuple(self.columns), self.parent, tuple(self.parent_columns)
 
     @property
     def inclusion(self) -> float:
@@ -74,15 +90,16 @@ class Candidate:
             "inclusion": round(self.inclusion, 4),
             "values_checked": self.distinct,
         }
-        if self.verdict:
-            ev.update(
-                {"judge": self.verdict.judge, "confidence": self.verdict.confidence, "reason": self.verdict.reason}
-            )
+        v = self.verdict or self.proposed
+        if v:
+            ev.update({"judge": v.judge, "confidence": v.confidence, "reason": v.reason})
+        if self.proposed and self.method != "llm_proposed":
+            ev["also_proposed_by_llm"] = True
         return ev
 
     def __str__(self) -> str:
         state = "accepted" if self.accepted else f"rejected ({self.reason})"
-        return (f"{self.child}.{self.column} -> {self.parent}.{self.parent_key} "
+        return (f"{self.child}.{'+'.join(self.columns)} -> {self.parent}.{'+'.join(self.parent_columns)} "
                 f"[{self.method}, inclusion {self.inclusion:.0%} of {self.distinct}] {state}")
 
 
@@ -100,13 +117,32 @@ class Judge(Protocol):
 
 
 @dataclass
+class Proposal:
+    columns: list[str]
+    parent: str
+    parent_columns: list[str]
+    confidence: float
+    reason: str
+
+
+class Proposer(Protocol):
+    """Reads a table among all tables and proposes relations from it to the others."""
+    name: str
+
+    def propose(self, child: Table, tables: dict[str, Table],
+                samples: dict[str, list[str]] | None) -> list[Proposal]: ...
+
+
+@dataclass
 class Options:
     threshold: float = 0.95  # share of distinct child values found in the parent key
     min_distinct: int = 3  # value_only candidates need at least this many distinct values
     sample: int = 10000  # distinct child values checked per candidate
     min_confidence: float = 0.5
     judge: Judge | None = None
-    send_samples: bool = False  # send example values to the judge; off by default
+    proposer: Proposer | None = None  # --llm-propose: an LLM proposes candidates; no value_only scan
+    send_samples: bool = False  # send example values to the LLM; off by default
+    errors: list[str] = field(default_factory=list)
     candidates: list[Candidate] = field(default_factory=list)
 
 
@@ -129,13 +165,22 @@ def name_matches(column: str, parent: str, key: str) -> bool:
     return col in forms
 
 
+GENERIC_KEYS = {"id", "code", "cd", "no", "num", "name", "seq", "key", "type"}
+
+
 def _declared(tables: dict[str, Table]) -> set[tuple[str, str]]:
     return {(t.name, fk.columns[0]) for t in tables.values() for fk in t.foreign_keys if len(fk.columns) == 1}
 
 
-def find_candidates(tables: dict[str, Table]) -> list[Candidate]:
+def _declared_sets(tables: dict[str, Table]) -> set[tuple[str, tuple[str, ...]]]:
+    return {(t.name, tuple(fk.columns)) for t in tables.values() for fk in t.foreign_keys}
+
+
+def find_candidates(tables: dict[str, Table], value_only: bool = True) -> list[Candidate]:
     declared = _declared(tables)
     parents = [t for t in tables.values() if len(t.primary_key) == 1]
+    # single-column unique keys other than the primary key: matched by an identical, specific name
+    unique = [(t, k[0]) for t in tables.values() for k in t.unique_keys if len(k) == 1 and k != t.primary_key]
     out: list[Candidate] = []
     for child in tables.values():
         if not child.primary_key:
@@ -159,18 +204,81 @@ def find_candidates(tables: dict[str, Table]) -> list[Candidate]:
                 # junction table, stay eligible; a lone key only by name.
                 if in_pk and len(child.primary_key) == 1 and method != "name_rule":
                     continue
+                if method == "value_only" and not value_only:
+                    continue
                 out.append(Candidate(child.name, col, parent.name, key, method))
+            for parent, key in unique:
+                if parent.name == child.name or col.lower() != key.lower() or key.lower() in GENERIC_KEYS:
+                    continue
+                if key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
+                    out.append(Candidate(child.name, col, parent.name, key, "name_rule"))
+    return out
+
+
+def check_proposal(p: Proposal, child: Table, tables: dict[str, Table]) -> tuple[Candidate | None, str]:
+    """Turn a proposal into a candidate, or say why it cannot be one."""
+    parent = tables.get(p.parent)
+    if parent is None:
+        return None, f"unknown table {p.parent}"
+    if not p.columns or len(p.columns) != len(p.parent_columns):
+        return None, "column counts differ"
+    if any(c not in child.columns for c in p.columns) or any(c not in parent.columns for c in p.parent_columns):
+        return None, "unknown column"
+    # the parent side must identify one row; reorder the pairs to the key's column order
+    pairs = dict(zip(p.parent_columns, p.columns))
+    key = next((k for k in parent.keys if set(k) == set(p.parent_columns) and len(k) == len(pairs)), None)
+    if key is None:
+        return None, f"{p.parent}.{'+'.join(p.parent_columns)} is not a primary or unique key"
+    cols = [pairs[k] for k in key]
+    if child.name == parent.name and cols == key:
+        return None, "a key compared with itself"
+    for c, k in zip(cols, key):
+        if not key_compatible(child.column_types.get(c, ("", ""))[0], parent.column_types.get(k, ("", ""))[0]):
+            return None, f"types of {c} and {k} do not match"
+    return Candidate(child.name, cols[0], parent.name, key[0], "llm_proposed",
+                     columns=cols, parent_columns=list(key)), ""
+
+
+def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str, Table],
+                        opts: Options) -> list[Candidate]:
+    out: list[Candidate] = []
+    declared = _declared_sets(tables)
+    for child in tables.values():
+        if not child.primary_key:
+            continue
+        ex = None
+        if opts.send_samples:
+            ex = {c: column_samples(conn, schema, child.name, c) for c in child.columns}
+        try:
+            proposals = opts.proposer.propose(child, tables, ex)
+        except Exception as e:  # noqa: BLE001 - one table's failure must not end the run
+            msg = str(e) if isinstance(e, RuntimeError) else type(e).__name__
+            opts.errors.append(f"{child.name}: proposer failed ({msg})")
+            continue
+        for p in proposals:
+            c, why = check_proposal(p, child, tables)
+            if c is None:
+                bad = Candidate(child.name, (p.columns or ["?"])[0], p.parent, (p.parent_columns or ["?"])[0],
+                                "llm_proposed", columns=p.columns or ["?"], parent_columns=p.parent_columns or ["?"])
+                bad.reason = f"proposal rejected: {why}"
+                out.append(bad)
+                continue
+            if (c.child, tuple(c.columns)) in declared:
+                continue
+            c.verdict = Verdict(True, p.confidence, p.reason, opts.proposer.name)
+            out.append(c)
     return out
 
 
 def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int) -> None:
+    sel = ", ".join(f"{qi(col)} AS v{i}" for i, col in enumerate(c.columns))
+    notnull = " AND ".join(f"{qi(col)} IS NOT NULL" for col in c.columns)
+    match = " AND ".join(f"p.{qi(k)} = s.v{i}" for i, k in enumerate(c.parent_columns))
     row = conn.execute(
         f"""
-        WITH s AS (SELECT DISTINCT {qi(c.column)} AS v FROM {qi(schema)}.{qi(c.child)}
-                   WHERE {qi(c.column)} IS NOT NULL LIMIT %s)
+        WITH s AS (SELECT DISTINCT {sel} FROM {qi(schema)}.{qi(c.child)} WHERE {notnull} LIMIT %s)
         SELECT count(*),
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {qi(schema)}.{qi(c.parent)} p
-                                              WHERE p.{qi(c.parent_key)} = s.v))
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {qi(schema)}.{qi(c.parent)} p WHERE {match}))
         FROM s
         """,
         (sample,),
@@ -178,19 +286,36 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int) ->
     c.distinct, c.contained = int(row[0]), int(row[1])
 
 
-def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5) -> list[str]:
-    rows = conn.execute(
-        f"SELECT DISTINCT {qi(c.column)}::text FROM {qi(schema)}.{qi(c.child)} "
-        f"WHERE {qi(c.column)} IS NOT NULL LIMIT %s",
-        (n,),
-    ).fetchall()
+def column_samples(conn: psycopg.Connection, schema: str, table: str, column: str, n: int = 5) -> list[str]:
+    try:
+        with conn.transaction():
+            rows = conn.execute(
+                f"SELECT DISTINCT left({qi(column)}::text, 40) FROM {qi(schema)}.{qi(table)} "
+                f"WHERE {qi(column)} IS NOT NULL LIMIT %s", (n,)).fetchall()
+    except psycopg.Error:
+        return []
     return [r[0] for r in rows]
+
+
+def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5) -> list[str]:
+    return column_samples(conn, schema, c.child, c.column, n)
 
 
 def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts: Options) -> list[Candidate]:
     """Measure every candidate and decide which ones become relations."""
-    cands = find_candidates(tables)
+    cands = find_candidates(tables, value_only=opts.proposer is None)
+    if opts.proposer is not None:
+        by_pair = {c.pair: c for c in cands}
+        for p in proposed_candidates(conn, schema, tables, opts):
+            same = by_pair.get(p.pair)
+            if same is not None:
+                same.proposed = p.verdict  # rule and model agree; keep the rule candidate
+            else:
+                cands.append(p)
+                by_pair[p.pair] = p
     for c in cands:
+        if c.reason.startswith("proposal rejected"):
+            continue
         try:
             with conn.transaction():  # a savepoint: one failed query must not end the run
                 measure(conn, schema, c, opts.sample)
@@ -203,6 +328,11 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             c.reason = f"inclusion below {opts.threshold:.0%}"
         elif c.method == "name_rule":
             c.accepted = True
+        elif c.method == "llm_proposed":
+            if c.verdict.confidence >= opts.min_confidence:
+                c.accepted = True
+            else:
+                c.reason = f"proposal confidence {c.verdict.confidence:.2f} below {opts.min_confidence}"
         elif c.distinct < opts.min_distinct:
             c.reason = f"fewer than {opts.min_distinct} distinct values"
         elif opts.judge is None:
@@ -218,12 +348,12 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
                             else f"judge: not related (confidence {c.verdict.confidence:.2f})")
 
     # one target per column: keep the best accepted candidate
-    best: dict[tuple[str, str], Candidate] = {}
-    rank = {"name_rule": 2, "value_only": 1}
+    best: dict[tuple[str, tuple[str, ...]], Candidate] = {}
+    rank = {"name_rule": 2, "llm_proposed": 2, "value_only": 1}
     for c in cands:
         if not c.accepted:
             continue
-        k = (c.child, c.column)
+        k = (c.child, tuple(c.columns))
         cur = best.get(k)
         score = (rank[c.method], c.verdict.confidence if c.verdict else 1.0, c.inclusion)
         if cur is None or score > (rank[cur.method], cur.verdict.confidence if cur.verdict else 1.0, cur.inclusion):
@@ -246,7 +376,7 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate]) ->
         child, parent = by_table.get(c.child), by_table.get(c.parent)
         if not child or not parent:
             continue
-        name = edge_name(c.child, ForeignKey("inferred", [c.column], c.parent, [c.parent_key]))
+        name = edge_name(c.child, ForeignKey("inferred", list(c.columns), c.parent, list(c.parent_columns)))
         while name in spec.labels:
             name += "_"
         spec.labels[name] = Label(
@@ -257,7 +387,8 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate]) ->
             from_label=child.name,
             to_label=parent.name,
             from_columns=list(child.key),
-            to_columns=[c.column],
+            to_columns=list(c.columns),
+            to_key=list(c.parent_columns) if list(c.parent_columns) != list(parent.key) else [],
             inferred=c.evidence(),
         )
         added.append(name)
@@ -272,4 +403,5 @@ def describe(table: Table) -> str:
         pk = " primary key" if col in table.primary_key else ""
         note = f" -- {table.comments[col]}" if col in table.comments else ""
         cols.append(f"  {col} {typ}{pk}{note}")
-    return f"table {table.name}\n" + "\n".join(cols)
+    uniq = [f"  unique ({', '.join(k)})" for k in table.unique_keys]
+    return f"table {table.name}\n" + "\n".join(cols + uniq)

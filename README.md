@@ -141,12 +141,39 @@ labels:
 
 ## Inferring relations
 
-`init --infer` looks for columns that reference a single-column primary key without a declared foreign key.
+`init --infer` looks for columns that reference another table without a declared foreign key. Three modes, from cheapest to broadest:
+
+| Mode | Candidates come from | LLM calls |
+| --- | --- | --- |
+| `--infer` | Name rules | None |
+| `--infer --llm` | Name rules, and values contained in a key; the LLM judges the name-less ones | One per name-less candidate that passes the data check |
+| `--llm-propose` | Name rules, and relations the LLM proposes after reading the schema, to primary, unique or composite keys | One per table |
+
+Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.
 
 | Candidate | Found by | Accepted when |
 | --- | --- | --- |
 | `name_rule` | The column is named after the table: `product_id`, `productid`, `product`, `product_ref`, `product_no`, `product_code` for `products` | At least `--threshold` (default 95%) of its distinct values exist in the key |
 | `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
+| `llm_proposed` | The LLM reads the table and a catalog of all tables (names, types, keys, comments) | As above, and the proposal's confidence is at least 0.5. The target must be a primary or unique key |
+
+### Schemas that ignore naming conventions
+
+Name rules find `product_id -> products.id`. They do not find `tb_cmp_vm.prj_id -> tb_cmp_project.project_id`, `owner_no -> tb_user.emp_no` (a unique business key) or `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table). `--llm-propose` asks the LLM for exactly these, then the data decides:
+
+```bash
+governed-ontology init --schema legacy --graph legacygraph --llm-propose -o ontology.yaml
+```
+
+A proposal is rejected when its table or columns do not exist, when the target is not a key, when the types cannot match, or when the values do not fit. An edge to a unique key other than the primary key carries `to_key`, and `load` resolves it through that key:
+
+```yaml
+  TB_CMP_VM_OWNER_NO:
+    kind: edge
+    source: {table: tb_cmp_vm, from: TbCmpVm, to: TbUser, from_columns: [vm_id], to_columns: [owner_no], to_key: [emp_no]}
+```
+
+The LLM gets schema information only, unless `--llm-samples` is given: then up to five values per column of the table being mapped are sent too.
 
 Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
 
