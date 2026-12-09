@@ -9,6 +9,11 @@
 5. **Review.** [CodeRabbit](https://coderabbit.ai) reviews every pull request automatically and again on each push. Answer each comment: fix it, or reply why not. Reply `@coderabbitai` in a comment to ask it a question `@coderabbitai review` to review commits it has not seen, or `@coderabbitai full review` to review the whole PR again. Automatic review skips draft PRs and titles containing "WIP" or "do not merge"; once such a PR is ready, mark it ready or retitle it, or comment `@coderabbitai review`.
 6. **Merge.** A maintainer merges once CI is green, CodeRabbit has posted a completed review for the latest commit, and its comments are resolved. CI passing with no comments is not enough: check that the review ran. If CodeRabbit reports nothing to review, ask for `@coderabbitai full review`; do not merge a PR that changes code under `src/` without a completed review.
 
+### Maintainers and outside contributors
+
+- **Outside contributors:** every CodeRabbit comment is answered (fixed, or replied to with a reason) before a maintainer merges.
+- **Maintainers:** CI must pass. CodeRabbit reviews once when the PR opens; fix Major findings, and fix Minor ones or file them as issues. A maintainer may merge their own PR once CI is green.
+
 ## Local setup
 
 ```bash
