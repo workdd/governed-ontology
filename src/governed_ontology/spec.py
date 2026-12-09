@@ -42,6 +42,7 @@ class Label:
     from_columns: list[str] = field(default_factory=list)
     to_columns: list[str] = field(default_factory=list)
     row_acl: RowAcl | None = None
+    inferred: dict[str, Any] | None = None  # evidence for a relation that is not a declared FK
 
     @property
     def is_edge(self) -> bool:
@@ -66,6 +67,8 @@ class Label:
         d["readers"] = list(self.readers)
         if self.row_acl:
             d["row_acl"] = {"column": self.row_acl.column, "role": self.row_acl.role}
+        if self.inferred:
+            d["inferred"] = dict(self.inferred)
         return d
 
 
@@ -188,6 +191,7 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
         from_columns=list(src.get("from_columns") or []),
         to_columns=list(src.get("to_columns") or []),
         row_acl=row_acl,
+        inferred=dict(d["inferred"]) if d.get("inferred") else None,
     )
 
 
@@ -198,9 +202,11 @@ class Change:
     label: str
     detail: str
     widens_access: bool = False
+    inferred: bool = False
 
     def __str__(self) -> str:
         flag = "  [ACCESS WIDENED]" if self.widens_access else ""
+        flag += "  [INFERRED]" if self.inferred else ""
         return f"{self.kind:8} {self.label}: {self.detail}{flag}"
 
 
@@ -210,13 +216,24 @@ def diff(old: Spec, new: Spec) -> list[Change]:
     for name in sorted(set(old.labels) | set(new.labels)):
         a, b = old.labels.get(name), new.labels.get(name)
         if a is None:
-            out.append(Change("added", name, f"{b.kind} from {b.table}, readers={b.readers}", bool(b.readers)))
+            detail = f"{b.kind} from {b.table}, readers={b.readers}"
+            if b.kind == "edge":
+                detail += f", {_ends(b)}"
+            if b.inferred:
+                detail += f", evidence={_evidence_str(b.inferred)}"
+            out.append(Change("added", name, detail, bool(b.readers), inferred=bool(b.inferred)))
             continue
         if b is None:
             out.append(Change("removed", name, f"{a.kind} from {a.table}"))
             continue
         if a.kind != b.kind or a.table != b.table:
             out.append(Change("changed", name, f"source {a.kind}:{a.table} -> {b.kind}:{b.table}"))
+        ends_a, ends_b = _ends(a), _ends(b)
+        if ends_a != ends_b:
+            out.append(Change("changed", name, f"endpoints {ends_a} -> {ends_b}", inferred=bool(b.inferred)))
+        if a.inferred != b.inferred:
+            ev = _evidence_str(b.inferred) if b.inferred else "none"
+            out.append(Change("changed", name, f"evidence -> {ev}", inferred=bool(b.inferred)))
         added_p, removed_p = set(b.properties) - set(a.properties), set(a.properties) - set(b.properties)
         if added_p or removed_p:
             out.append(
@@ -236,6 +253,17 @@ def diff(old: Spec, new: Spec) -> list[Change]:
     if set(new.vle_roles) != set(old.vle_roles):
         out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
     return out
+
+
+def _evidence_str(ev: dict[str, Any]) -> str:
+    keys = ("method", "inclusion", "values_checked", "judge", "confidence", "reason")
+    return ", ".join(f"{k}={ev[k]}" for k in keys if k in ev)
+
+
+def _ends(l: Label) -> str:
+    if l.kind != "edge":
+        return ""
+    return f"{l.from_label}{list(l.from_columns)} -> {l.to_label}{list(l.to_columns)}"
 
 
 def _acl_str(l: Label) -> str:

@@ -23,6 +23,7 @@ Same graph, same query: each role sees only the rows it is allowed to see, at th
 | | |
 | --- | --- |
 | **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
+| **Relations nobody declared** | Columns that reference another table without a foreign key are found by name and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
@@ -54,10 +55,17 @@ psql "$ONTOLOGY_DSN" -c 'CREATE ROLE reviewer IN ROLE ontology_owner' \
                      -c 'CREATE ROLE sales_north IN ROLE sales, region_north'
 ```
 
-**1. Draft the ontology** from the source schema and its grants:
+**1. Draft the ontology** from the source schema and its grants, including relations that have no foreign key:
 
 ```bash
-governed-ontology init --schema shop --graph shopgraph -o ontology.yaml
+governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml
+```
+
+```
+infer: reviews.product_id -> products.id [name_rule, inclusion 100% of 2] accepted
+infer: reviews.written_by -> customers.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: 1 relation(s) added: REVIEWS_PRODUCT
 ```
 
 The draft has every label and reader. Add what only you know, such as the row ACL and the approvers. `examples/shop/ontology.yaml` is the finished version used below.
@@ -83,7 +91,7 @@ governed-ontology load --graph shopgraph --as-of 2026-02-01
 ```
 created         Customers=1, ORDERS_CUSTOMER=1
 closed          Customers=1, ORDERS_CUSTOMER=1
-unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, ...
+unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, PAYMENTS_ORDER=2, ...
 ```
 
 Only the renamed customer and the edge pointing at it got new versions.
@@ -105,7 +113,7 @@ sales_north      any_edge             ok
 sales_north      var_length           denied (permission denied for function age_vle)
 support          label:Orders         denied (permission denied for table Orders)
 ...
-0 leaking probe(s) out of 14
+0 leaking probe(s) out of 16
 ```
 
 ## The ontology spec
@@ -131,11 +139,43 @@ labels:
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. It skips tables without a primary key and foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
+## Inferring relations
+
+`init --infer` looks for columns that reference a single-column primary key without a declared foreign key.
+
+| Candidate | Found by | Accepted when |
+| --- | --- | --- |
+| `name_rule` | The column is named after the table: `product_id`, `productid`, `product`, `product_ref`, `product_no`, `product_code` for `products` | At least `--threshold` (default 95%) of its distinct values exist in the key |
+| `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
+
+Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
+
+```bash
+pip install 'governed-ontology[llm]'
+ant auth login        # or set ANTHROPIC_API_KEY
+governed-ontology init --schema shop --graph shopgraph --infer --llm -o ontology.yaml
+```
+
+By default no row values are sent: the judge gets the schema (names, types, comments) and two counts measured from the data, how many distinct values were checked and how many of them exist in the target key. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
+
+Each accepted relation is an edge label with its evidence (values below are illustrative):
+
+```yaml
+  REVIEWS_WRITTEN_BY:
+    kind: edge
+    source: {table: reviews, from: Reviews, to: Customers, from_columns: [id], to_columns: [written_by]}
+    readers: [sales, support]
+    inferred: {method: value_only, inclusion: 1.0, values_checked: 3, judge: "claude:claude-opus-5-5",
+               confidence: 0.9, reason: "..."}
+```
+
+`diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
+
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `init` | Draft a spec from a source schema |
+| `init` | Draft a spec from a source schema. `--infer` adds relations without foreign keys, `--llm` lets Claude judge name-less ones |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |
@@ -206,49 +246,75 @@ Plain RLS on AGE label tables leaves several Cypher paths open. Measured on Post
 
 ```mermaid
 flowchart LR
-  subgraph SRC["Source PostgreSQL (read only)"]
-    T[("tables, keys,<br/>grants, comments")]
+  subgraph clients["Clients"]
+    direction TB
+    op["Operator: governed-ontology CLI (init, propose, apply, load, audit)"]
+    appr["Approvers: ontology approve, as a different role than the proposer"]
+    rd["Readers: Cypher as their own role, optional governed_ontology.as_of"]
   end
-
-  subgraph CLI["governed-ontology CLI (operator)"]
-    INT["introspect<br/>schema, keys, grants"]
-    INF["infer<br/>undeclared relations"]
-    SPEC["ontology.yaml<br/>labels, readers, row ACL"]
-    POL["policy<br/>GRANT + RLS SQL"]
-    LOAD["loader<br/>valid-time load"]
-    AUD["audit<br/>expected vs actual"]
+  src[("Source PostgreSQL: tables, keys, grants, comments (read only)")]
+  llm["Claude API (optional): judge for value-only relation candidates"]
+  subgraph target["Target PostgreSQL 16 + Apache AGE"]
+    direction TB
+    gov[("governed_ontology schema: spec versions, approvals, load log")]
+    trg["Triggers: proposer and approver from current_user, no self-approval, certify at min_approvals"]
+    hlp["Helper functions: row ACL via pg_has_role, valid-time filter, pinned search_path"]
+    ag[("AGE graph: label tables with GRANT + RLS, _valid_from / _valid_to on every row")]
   end
-
-  LLM["Claude API<br/>optional judge"]
-
-  subgraph TGT["Target PostgreSQL 16 + Apache AGE"]
-    GOV[("governed_ontology schema<br/>versions, approvals, triggers")]
-    HLP["helper functions<br/>pinned search_path"]
-    G[("AGE graph<br/>label tables with RLS<br/>_valid_from / _valid_to")]
-  end
-
-  subgraph USERS["Graph readers"]
-    R["role per team or region<br/>Cypher with SET ROLE<br/>and governed_ontology.as_of"]
-  end
-
-  T --> INT --> SPEC
-  T --> INF --> SPEC
-  INF -. "schema only by default" .-> LLM
-  SPEC -- "propose / approve" --> GOV
-  GOV -- "newest certified version" --> POL
-  POL -- "apply" --> G
-  POL --> HLP
-  T -- "load --as-of" --> LOAD --> G
-  HLP --> G
-  R -- "query" --> G
-  AUD -- "probe as each role" --> G
-  AUD -. "recompute from source" .-> T
+  op -- "init: read schema and grants" --> src
+  op -. "init --llm: schema, two counts, samples only with --llm-samples" .-> llm
+  op -- "propose" --> gov
+  appr -- "approve" --> gov
+  gov --- trg
+  op -- "apply newest certified version" --> ag
+  op -- "load --as-of: rows from source" --> ag
+  ag --- hlp
+  rd -- "MATCH, edges, paths" --> ag
+  op -- "audit: probe as each role" --> ag
 ```
 
+```mermaid
+flowchart TD
+  subgraph draft["Draft: init"]
+    direction LR
+    d1["SQL: read tables, keys, declared foreign keys, grants, comments"] --> d2["Rules: vertex label per table, edge label per foreign key, readers from grants"]
+    d2 --> d3["Rules + SQL: relation candidates by name and value inclusion"]
+    d3 --> d4["LLM: judge value-only candidates"]
+  end
+  subgraph govern["Governance: propose and approve"]
+    direction LR
+    g1["Diff against the applied version: ACCESS WIDENED, INFERRED"] --> g2["Trigger: record proposer, reject self-approval"] --> g3["Trigger: certify at min_approvals"]
+  end
+  subgraph access["Access: apply"]
+    direction LR
+    a1["SQL: GRANT per label to its readers"] --> a2["SQL: RLS per label, row ACL and valid-time filter"] --> a3["SQL: parent-table policies, edge needs both endpoints"] --> a4["SQL: revoke global-graph functions (VLE, stats) except vle_roles"]
+  end
+  subgraph tload["Time: load"]
+    direction LR
+    t1["SQL: read current source rows, stamped valid from T (later than the last load)"] --> t2["Close changed or removed versions at T"] --> t3["Open new versions from T, re-point edges"]
+  end
+  subgraph check["Check: audit and snapshot"]
+    direction LR
+    c1["Compute expected visibility from source"] --> c2["Probe Cypher as each role: label, any vertex, any edge, paths"] --> c3["Leak report"]
+    c4["Snapshot graph as of T"]
+  end
+  draft --> govern --> access --> tload --> check
+  classDef model fill:#e8f0fe,stroke:#3b6fd4,color:#111
+  classDef det fill:#f2f2f2,stroke:#777,color:#111
+  classDef guard fill:#fdecea,stroke:#c0392b,color:#111
+  classDef optional stroke-dasharray:5 5
+  class d4 model
+  class d1,d2,d3,g1,t1,t2,t3,c1,c3,c4 det
+  class g2,g3,a1,a2,a3,a4,c2 guard
+  class d4 optional
+```
+
+Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the database, so it holds for every client. Dashed: optional.
+
 - **Source PostgreSQL** is only read: by `init` for the draft and by `load` for rows.
-- **The CLI** runs where the operator is. It holds no state of its own; specs, versions and load history live in the target database.
-- **The target database** keeps the approval record (`governed_ontology` schema), the access policy and the versioned graph. Approval rules are triggers there, so they hold for any client, not just this CLI.
-- **Readers** connect as their own role. What they see is decided in the database by grants, RLS and `pg_has_role`, not by the application.
+- **The CLI** holds no state of its own; specs, versions and load history live in the target database.
+- **Approval rules** are triggers in the target database, so they hold for any client, not just this CLI.
+- **Readers** connect as their own role. What they see is decided by grants, RLS and `pg_has_role`, not by an application.
 - **Claude** is called only by `init --llm`, only for value-only candidates, and gets row values only with `--llm-samples`.
 
 **Access.** Each label table gets `GRANT SELECT` for its readers and an RLS policy. The parent tables get a policy that re-checks the child table's privilege through `tableoid`. An edge is visible only when both endpoints are. A row ACL is stored as an `_acl` property and checked with `pg_has_role`; if the role does not exist, nobody but the owner sees the row. Helper functions pin `search_path`, so a user cannot shadow `pg_has_role` from a schema of their own. Readers get no write privileges.

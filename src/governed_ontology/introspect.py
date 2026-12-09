@@ -26,6 +26,8 @@ class Table:
     foreign_keys: list[ForeignKey] = field(default_factory=list)
     readers: list[str] = field(default_factory=list)
     column_only_readers: dict[str, list[str]] = field(default_factory=dict)  # role -> columns
+    column_types: dict[str, tuple[str, str]] = field(default_factory=dict)  # column -> (type, category)
+    comments: dict[str, str] = field(default_factory=dict)  # column -> comment
 
 
 def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
@@ -37,13 +39,26 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
     ):
         tables[name] = Table(name=name, columns=[], primary_key=[])
 
-    for table, col in conn.execute(
-        "SELECT table_name, column_name FROM information_schema.columns "
-        "WHERE table_schema = %s ORDER BY table_name, ordinal_position",
+    for table, col, typ, cat, comment in conn.execute(
+        """
+        SELECT c.relname, a.attname, format_type(a.atttypid, a.atttypmod), t.typcategory::text,
+               col_description(c.oid, a.attnum)
+        FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        JOIN pg_type t ON t.oid = a.atttypid
+        WHERE n.nspname = %s AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege(c.oid, a.attnum, 'SELECT')
+        ORDER BY c.relname, a.attnum
+        """,
         (schema,),
     ):
-        if table in tables:
-            tables[table].columns.append(col)
+        t = tables.get(table)
+        if t:
+            t.columns.append(col)
+            t.column_types[col] = (typ, cat)
+            if comment:
+                t.comments[col] = comment
 
     cons = conn.execute(
         """

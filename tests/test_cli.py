@@ -43,7 +43,8 @@ def test_walkthrough(database, tmp_path):
     assert "CREATE POLICY" in run("policy", "render", str(spec_file)).output
 
     run("ontology", "install", "--dsn", database)
-    run("ontology", "propose", "--dsn", database, str(spec_file))
+    first = run("ontology", "propose", "--dsn", database, str(spec_file)).output
+    assert "added" in first  # the first proposal is compared with an empty spec
     denied = run("ontology", "approve", "--dsn", database, "--graph", "shopgraph", "--version", "1", ok=False)
     assert "proposer cannot approve" in denied.output
     assert "certified" in run("ontology", "approve", "--dsn", as_role(database, "reviewer"),

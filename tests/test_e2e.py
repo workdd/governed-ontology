@@ -60,7 +60,7 @@ def loaded(database):
 def test_init_maps_tables_keys_and_grants(database):
     with db.connect(database) as conn:
         spec, warnings = drafted(conn)
-    assert sorted(l.name for l in spec.vertices()) == ["Customers", "Orders", "Payments", "Products"]
+    assert sorted(l.name for l in spec.vertices()) == ["Customers", "Orders", "Payments", "Products", "Reviews"]
     assert sorted(l.name for l in spec.edges()) == ["ORDERS_CUSTOMER", "ORDERS_PRODUCT", "PAYMENTS_ORDER"]
     oc = spec.labels["ORDERS_CUSTOMER"]
     assert (oc.from_label, oc.to_label, oc.from_columns, oc.to_columns) == ("Orders", "Customers", ["id"], ["customer_id"])
@@ -93,7 +93,7 @@ def test_label_and_row_level_access(loaded):
 def test_unlabeled_match_respects_label_grants(loaded):
     conn, _ = loaded
     got = ids(conn, "support", "shopgraph", "MATCH (n) RETURN label(n)")
-    assert {str(x).strip('"') for x in got} <= {"Customers", "Products"}
+    assert {str(x).strip('"') for x in got} <= {"Customers", "Products", "Reviews"}
 
 
 def test_variable_length_paths_are_denied_for_untrusted_roles(loaded):
