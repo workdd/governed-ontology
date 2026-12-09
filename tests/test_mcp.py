@@ -111,13 +111,18 @@ def test_rows_are_capped_and_columns_named(served):
 @pytest.mark.integration
 def test_governance_tools(served):
     nina = Tools(served["nina"], "shopgraph")
-    assert nina.versions()[0]["status"] == "certified"
-    assert "graph: shopgraph" in nina.spec()
-    assert nina.diff(1, 1) == ["no changes"]
+    # a reader is neither proposer nor approver: stored specs are not theirs to read
+    assert nina.versions() == []
+    with pytest.raises(ToolError, match="may read"):
+        nina.spec()
+    with pytest.raises(ToolError, match="may read"):
+        nina.diff(1, 1)
     with pytest.raises(ToolError, match="turned off"):
         nina.propose("graph: shopgraph\nversion: 2\n")
 
     owner = Tools(served["admin"], "shopgraph", allow_propose=True)
+    assert owner.versions()[0]["status"] == "certified"
+    assert owner.diff(1, 1) == ["no changes"]
     with pytest.raises(ToolError, match="this server serves"):
         owner.propose(owner.spec().replace("graph: shopgraph", "graph: other"))
     v2 = owner.spec().replace("version: 1", "version: 2", 1)
