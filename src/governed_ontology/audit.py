@@ -1,7 +1,18 @@
 """Probe a graph as each role and compare what it sees with what it should see.
 
-The expected set is computed here in Python from the raw tables, independently
-of the generated SQL policies, so a wrong policy cannot hide its own mistake.
+The expected set is computed here in Python from the approved spec and the raw
+rows, independently of the generated SQL policies and of the grants in the
+database, so a wrong policy or a stray grant cannot hide its own mistake:
+
+* a role should read a label only if the spec lists it, or a role it belongs
+  to, among the label's readers;
+* a row-ACL label decides each row from the source column the spec names, and
+  a row without a value follows the spec's ``if_missing``, not the stored ``_acl``.
+  When the spec does not keep that column as a property, the row cannot be
+  checked independently: it is reported as unverifiable and left out of the
+  comparison, never judged by its own ``_acl``.
+
+``grant_drift`` separately compares the database's grants with the spec.
 """
 
 from __future__ import annotations
@@ -31,6 +42,7 @@ class ProbeResult:
     missing: set[int] = field(default_factory=set)
     denied: bool = False
     note: str = ""
+    unverifiable: int = 0
 
     @property
     def ok(self) -> bool:
@@ -42,6 +54,7 @@ class ProbeResult:
         state = "LEAK" if self.leaked else ("over-blocked" if self.missing else "ok")
         extra = f" leaked={sorted(self.leaked)[:5]}" if self.leaked else ""
         extra += f" missing={len(self.missing)}" if self.missing else ""
+        extra += f" unverifiable={self.unverifiable}" if self.unverifiable else ""
         return f"{self.role:16} {self.probe:20} {state}{extra}"
 
 
@@ -54,8 +67,13 @@ def _valid(props: dict, at: datetime) -> bool:
     return (f is None or f <= at) and (t is None or at < t)
 
 
-def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> tuple[dict[str, set[int]], set[int]]:
-    """Vertex ids per label and edge ids the role should see at the given time."""
+def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
+             unverifiable: set[int] | None = None) -> tuple[dict[str, set[int]], set[int]]:
+    """Vertex ids per label and edge ids the role should see at the given time.
+
+    Ids of rows whose row ACL cannot be recomputed from the spec are added to ``unverifiable``.
+    """
+    unknown = unverifiable if unverifiable is not None else set()
     g = spec.graph
     member: dict[str, bool] = {}
 
@@ -68,7 +86,22 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
         return member[acl]
 
     def can_read(label: str) -> bool:
-        return conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, f"{qi(g)}.{qi(label)}")).fetchone()[0]
+        return any(r == role or is_member(r) for r in spec.labels[label].readers)
+
+    def row_visible(label, p: dict, gid: int) -> bool:
+        acl = label.row_acl
+        if acl is None:
+            return True
+        if acl.column not in p and acl.column in label.properties:
+            want = None  # the column is kept as a property and is NULL for this row
+        elif acl.column not in p:
+            unknown.add(gid)  # not kept as a property: nothing independent to check against
+            return False
+        else:
+            want = acl.role_for(p[acl.column])
+        if not want:
+            return acl.if_missing == "readers"
+        return is_member(want)
 
     vertices: dict[str, set[int]] = {}
     for label in spec.vertices():
@@ -76,7 +109,7 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
         if can_read(label.name):
             for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(label.name)}"):
                 p = db.loads(props)
-                if _valid(p, at) and ("_acl" not in p or is_member(p["_acl"])):
+                if _valid(p, at) and row_visible(label, p, int(str(gid))):
                     ids.add(int(str(gid)))
         vertices[label.name] = ids
     visible_v = set().union(*vertices.values()) if vertices else set()
@@ -88,7 +121,7 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
             f"SELECT id, start_id, end_id, properties::text FROM {qi(g)}.{qi(label.name)}"
         ):
             p = db.loads(props)
-            if (_valid(p, at) and ("_acl" not in p or is_member(p["_acl"]))
+            if (_valid(p, at) and row_visible(label, p, int(str(gid)))
                     and int(str(s)) in visible_v and int(str(e)) in visible_v):
                 edges.add(int(str(gid)))
     return vertices, edges
@@ -113,7 +146,8 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
     at = as_of or datetime.now(timezone.utc)
     results: list[ProbeResult] = []
     for role in roles:
-        vertices, edges = expected(conn, spec, role, at)
+        unknown: set[int] = set()
+        vertices, edges = expected(conn, spec, role, at, unknown)
         all_v = set().union(*vertices.values()) if vertices else set()
         wanted: dict[str, tuple[str, set[int]]] = {
             f"label:{name}": (f"MATCH (n:{name}) RETURN id(n)", ids) for name, ids in vertices.items()
@@ -134,7 +168,51 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
                 res.note = "trusted for variable-length paths, not checked"
                 results.append(res)
                 continue
-            res.leaked = got - want
+            res.unverifiable = len(got & unknown)
+            res.leaked = got - want - unknown
             res.missing = want - got
             results.append(res)
     return results
+
+
+def grant_drift(conn: psycopg.Connection, spec: Spec) -> list[str]:
+    """Differences between the database's grants and what the spec allows."""
+    g = spec.graph
+    out: list[str] = []
+    tables = conn.execute(
+        """SELECT c.relname, coalesce(array_agg(DISTINCT r.rolname) FILTER (WHERE r.rolname IS NOT NULL), '{}')
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           LEFT JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+                  ON a.privilege_type = 'SELECT' AND a.grantee <> c.relowner
+           LEFT JOIN pg_roles r ON r.oid = a.grantee
+           WHERE n.nspname = %s AND c.relkind IN ('r', 'p')
+             AND c.relname NOT IN ('_ag_label_vertex', '_ag_label_edge')
+             AND c.relname IN (SELECT lb.name FROM ag_catalog.ag_label lb
+                               JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph WHERE gr.name = %s)
+           GROUP BY c.relname""",
+        (g, g),
+    ).fetchall()
+    for name, grantees in tables:
+        allowed = set(spec.labels[name].readers) if name in spec.labels else set()
+        extra = sorted(set(grantees) - allowed)
+        if extra:
+            what = "retired label" if name not in spec.labels else "label"
+            out.append(f"{what} {name}: SELECT granted to {extra}, not readers in the spec")
+        if conn.execute(
+            "SELECT has_table_privilege('public', %s, 'SELECT')", (f"{qi(g)}.{qi(name)}",)
+        ).fetchone()[0]:
+            out.append(f"label {name}: SELECT granted to PUBLIC")
+    vle = conn.execute(
+        """SELECT DISTINCT coalesce(r.rolname, 'PUBLIC') FROM pg_proc p
+           JOIN pg_namespace n ON n.oid = p.pronamespace,
+           aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+           LEFT JOIN pg_roles r ON r.oid = a.grantee
+           WHERE n.nspname = 'ag_catalog' AND p.proname IN ('age_vle', 'age_vertex_stats', 'age_graph_stats')
+             AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner"""
+    ).fetchall()
+    trusted = {r for (r,) in conn.execute("SELECT role FROM governed_ontology.vle_grant")} if conn.execute(
+        "SELECT to_regclass('governed_ontology.vle_grant')").fetchone()[0] else set(spec.vle_roles)
+    extra = sorted({r for (r,) in vle} - trusted)
+    if extra:
+        out.append(f"variable-length path functions: EXECUTE held by {extra}, not in any graph's vle_roles")
+    return out

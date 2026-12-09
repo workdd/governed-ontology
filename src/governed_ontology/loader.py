@@ -45,13 +45,15 @@ class LoadStats:
     closed: dict[str, int] = field(default_factory=dict)
     unchanged: dict[str, int] = field(default_factory=dict)
     dangling_edges: dict[str, int] = field(default_factory=dict)
+    retired: dict[str, int] = field(default_factory=dict)  # open rows closed because the label left the spec
 
     def bump(self, bucket: str, label: str, n: int = 1) -> None:
         d = getattr(self, bucket)
         d[label] = d.get(label, 0) + n
 
     def as_dict(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges")}
+        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges", "retired")
+                if k != "retired" or getattr(self, k)}
 
 
 def _key(values: list[Any]) -> str:
@@ -65,6 +67,8 @@ def _payload(row: dict[str, Any], label: Label) -> dict[str, Any]:
         role = label.row_acl.role_for(row.get(label.row_acl.column))
         if role:
             props["_acl"] = role
+        elif label.row_acl.if_missing == "deny":
+            props["_acl"] = ""  # no role has an empty name, so nobody but the owner sees the row
     return props
 
 
@@ -211,6 +215,18 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 if k not in seen:
                     _close(graph_conn, g, label.name, gid, props, at)
                     stats.bump("closed", label.name)
+
+        # labels the spec no longer lists: their open versions end at this load; history stays
+        for name, kind in graph_conn.execute(
+            """SELECT lb.name, lb.kind FROM ag_catalog.ag_label lb JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph
+               WHERE gr.name = %s AND lb.name NOT IN ('_ag_label_vertex', '_ag_label_edge')""", (g,)
+        ).fetchall():
+            if name in spec.labels:
+                continue
+            gone = Label(name=name, kind="edge" if kind == "e" else "vertex", table="")
+            for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
+                _close(graph_conn, g, name, gid, props, at)
+                stats.bump("retired", name)
 
         graph_conn.execute(
             "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",

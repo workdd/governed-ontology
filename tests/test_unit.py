@@ -91,7 +91,7 @@ def test_policy_covers_every_leak_path():
     assert sql.count("has_table_privilege(tableoid, 'SELECT')") == 2
     assert sql.count("v.id OPERATOR(ag_catalog.=) start_id") == 2  # PLACED and the edge parent
     assert "'age_vle', 'age_vertex_stats', 'age_graph_stats'" in sql
-    assert "TO %I', f, 'admin')" in sql
+    assert "INSERT INTO governed_ontology.vle_grant (graph, role) VALUES ('shopgraph', 'admin');" in sql
     assert 'GRANT SELECT ON "shopgraph"."Customer" TO "sales";' in sql
     assert "app." not in sql  # no session-setting based access decisions
     assert sql.startswith("-- governed_ontology") and "BEGIN;" in sql
@@ -116,6 +116,9 @@ def test_payload_and_key():
     s = Spec.from_dict(BASE)
     row = {"id": 1, "name": None, "region": "north"}
     assert _payload(row, s.labels["Customer"]) == {"id": 1, "_acl": "region_north"}
+    # a missing ACL value hides the row by default
+    assert _payload({"id": 1, "name": "x", "region": None}, s.labels["Customer"]) == {"id": 1, "name": "x", "_acl": ""}
+    s.labels["Customer"].row_acl.if_missing = "readers"
     assert _payload({"id": 1, "name": "x", "region": None}, s.labels["Customer"]) == {"id": 1, "name": "x"}
     assert _key([1, Decimal("2")]) == "[1, 2]"
 

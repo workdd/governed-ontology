@@ -180,7 +180,9 @@ def status(dsn: str, graph: str) -> None:
 @click.option("--graph", required=True)
 def apply(dsn: str, graph: str) -> None:
     """Apply the newest certified version: labels and access policy."""
-    with db.connect(dsn) as conn:
+    with db.connect(dsn) as conn, conn.transaction():
+        # one transaction under a per-graph lock: the policy and its apply_log row commit together or not at all
+        governance.lock(conn, graph)
         try:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:
@@ -238,11 +240,14 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
         results = audit_mod.run(conn, spec, targets, _ts(as_of))
+        drift = audit_mod.grant_drift(conn, spec)
     for r in results:
         click.echo(str(r))
+    for d in drift:
+        click.echo(f"DRIFT {d}")
     leaks = [r for r in results if not r.ok]
-    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}")
-    if leaks:
+    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}, {len(drift)} grant drift(s)")
+    if leaks or drift:
         sys.exit(2)
 
 
