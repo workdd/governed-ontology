@@ -22,6 +22,7 @@ class SpecError(ValueError):
 class RowAcl:
     column: str
     role: str  # template with {value}
+    if_missing: str = "deny"  # a NULL column: "deny" (nobody) or "readers" (every reader of the label)
 
     def role_for(self, value: Any) -> str | None:
         if value is None:
@@ -70,6 +71,8 @@ class Label:
         d["readers"] = list(self.readers)
         if self.row_acl:
             d["row_acl"] = {"column": self.row_acl.column, "role": self.row_acl.role}
+            if self.row_acl.if_missing != "deny":
+                d["row_acl"]["if_missing"] = self.row_acl.if_missing
         if self.inferred:
             d["inferred"] = dict(self.inferred)
         return d
@@ -183,7 +186,9 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
     if acl:
         if "{value}" not in acl.get("role", ""):
             raise SpecError(f"label {name}: row_acl.role must contain {{value}}")
-        row_acl = RowAcl(column=acl["column"], role=acl["role"])
+        if acl.get("if_missing", "deny") not in ("deny", "readers"):
+            raise SpecError(f"label {name}: row_acl.if_missing must be deny or readers")
+        row_acl = RowAcl(column=acl["column"], role=acl["role"], if_missing=acl.get("if_missing", "deny"))
     return Label(
         name=name,
         kind=kind,
@@ -251,9 +256,11 @@ def diff(old: Spec, new: Spec) -> list[Change]:
                 Change("changed", name, f"readers +{sorted(added_r)} -{sorted(removed_r)}", bool(added_r))
             )
         if (a.row_acl is None) != (b.row_acl is None) or (
-            a.row_acl and b.row_acl and (a.row_acl.column, a.row_acl.role) != (b.row_acl.column, b.row_acl.role)
+            a.row_acl and b.row_acl and (a.row_acl.column, a.row_acl.role, a.row_acl.if_missing)
+            != (b.row_acl.column, b.row_acl.role, b.row_acl.if_missing)
         ):
-            widened = a.row_acl is not None and b.row_acl is None
+            widened = (a.row_acl is not None and b.row_acl is None) or bool(
+                a.row_acl and b.row_acl and a.row_acl.if_missing == "deny" and b.row_acl.if_missing == "readers")
             out.append(Change("changed", name, f"row_acl {_acl_str(a)} -> {_acl_str(b)}", widened))
     added_v = set(new.vle_roles) - set(old.vle_roles)
     if set(new.vle_roles) != set(old.vle_roles):
@@ -274,4 +281,6 @@ def _ends(l: Label) -> str:
 
 
 def _acl_str(l: Label) -> str:
-    return f"{l.row_acl.column}->{l.row_acl.role}" if l.row_acl else "none"
+    if not l.row_acl:
+        return "none"
+    return f"{l.row_acl.column}->{l.row_acl.role} (if missing: {l.row_acl.if_missing})"

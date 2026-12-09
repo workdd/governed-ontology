@@ -18,6 +18,8 @@ $$) AS (name agtype);
 
 Same graph, same query: each role sees only the rows it is allowed to see, at the instant it asks for.
 
+**Scope.** governed-ontology is a governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
+
 ## What it does
 
 | | |
@@ -27,7 +29,7 @@ Same graph, same query: each role sees only the rows it is allowed to see, at th
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
-| **Leak audit** | `audit` queries the graph as each role and reports any row the role can see but should not. |
+| **Leak audit** | `audit` queries the graph as each role and compares the result with what the approved spec allows, and reports grants the spec does not list. |
 
 ```mermaid
 flowchart LR
@@ -148,6 +150,7 @@ labels:
     properties: [id, name, region, email]
     readers: [finance, sales, support]    # from the source table's SELECT grants
     row_acl: {column: region, role: "region_{value}"}   # row visible to members of region_<region>
+                                                        # a NULL region hides the row; add if_missing: readers to show it to every reader
   ORDERS_CUSTOMER:
     kind: edge
     source: {table: orders, from: Orders, to: Customers, from_columns: [id], to_columns: [customer_id]}
@@ -226,7 +229,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version |
 | `load` | Load the source as a new point-in-time version |
-| `audit` | Run labeled, unlabeled, edge and variable-length probes as each role. Exit code 2 on a leak |
+| `audit` | Run labeled, unlabeled, edge and variable-length probes as each role against what the approved spec allows, and list grants the spec does not. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
@@ -384,7 +387,9 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 
 **Time.** Every vertex and edge carries `_key`, `_valid_from` and `_valid_to`. A load at time T closes changed or removed versions at T, creates new ones from T, and moves edges whose endpoint got a new version. At any instant there is one version per key, and edges connect versions valid at that instant. Loads must move forward in time. `governed_ontology.as_of` defaults to now.
 
-**Governance.** Versions live in `governed_ontology.ontology_version`. Triggers record the proposer and approver as `current_user`, require each new version to be larger, reject self-approval and approvers outside `governance.approvers`, and certify a version once it has `min_approvals`. Clients cannot update the table. `apply` takes only the newest certified version, once.
+**Governance.** Versions live in `governed_ontology.ontology_version`. Triggers record the proposer and approver as `current_user`, require each new version to be larger, reject self-approval, and certify a version once it has `min_approvals`. Approvers and `min_approvals` come from the policy in force, the newest version ever certified, so a proposal cannot name its own approvers or lower the bar; only a graph's first version is approved under its own policy. Clients cannot update the table. `apply` takes only the newest certified version, once, and applies it and records it in one transaction under a per-graph lock.
+
+**Taking access away.** Applying a spec also removes what the spec no longer grants. Readers dropped from a label lose `SELECT`. A label dropped from the spec is retired: every grant is revoked and its policy becomes `USING (false)`; the rows stay for history and the owner. A role dropped from `vle_roles` loses `EXECUTE` on the variable-length path and stats functions, as does any role granted it by hand: the functions are database-wide, so the roles every graph trusts are tracked in `governed_ontology.vle_grant` and everyone else is revoked. A row whose ACL column is NULL is hidden unless the label says `if_missing: readers`.
 
 **Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher.
 

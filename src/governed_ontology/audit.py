@@ -1,7 +1,15 @@
 """Probe a graph as each role and compare what it sees with what it should see.
 
-The expected set is computed here in Python from the raw tables, independently
-of the generated SQL policies, so a wrong policy cannot hide its own mistake.
+The expected set is computed here in Python from the approved spec and the raw
+rows, independently of the generated SQL policies and of the grants in the
+database, so a wrong policy or a stray grant cannot hide its own mistake:
+
+* a role should read a label only if the spec lists it, or a role it belongs
+  to, among the label's readers;
+* a row-ACL label decides each row from the source column the spec names, and
+  a row without a value follows the spec's ``if_missing``, not the stored ``_acl``.
+
+``grant_drift`` separately compares the database's grants with the spec.
 """
 
 from __future__ import annotations
@@ -68,7 +76,19 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
         return member[acl]
 
     def can_read(label: str) -> bool:
-        return conn.execute("SELECT has_table_privilege(%s, %s, 'SELECT')", (role, f"{qi(g)}.{qi(label)}")).fetchone()[0]
+        return any(r == role or is_member(r) for r in spec.labels[label].readers)
+
+    def row_visible(label, p: dict) -> bool:
+        acl = label.row_acl
+        if acl is None:
+            return True
+        if acl.column in p:
+            want = acl.role_for(p[acl.column])
+        else:  # the column is not stored as a property: fall back to the stored ACL
+            want = p.get("_acl") or None
+        if not want:
+            return acl.if_missing == "readers"
+        return is_member(want)
 
     vertices: dict[str, set[int]] = {}
     for label in spec.vertices():
@@ -76,7 +96,7 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
         if can_read(label.name):
             for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(label.name)}"):
                 p = db.loads(props)
-                if _valid(p, at) and ("_acl" not in p or is_member(p["_acl"])):
+                if _valid(p, at) and row_visible(label, p):
                     ids.add(int(str(gid)))
         vertices[label.name] = ids
     visible_v = set().union(*vertices.values()) if vertices else set()
@@ -88,7 +108,7 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime) -> t
             f"SELECT id, start_id, end_id, properties::text FROM {qi(g)}.{qi(label.name)}"
         ):
             p = db.loads(props)
-            if (_valid(p, at) and ("_acl" not in p or is_member(p["_acl"]))
+            if (_valid(p, at) and row_visible(label, p)
                     and int(str(s)) in visible_v and int(str(e)) in visible_v):
                 edges.add(int(str(gid)))
     return vertices, edges
@@ -138,3 +158,46 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
             res.missing = want - got
             results.append(res)
     return results
+
+
+def grant_drift(conn: psycopg.Connection, spec: Spec) -> list[str]:
+    """Differences between the database's grants and what the spec allows."""
+    g = spec.graph
+    out: list[str] = []
+    tables = conn.execute(
+        """SELECT c.relname, coalesce(array_agg(DISTINCT r.rolname) FILTER (WHERE r.rolname IS NOT NULL), '{}')
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           LEFT JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+                  ON a.privilege_type = 'SELECT' AND a.grantee <> c.relowner
+           LEFT JOIN pg_roles r ON r.oid = a.grantee
+           WHERE n.nspname = %s AND c.relkind IN ('r', 'p')
+             AND c.relname NOT IN ('_ag_label_vertex', '_ag_label_edge')
+             AND c.relname IN (SELECT lb.name FROM ag_catalog.ag_label lb
+                               JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph WHERE gr.name = %s)
+           GROUP BY c.relname""",
+        (g, g),
+    ).fetchall()
+    for name, grantees in tables:
+        allowed = set(spec.labels[name].readers) if name in spec.labels else set()
+        extra = sorted(set(grantees) - allowed)
+        if extra:
+            what = "retired label" if name not in spec.labels else "label"
+            out.append(f"{what} {name}: SELECT granted to {extra}, not readers in the spec")
+        if conn.execute(
+            "SELECT has_table_privilege('public', %s, 'SELECT')", (f"{qi(g)}.{qi(name)}",)
+        ).fetchone()[0]:
+            out.append(f"label {name}: SELECT granted to PUBLIC")
+    vle = conn.execute(
+        """SELECT DISTINCT coalesce(r.rolname, 'PUBLIC') FROM pg_proc p
+           JOIN pg_namespace n ON n.oid = p.pronamespace,
+           aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+           LEFT JOIN pg_roles r ON r.oid = a.grantee
+           WHERE n.nspname = 'ag_catalog' AND p.proname IN ('age_vle', 'age_vertex_stats', 'age_graph_stats')
+             AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner"""
+    ).fetchall()
+    trusted = {r for (r,) in conn.execute("SELECT role FROM governed_ontology.vle_grant")} if conn.execute(
+        "SELECT to_regclass('governed_ontology.vle_grant')").fetchone()[0] else set(spec.vle_roles)
+    extra = sorted({r for (r,) in vle} - trusted)
+    if extra:
+        out.append(f"variable-length path functions: EXECUTE held by {extra}, not in any graph's vle_roles")
+    return out

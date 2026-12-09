@@ -65,6 +65,8 @@ def _payload(row: dict[str, Any], label: Label) -> dict[str, Any]:
         role = label.row_acl.role_for(row.get(label.row_acl.column))
         if role:
             props["_acl"] = role
+        elif label.row_acl.if_missing == "deny":
+            props["_acl"] = ""  # no role has an empty name, so nobody but the owner sees the row
     return props
 
 

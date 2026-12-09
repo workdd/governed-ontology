@@ -74,6 +74,13 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f
   SELECT coalesce(max(version), 0) FROM governed_ontology.ontology_version WHERE graph = g
 $f$;
 
+CREATE OR REPLACE FUNCTION governed_ontology.governing_spec(g text, ver int) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT spec FROM governed_ontology.ontology_version
+  WHERE graph = g AND version < ver AND status IN ('certified', 'superseded')
+  ORDER BY version DESC LIMIT 1
+$f$;
+
 CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE v record;
@@ -90,8 +97,13 @@ BEGIN
   IF v.proposed_by = current_user THEN
     RAISE EXCEPTION 'the proposer cannot approve their own version';
   END IF;
+  -- who may approve comes from the policy already in force (the newest version
+  -- ever certified), not from the proposal: a proposal cannot name its own approvers.
+  -- Only the first version of a graph is approved under its own policy.
   IF NOT EXISTS (
-      SELECT 1 FROM jsonb_array_elements_text(coalesce(v.spec->'governance'->'approvers', '[]')) a(role)
+      SELECT 1 FROM jsonb_array_elements_text(
+               coalesce(governed_ontology.governing_spec(NEW.graph, NEW.version), v.spec)->'governance'->'approvers'
+             ) a(role)
       JOIN pg_roles r ON r.rolname = a.role
       WHERE pg_has_role(current_user, r.oid, 'MEMBER')) THEN
     RAISE EXCEPTION 'role % is not an approver of %', current_user, NEW.graph;
@@ -109,7 +121,10 @@ CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_certify() RETURNS trigg
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE need int; have int;
 BEGIN
-  SELECT coalesce((spec->'governance'->>'min_approvals')::int, 1) INTO need
+  -- the stricter of the policy in force and the proposed one
+  SELECT greatest(coalesce((spec->'governance'->>'min_approvals')::int, 1),
+                  coalesce((governed_ontology.governing_spec(NEW.graph, NEW.version)->'governance'->>'min_approvals')::int, 1))
+    INTO need
     FROM governed_ontology.ontology_version WHERE graph = NEW.graph AND version = NEW.version;
   SELECT count(*) INTO have FROM governed_ontology.ontology_approval WHERE graph = NEW.graph AND version = NEW.version;
   IF have >= need THEN
@@ -201,6 +216,11 @@ def get_spec(conn: psycopg.Connection, graph: str, version: int) -> Spec:
     if not row:
         raise GovernanceError(f"no version {version} of {graph}")
     return Spec.from_dict(row[0])
+
+
+def lock(conn: psycopg.Connection, graph: str) -> None:
+    """Serialize apply and load of one graph until the transaction ends."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology:' || %s, 0))", (graph,))
 
 
 def certified_to_apply(conn: psycopg.Connection, graph: str) -> Spec:
