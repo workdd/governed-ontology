@@ -296,7 +296,7 @@ Claude Desktop (`claude_desktop_config.json`):
 
 ## Access and versions at a glance
 
-**Which rows a role sees.** Every Cypher read passes the same checks in PostgreSQL, whatever the query shape. Green is returned, red is denied or hidden.
+**Which rows a role sees.** Every reader's Cypher read passes the same checks in PostgreSQL, whatever the query shape. Green is returned, red is denied or hidden. Two exceptions by design: the label tables' owner bypasses RLS, and roles in `vle_roles` run paths that cross hidden vertices.
 
 ```mermaid
 flowchart TD
@@ -304,7 +304,7 @@ flowchart TD
   g -- "no" --> deny1["Denied: permission error on a labeled match, row skipped on an unlabeled one"]
   g -- "yes" --> acl{"Row ACL: is the role a member of the row's role, region_{value}?"}
   acl -- "no, or the value is NULL and if_missing is deny" --> hide1["Row hidden"]
-  acl -- "yes, or the label has no row ACL" --> vt{"Valid time: does _valid_from ≤ as_of < _valid_to hold?"}
+  acl -- "yes, or the value is NULL and if_missing is readers, or the label has no row ACL" --> vt{"Valid time: _valid_from ≤ as_of, and as_of < _valid_to unless _valid_to is missing (still current)?"}
   vt -- "no" --> hide2["Row hidden: it did not exist at that instant"]
   vt -- "yes" --> edge{"Is the row an edge?"}
   edge -- "no" --> ok["Row returned"]
@@ -336,7 +336,7 @@ flowchart LR
   subgraph db["AGE graph, enforced by PostgreSQL"]
     g1["GRANT SELECT on each label to its readers; everyone else revoked"]
     r1["RLS on each label and on the parent tables: row ACL, valid time, edge endpoints"]
-    x1["EXECUTE on age_vle and stats: graph_admin only"]
+    x1["EXECUTE on age_vle and stats: graph_admin, plus roles other graphs trust (database-wide)"]
     rt["Labels missing from the spec: retired, USING (false)"]
   end
   t1 -- "init copies grants as readers" --> l1
