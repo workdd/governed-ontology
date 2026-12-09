@@ -294,6 +294,93 @@ Claude Desktop (`claude_desktop_config.json`):
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
 
+## Access and versions at a glance
+
+**Which rows a role sees.** Every reader's Cypher read passes the same checks in PostgreSQL, whatever the query shape. Green is returned, red is denied or hidden. Two exceptions by design: the label tables' owner bypasses RLS, and roles in `vle_roles` run paths that cross hidden vertices.
+
+```mermaid
+flowchart TD
+  q["A role runs Cypher: MATCH (n), MATCH (n:Label), ()-[e]->(), or a path"] --> g{"GRANT: is the role, or a role it belongs to, a reader of this label?"}
+  g -- "no" --> deny1["Denied: permission error on a labeled match, row skipped on an unlabeled one"]
+  g -- "yes" --> acl{"Row ACL: is the role a member of the row's role, region_{value}?"}
+  acl -- "no, or the value is NULL and if_missing is deny" --> hide1["Row hidden"]
+  acl -- "yes, or the value is NULL and if_missing is readers, or the label has no row ACL" --> vt{"Valid time: _valid_from ≤ as_of, and as_of < _valid_to unless _valid_to is missing (still current)?"}
+  vt -- "no" --> hide2["Row hidden: it did not exist at that instant"]
+  vt -- "yes" --> edge{"Is the row an edge?"}
+  edge -- "no" --> ok["Row returned"]
+  edge -- "yes" --> ends{"Are both endpoint vertices visible by the same rules?"}
+  ends -- "no" --> hide3["Edge hidden, so a hidden vertex id does not leak"]
+  ends -- "yes" --> ok
+  q -. "variable-length path or graph stats" .-> vle{"Is the role in vle_roles of some graph?"}
+  vle -- "no" --> deny2["Denied: EXECUTE revoked"]
+  vle -- "yes" --> trusted["Runs: trusted to see the whole graph"]
+  classDef pass fill:#e6f4ea,stroke:#34a853,color:#111
+  classDef block fill:#fce8e6,stroke:#d93025,color:#111
+  class ok,trusted pass
+  class deny1,deny2,hide1,hide2,hide3 block
+```
+
+**Where permissions come from.** Source grants become each label's readers in the spec. Applying an approved spec turns the readers into grants and policies, and takes away whatever the spec no longer lists. `audit` checks the graph against the spec.
+
+```mermaid
+flowchart LR
+  subgraph src["Source database"]
+    t1["customers: SELECT to sales, support, finance"]
+    t2["payments: SELECT to finance"]
+  end
+  subgraph spec["Approved spec: ontology.yaml"]
+    l1["Customers: readers sales, support, finance; row_acl region → region_{value}"]
+    l2["Payments: readers finance"]
+    v["vle_roles: graph_admin"]
+  end
+  subgraph db["AGE graph, enforced by PostgreSQL"]
+    g1["GRANT SELECT on each label to its readers; everyone else revoked"]
+    r1["RLS on each label and on the parent tables: row ACL, valid time, edge endpoints"]
+    x1["EXECUTE on age_vle and stats: graph_admin, plus roles other graphs trust (database-wide)"]
+    rt["Labels missing from the spec: retired, USING (false)"]
+  end
+  t1 -- "init copies grants as readers" --> l1
+  t2 -- "init" --> l2
+  l1 -- "apply" --> g1
+  l2 -- "apply" --> g1
+  l1 -- "apply" --> r1
+  v -- "apply" --> x1
+  spec -- "apply" --> rt
+  db -- "audit compares visible rows and grants with the spec" --> spec
+```
+
+**How an ontology version moves.** PostgreSQL triggers enforce each step, so a client cannot skip one.
+
+```mermaid
+stateDiagram-v2
+  [*] --> review: ontology propose (version must be newer)
+  review --> review: approve by a role the policy in force names, not the proposer
+  review --> certified: valid votes ≥ min_approvals (the stricter of old and new)
+  review --> rejected_stale: a newer version was certified first
+  certified --> superseded: a newer version is certified
+  certified --> applied: apply, one transaction with apply_log, per-graph lock
+  applied --> superseded: a newer version is certified
+  superseded --> [*]
+  rejected_stale --> [*]
+  state "can no longer be approved" as rejected_stale
+  state "certified and applied" as applied
+```
+
+**What `as_of` reads.** A load never overwrites a row: it closes the old version and opens a new one. The timeline below is the quick start's customer 1, loaded on January 1 and again on February 1 after a rename.
+
+```mermaid
+gantt
+  title Customer 1 in the graph, by valid time
+  dateFormat YYYY-MM-DD
+  axisFormat %b %d
+  section name
+  "Ada" (load at Jan 01, closed at Feb 01)      :done, a1, 2026-01-01, 2026-02-01
+  "Ada L." (load at Feb 01, still open)          :active, a2, 2026-02-01, 2026-03-01
+  section queries
+  as_of = Jan 15 sees "Ada"                     :milestone, m1, 2026-01-15, 0d
+  no as_of (now) sees "Ada L."                  :milestone, m2, 2026-02-20, 0d
+```
+
 ## Why the access policy is generated
 
 Plain RLS on AGE label tables leaves several Cypher paths open. Measured on PostgreSQL 16 with AGE 1.6.0:
