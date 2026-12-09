@@ -203,6 +203,53 @@ Plain RLS on AGE label tables leaves several Cypher paths open. Measured on Post
 
 ## How it works
 
+```mermaid
+flowchart LR
+  subgraph SRC["Source PostgreSQL (read only)"]
+    T[("tables, keys,<br/>grants, comments")]
+  end
+
+  subgraph CLI["governed-ontology CLI (operator)"]
+    INT["introspect<br/>schema, keys, grants"]
+    INF["infer<br/>undeclared relations"]
+    SPEC["ontology.yaml<br/>labels, readers, row ACL"]
+    POL["policy<br/>GRANT + RLS SQL"]
+    LOAD["loader<br/>valid-time load"]
+    AUD["audit<br/>expected vs actual"]
+  end
+
+  LLM["Claude API<br/>optional judge"]
+
+  subgraph TGT["Target PostgreSQL 16 + Apache AGE"]
+    GOV[("governed_ontology schema<br/>versions, approvals, triggers")]
+    HLP["helper functions<br/>pinned search_path"]
+    G[("AGE graph<br/>label tables with RLS<br/>_valid_from / _valid_to")]
+  end
+
+  subgraph USERS["Graph readers"]
+    R["role per team or region<br/>Cypher with SET ROLE<br/>and governed_ontology.as_of"]
+  end
+
+  T --> INT --> SPEC
+  T --> INF --> SPEC
+  INF -. "schema only by default" .-> LLM
+  SPEC -- "propose / approve" --> GOV
+  GOV -- "newest certified version" --> POL
+  POL -- "apply" --> G
+  POL --> HLP
+  T -- "load --as-of" --> LOAD --> G
+  HLP --> G
+  R -- "query" --> G
+  AUD -- "probe as each role" --> G
+  AUD -. "recompute from source" .-> T
+```
+
+- **Source PostgreSQL** is only read: by `init` for the draft and by `load` for rows.
+- **The CLI** runs where the operator is. It holds no state of its own; specs, versions and load history live in the target database.
+- **The target database** keeps the approval record (`governed_ontology` schema), the access policy and the versioned graph. Approval rules are triggers there, so they hold for any client, not just this CLI.
+- **Readers** connect as their own role. What they see is decided in the database by grants, RLS and `pg_has_role`, not by the application.
+- **Claude** is called only by `init --llm`, only for value-only candidates, and gets row values only with `--llm-samples`.
+
 **Access.** Each label table gets `GRANT SELECT` for its readers and an RLS policy. The parent tables get a policy that re-checks the child table's privilege through `tableoid`. An edge is visible only when both endpoints are. A row ACL is stored as an `_acl` property and checked with `pg_has_role`; if the role does not exist, nobody but the owner sees the row. Helper functions pin `search_path`, so a user cannot shadow `pg_has_role` from a schema of their own. Readers get no write privileges.
 
 **Time.** Every vertex and edge carries `_key`, `_valid_from` and `_valid_to`. A load at time T closes changed or removed versions at T, creates new ones from T, and moves edges whose endpoint got a new version. At any instant there is one version per key, and edges connect versions valid at that instant. Loads must move forward in time. `governed_ontology.as_of` defaults to now.
