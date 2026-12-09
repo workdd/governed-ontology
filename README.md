@@ -185,8 +185,27 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `audit` | Run labeled, unlabeled, edge and variable-length probes as each role. Exit code 2 on a leak |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
+| `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
+
+## Dashboard
+
+```bash
+governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765
+```
+
+One page, read-only, served on the loopback interface only. Every number is queried as a database role.
+
+| Section | Shows |
+| --- | --- |
+| Overview | Applied version, last load, and per label the rows the selected role can see at the selected time |
+| Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
+| Versions | Status, proposer and approvers of each version, and the changes between two of them |
+| Time | Each load and how many vertices the selected role could see as of it |
+| Query | Read-only Cypher as the selected role and time |
+
+**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
 ## Use it from an agent (MCP)
 
