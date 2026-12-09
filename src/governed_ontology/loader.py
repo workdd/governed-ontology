@@ -45,13 +45,15 @@ class LoadStats:
     closed: dict[str, int] = field(default_factory=dict)
     unchanged: dict[str, int] = field(default_factory=dict)
     dangling_edges: dict[str, int] = field(default_factory=dict)
+    retired: dict[str, int] = field(default_factory=dict)  # open rows closed because the label left the spec
 
     def bump(self, bucket: str, label: str, n: int = 1) -> None:
         d = getattr(self, bucket)
         d[label] = d.get(label, 0) + n
 
     def as_dict(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges")}
+        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges", "retired")
+                if k != "retired" or getattr(self, k)}
 
 
 def _key(values: list[Any]) -> str:

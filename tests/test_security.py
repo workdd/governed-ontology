@@ -301,25 +301,25 @@ def test_votes_from_a_removed_approver_do_not_count(database):
     with db.connect(database) as conn:
         roles(conn)
         governance.install(conn)
-        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer2') THEN "
-                     "CREATE ROLE reviewer2 NOLOGIN; END IF; "
+        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'voter_b') THEN "
+                     "CREATE ROLE voter_b NOLOGIN; END IF; "
                      "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'second_owner') THEN "
                      "CREATE ROLE second_owner NOLOGIN; END IF; END $$")
-        conn.execute("GRANT second_owner TO reviewer2")
+        conn.execute("GRANT second_owner TO voter_b")
         spec, _ = drafted(conn)
         spec.approvers, spec.min_approvals = ["ontology_owner", "second_owner"], 2
         with conn.transaction(), db.as_role(conn, "editor"):
             governance.propose(conn, spec)
-        for r in ("reviewer", "reviewer2"):
+        for r in ("reviewer", "voter_b"):
             with conn.transaction(), db.as_role(conn, r):
                 governance.approve(conn, "shopgraph", 1)
         v2 = Spec.from_dict(spec.to_dict())
         v2.version = 2
         with conn.transaction(), db.as_role(conn, "editor"):
             governance.propose(conn, v2)
-        with conn.transaction(), db.as_role(conn, "reviewer2"):
+        with conn.transaction(), db.as_role(conn, "voter_b"):
             assert governance.approve(conn, "shopgraph", 2) == "review"
-        conn.execute("REVOKE second_owner FROM reviewer2")  # reviewer2 leaves the approver role
+        conn.execute("REVOKE second_owner FROM voter_b")  # voter_b leaves the approver role
         with conn.transaction(), db.as_role(conn, "reviewer"):
             assert governance.approve(conn, "shopgraph", 2) == "review"  # one valid vote of two
 
