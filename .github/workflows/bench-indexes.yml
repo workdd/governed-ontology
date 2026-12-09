@@ -1,0 +1,28 @@
+name: bench-indexes
+# Measures `apply --indexes` on a synthetic graph; the numbers go to the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      customers:
+        description: Customers (orders are five times as many)
+        default: "20000"
+  pull_request:
+    paths: [bench/index_effect.py]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    services:
+      age:
+        image: apache/age:release_PG16_1.6.0
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: |
+          sleep 3
+          psql postgresql://postgres:test@localhost:5432/postgres -c "CREATE EXTENSION IF NOT EXISTS age"
+          uv run python bench/index_effect.py postgresql://postgres:test@localhost:5432/postgres "${{ inputs.customers || '20000' }}" | tee -a "$GITHUB_STEP_SUMMARY"

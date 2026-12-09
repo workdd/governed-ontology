@@ -23,13 +23,20 @@ def _ts(value: str | None) -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
-def apply_spec(conn, spec: Spec) -> None:
-    """Create the graph and labels and apply the access policy for a spec."""
+def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
+    """Create the graph and labels and apply the access policy for a spec.
+
+    With indexes, also index the id columns the policy looks up; returns how many were created.
+    """
+    made = 0
     with conn.transaction():
         db.ensure_graph(conn, spec.graph)
         for l in spec.labels.values():
             db.ensure_label(conn, spec.graph, l.name, l.is_edge)
+            if indexes:
+                made += len(db.ensure_indexes(conn, spec.graph, l.name, l.is_edge))
         conn.execute(policy.render(spec, transaction=False))
+    return made
 
 
 @click.group()
@@ -178,7 +185,9 @@ def status(dsn: str, graph: str) -> None:
 @main.command()
 @DSN
 @click.option("--graph", required=True)
-def apply(dsn: str, graph: str) -> None:
+@click.option("--indexes", is_flag=True,
+              help="Also index id, start_id and end_id of every label, which the access policy looks up.")
+def apply(dsn: str, graph: str, indexes: bool) -> None:
     """Apply the newest certified version: labels and access policy."""
     with db.connect(dsn) as conn, conn.transaction():
         # one transaction under a per-graph lock: the policy and its apply_log row commit together or not at all
@@ -187,9 +196,9 @@ def apply(dsn: str, graph: str) -> None:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:
             raise click.ClickException(str(e)) from e
-        apply_spec(conn, spec)
+        made = apply_spec(conn, spec, indexes=indexes)
         governance.record_apply(conn, spec)
-    click.echo(f"applied {graph} v{spec.version}")
+    click.echo(f"applied {graph} v{spec.version}" + (f", {made} indexes created" if indexes else ""))
 
 
 @main.group(name="policy")

@@ -49,7 +49,15 @@ def test_walkthrough(database, tmp_path):
     assert "proposer cannot approve" in denied.output
     assert "certified" in run("ontology", "approve", "--dsn", as_role(database, "reviewer"),
                               "--graph", "shopgraph", "--version", "1").output
-    run("apply", "--dsn", database, "--graph", "shopgraph")
+    applied = run("apply", "--dsn", database, "--graph", "shopgraph", "--indexes").output
+    assert "indexes created" in applied
+    with psycopg.connect(database, autocommit=True) as c:
+        cols = {r[0] for r in c.execute(
+            "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0] "
+            "WHERE i.indrelid = 'shopgraph.\"ORDERS_CUSTOMER\"'::regclass")}
+        assert {"id", "start_id", "end_id"} <= cols
+        from governed_ontology import db as gdb
+        assert gdb.ensure_indexes(c, "shopgraph", "ORDERS_CUSTOMER", True) == []  # nothing twice
     assert "already applied" in run("apply", "--dsn", database, "--graph", "shopgraph", ok=False).output
 
     loaded = run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
