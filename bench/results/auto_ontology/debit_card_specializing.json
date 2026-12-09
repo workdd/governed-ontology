@@ -1,0 +1,161 @@
+{
+ "store": "ao_bird_debit_card_specializing",
+ "source": "bird_debit_card_specializing",
+ "terms": [
+  {
+   "table": "public.customers",
+   "term": "Customer",
+   "desc": "A customer account, with its business segment and the currency it is billed in.",
+   "synonyms": []
+  },
+  {
+   "table": "public.gasstations",
+   "term": "Gas Station",
+   "desc": "A fuel retail location, identified by a unique ID, with its country and market segment.",
+   "synonyms": []
+  },
+  {
+   "table": "public.products",
+   "term": "Product Category",
+   "desc": "A category of products, such as food, service fees, returnable packaging or other goods, with a numeric identifier and a Czech-language name.",
+   "synonyms": []
+  },
+  {
+   "table": "public.transactions_1k",
+   "term": "Transaction",
+   "desc": "A purchase transaction recording the date, time, quantity of units bought, and price.",
+   "synonyms": []
+  },
+  {
+   "table": "public.yearmonth",
+   "term": "Monthly Customer Consumption",
+   "desc": "Record of how much a customer consumed in a given year and month.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.customers.currency",
+   "attr": "Currency",
+   "desc": "Three-letter currency code, such as CZK or EUR, for the currency the customer account is billed in."
+  },
+  {
+   "col": "public.customers.customerid",
+   "attr": "Customer ID",
+   "desc": "Numeric key that uniquely identifies a customer account and links the customer to the transactions it made."
+  },
+  {
+   "col": "public.customers.segment",
+   "attr": "Customer Segment",
+   "desc": "Business size category of the customer account: SME for small and medium-sized enterprises, LAM for likely large accounts, or KAM for key-account-managed customers."
+  },
+  {
+   "col": "public.gasstations.chainid",
+   "attr": "chainid",
+   "desc": "Numeric code for the retail chain or brand that operates the gas station."
+  },
+  {
+   "col": "public.gasstations.country",
+   "attr": "Country Code",
+   "desc": "Country where the gas station is located, given as a three-letter ISO country code such as CZE or SVK."
+  },
+  {
+   "col": "public.gasstations.gasstationid",
+   "attr": "Gas Station ID",
+   "desc": "Unique number that identifies each fuel retail location and links it to the purchase transactions made there."
+  },
+  {
+   "col": "public.gasstations.segment",
+   "attr": "Market Segment",
+   "desc": "Market positioning of the gas station, such as Premium, Value for money, Discount, Noname or Other."
+  },
+  {
+   "col": "public.products.description",
+   "attr": "Product Description",
+   "desc": "Category name in Czech, such as Potraviny (food), Servisní poplatek (service fee) or Vratné obaly (returnable packaging)."
+  },
+  {
+   "col": "public.products.productid",
+   "attr": "Product ID",
+   "desc": "Numeric code that uniquely identifies a product category and links each sales transaction to the kind of product purchased."
+  },
+  {
+   "col": "public.transactions_1k.amount",
+   "attr": "Quantity",
+   "desc": "How many units were bought in the purchase. The value can be zero."
+  },
+  {
+   "col": "public.transactions_1k.cardid",
+   "attr": "cardid",
+   "desc": "Identifies the card that was used to pay for the purchase."
+  },
+  {
+   "col": "public.transactions_1k.date",
+   "attr": "Transaction Date",
+   "desc": "Day the purchase was made, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.transactions_1k.price",
+   "attr": "Price",
+   "desc": "Monetary price recorded for the purchase, given as a decimal number."
+  },
+  {
+   "col": "public.transactions_1k.time",
+   "attr": "Transaction Time",
+   "desc": "Time of day the purchase was made, recorded as text in HH:MM:SS format."
+  },
+  {
+   "col": "public.transactions_1k.transactionid",
+   "attr": "Transaction ID",
+   "desc": "System-assigned number that uniquely identifies a single purchase transaction."
+  },
+  {
+   "col": "public.yearmonth.consumption",
+   "attr": "Consumption Amount",
+   "desc": "How much the customer consumed in that year and month, given as a decimal amount."
+  },
+  {
+   "col": "public.yearmonth.customerid",
+   "attr": "Customer ID",
+   "desc": "Identifies the customer whose consumption for the month is being recorded."
+  },
+  {
+   "col": "public.yearmonth.date",
+   "attr": "Year Month",
+   "desc": "The calendar year and month this consumption figure covers, written as text in YYYYMM format (e.g., 201306)."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.transactions_1k.customerid",
+   "dst": "public.customers.customerid",
+   "term": "Customer",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3110675881679721,
+   "rationale": "transactions_1k.customerid most likely references the Customer ID column of the customers table, which is described as the unique identifier for each customer and holds integer values in a matching range."
+  },
+  {
+   "src": "public.transactions_1k.gasstationid",
+   "dst": "public.gasstations.gasstationid",
+   "term": "Gas Station",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.33296052096744877,
+   "rationale": "The FK name gasstationid directly matches the candidate described as the Gas Station ID, the unique identifier for each gas station, and its sample values (44-48) overlap the FK's lowest values (starting at 48)."
+  },
+  {
+   "src": "public.transactions_1k.productid",
+   "dst": "public.products.productid",
+   "term": "Product Category",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3426698817026824,
+   "rationale": "The FK column productid matches the candidate's 'Product ID' name, and that candidate is a numeric product identifier meant to be referenced from other tables; the other candidates are customer and transaction IDs."
+  }
+ ]
+}

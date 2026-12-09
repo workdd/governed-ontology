@@ -1,0 +1,652 @@
+{
+ "store": "ao_bird_card_games",
+ "source": "bird_card_games",
+ "terms": [
+  {
+   "table": "public.cards",
+   "term": "Card",
+   "desc": "A Magic: The Gathering card printing with its gameplay, visual, and availability attributes.",
+   "synonyms": []
+  },
+  {
+   "table": "public.foreign_data",
+   "term": "Foreign Card Data",
+   "desc": "A translated version of a card's text, name, type line, and flavor text in a specific foreign language, including its Gatherer Multiverse ID.",
+   "synonyms": []
+  },
+  {
+   "table": "public.legalities",
+   "term": "Card Legality",
+   "desc": "A card's legality status (Legal, Banned or Restricted) in a specific Magic: The Gathering play format.",
+   "synonyms": []
+  },
+  {
+   "table": "public.rulings",
+   "term": "Card Ruling",
+   "desc": "An official rules clarification explaining how a Magic: The Gathering card works in play, with the date it was issued.",
+   "synonyms": []
+  },
+  {
+   "table": "public.set_translations",
+   "term": "Set Translation",
+   "desc": "A translated name of a Magic: The Gathering card set in a specific language.",
+   "synonyms": []
+  },
+  {
+   "table": "public.sets",
+   "term": "Card Set",
+   "desc": "A Magic: The Gathering card set release, including its identifiers, size, booster setup, print characteristics, and marketplace/platform references.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.cards.artist",
+   "attr": "Artist",
+   "desc": "Name of the illustrator credited for the card's artwork, e.g. Dan Frazier or Mark Poole."
+  },
+  {
+   "col": "public.cards.asciiname",
+   "attr": "ASCII Name",
+   "desc": "Plain-ASCII version of the card name, with accented or special characters replaced, for simpler searching and matching."
+  },
+  {
+   "col": "public.cards.availability",
+   "attr": "Availability",
+   "desc": "Platforms the printing is released on, given as a comma-separated list such as paper, mtgo, arena or dreamcast."
+  },
+  {
+   "col": "public.cards.bordercolor",
+   "attr": "Border Color",
+   "desc": "Printed border style of the card: black, white, silver, gold or borderless."
+  },
+  {
+   "col": "public.cards.cardkingdomfoilid",
+   "attr": "Card Kingdom Foil ID",
+   "desc": "Product identifier that retailer Card Kingdom uses for the foil version of this printing, stored as numeric text."
+  },
+  {
+   "col": "public.cards.cardkingdomid",
+   "attr": "Card Kingdom ID",
+   "desc": "Product identifier that retailer Card Kingdom uses for the non-foil version of this printing, stored as numeric text."
+  },
+  {
+   "col": "public.cards.coloridentity",
+   "attr": "Color Identity",
+   "desc": "Commander deck-building color identity, given as comma-separated color codes from W, U, B, R and G."
+  },
+  {
+   "col": "public.cards.colorindicator",
+   "attr": "Color Indicator",
+   "desc": "Colors shown by the card's color indicator symbol, given as comma-separated codes such as B,G, for cards whose color doesn't come from a mana cost."
+  },
+  {
+   "col": "public.cards.colors",
+   "attr": "Colors",
+   "desc": "The card's colors, given as comma-separated codes from W, U, B, R and G."
+  },
+  {
+   "col": "public.cards.convertedmanacost",
+   "attr": "Converted Mana Cost",
+   "desc": "Total mana value of the card's cost, stored as a decimal number such as 3.0."
+  },
+  {
+   "col": "public.cards.dueldeck",
+   "attr": "Duel Deck",
+   "desc": "Shows which side of a Duel Decks product the card belongs to, coded as 'a' or 'b'."
+  },
+  {
+   "col": "public.cards.edhrecrank",
+   "attr": "EDHREC Rank",
+   "desc": "The card's popularity rank on EDHREC for the Commander format, where lower numbers mean more popular."
+  },
+  {
+   "col": "public.cards.faceconvertedmanacost",
+   "attr": "Face Converted Mana Cost",
+   "desc": "Mana value of one face of a card with more than one face, stored as a decimal number."
+  },
+  {
+   "col": "public.cards.facename",
+   "attr": "Face Name",
+   "desc": "Name of one face of a card with more than one face, as opposed to the full card name."
+  },
+  {
+   "col": "public.cards.flavorname",
+   "attr": "Flavor Name",
+   "desc": "Story-world alias shown on a card printing in place of or alongside its standard name, as on Godzilla crossover cards."
+  },
+  {
+   "col": "public.cards.flavortext",
+   "attr": "Flavor Text",
+   "desc": "Narrative or atmospheric text on the card that adds lore but has no rules impact."
+  },
+  {
+   "col": "public.cards.frameeffects",
+   "attr": "Frame Effects",
+   "desc": "Decorative frame styling applied to the card printing, for example the legendary crown treatment."
+  },
+  {
+   "col": "public.cards.frameversion",
+   "attr": "Frame Version",
+   "desc": "Frame design generation used by the printing, given as a year (YYYY), such as 1993 or 2015, or the label 'future'."
+  },
+  {
+   "col": "public.cards.hand",
+   "attr": "Hand Size Modifier",
+   "desc": "Signed number by which a Vanguard card raises or lowers the player's maximum hand size."
+  },
+  {
+   "col": "public.cards.hasalternativedecklimit",
+   "attr": "Has Alternative Deck Limit",
+   "desc": "Indicates (0/1) whether deck-building rules let a deck hold more copies of this card than the usual limit."
+  },
+  {
+   "col": "public.cards.hascontentwarning",
+   "attr": "Has Content Warning",
+   "desc": "Indicates (0/1) whether the card has been flagged as containing potentially offensive content."
+  },
+  {
+   "col": "public.cards.hasfoil",
+   "attr": "Has Foil",
+   "desc": "Indicates (0/1) whether this card printing is available in foil finish."
+  },
+  {
+   "col": "public.cards.hasnonfoil",
+   "attr": "Has Non Foil",
+   "desc": "Indicates (0/1) whether this card printing is available in a standard non-foil finish."
+  },
+  {
+   "col": "public.cards.id",
+   "attr": "Card ID",
+   "desc": "Numeric surrogate key that uniquely identifies each card printing record."
+  },
+  {
+   "col": "public.cards.isalternative",
+   "attr": "Is Alternative",
+   "desc": "Indicates (0/1) whether the printing is an alternate version of a card within the same set."
+  },
+  {
+   "col": "public.cards.isfullart",
+   "attr": "Is Full Art",
+   "desc": "Indicates (0/1) whether the artwork extends across the entire card face."
+  },
+  {
+   "col": "public.cards.isonlineonly",
+   "attr": "Is Online Only",
+   "desc": "Indicates (0/1) whether the card exists only in digital play and has no paper version."
+  },
+  {
+   "col": "public.cards.isoversized",
+   "attr": "Is Oversized",
+   "desc": "Indicates (0/1) whether the card was printed in a larger-than-standard size."
+  },
+  {
+   "col": "public.cards.ispromo",
+   "attr": "Is Promo",
+   "desc": "Indicates (0/1) whether the printing was released as a promotional card."
+  },
+  {
+   "col": "public.cards.isreprint",
+   "attr": "Is Reprint",
+   "desc": "Indicates (0/1) whether this printing repeats a card that first appeared in an earlier set."
+  },
+  {
+   "col": "public.cards.isreserved",
+   "attr": "Is Reserved",
+   "desc": "Shows whether this card is on Wizards of the Coast's Reserved List, which means it will never be reprinted; stored as 0 or 1."
+  },
+  {
+   "col": "public.cards.isstarter",
+   "attr": "Is Starter",
+   "desc": "Shows whether this printing came from a starter deck product rather than regular booster distribution; stored as 0 or 1."
+  },
+  {
+   "col": "public.cards.isstoryspotlight",
+   "attr": "Is Story Spotlight",
+   "desc": "Shows whether this card is chosen to show a key story moment from its set; stored as 0 or 1."
+  },
+  {
+   "col": "public.cards.istextless",
+   "attr": "Is Textless",
+   "desc": "Shows whether this printing has an empty text box with no rules text; stored as 0 or 1."
+  },
+  {
+   "col": "public.cards.istimeshifted",
+   "attr": "Is Timeshifted",
+   "desc": "Shows whether this printing is timeshifted, meaning it appears in a frame from a different era than its set; stored as 0 or 1."
+  },
+  {
+   "col": "public.cards.keywords",
+   "attr": "Keywords",
+   "desc": "The keyword abilities the card has, such as Flying, Haste or Trample, written as a comma-separated list."
+  },
+  {
+   "col": "public.cards.layout",
+   "attr": "Layout",
+   "desc": "The card's physical layout type, which controls how its faces and sections are arranged, such as normal, split, saga, planar or modal_dfc."
+  },
+  {
+   "col": "public.cards.leadershipskills",
+   "attr": "Leadership Skills",
+   "desc": "A dictionary-style value showing which formats allow the card as a leader: Brawl, Commander or Oathbreaker."
+  },
+  {
+   "col": "public.cards.life",
+   "attr": "Life Modifier",
+   "desc": "How much a Vanguard card changes the player's starting life total, stored as text with signed numbers such as -1 or -3."
+  },
+  {
+   "col": "public.cards.loyalty",
+   "attr": "Loyalty",
+   "desc": "The loyalty a planeswalker card starts with when it enters play, stored as text such as 3 or 6."
+  },
+  {
+   "col": "public.cards.manacost",
+   "attr": "manacost",
+   "desc": "The mana needed to cast the card, written as mana symbols in curly braces, such as {2}{R} or {W}."
+  },
+  {
+   "col": "public.cards.mcmid",
+   "attr": "mcmid",
+   "desc": "The numeric ID of this specific printing on the Cardmarket (MagicCardMarket) marketplace, stored as text."
+  },
+  {
+   "col": "public.cards.mcmmetaid",
+   "attr": "mcmmetaid",
+   "desc": "The Cardmarket meta ID that links all printings of the same card on that marketplace, stored as numeric text."
+  },
+  {
+   "col": "public.cards.mtgarenaid",
+   "attr": "mtgarenaid",
+   "desc": "The ID of this card in the Magic: The Gathering Arena digital game."
+  },
+  {
+   "col": "public.cards.mtgjsonv4id",
+   "attr": "mtgjsonv4id",
+   "desc": "The card's old UUID from MTGJSON version 4, kept so older data can still be matched to it."
+  },
+  {
+   "col": "public.cards.mtgofoilid",
+   "attr": "mtgofoilid",
+   "desc": "Numeric identifier stored as text that locates the foil edition of this card printing on Magic: The Gathering Online."
+  },
+  {
+   "col": "public.cards.mtgoid",
+   "attr": "mtgoid",
+   "desc": "Numeric identifier stored as text that locates the regular, non-foil edition of this card printing on Magic: The Gathering Online."
+  },
+  {
+   "col": "public.cards.multiverseid",
+   "attr": "multiverseid",
+   "desc": "Numeric ID stored as text that Wizards of the Coast's Gatherer database uses to look up this specific card printing."
+  },
+  {
+   "col": "public.cards.name",
+   "attr": "name",
+   "desc": "The card's title as printed, for example the basic land names Plains, Island or Forest."
+  },
+  {
+   "col": "public.cards.number",
+   "attr": "number",
+   "desc": "Collector number that sets this printing's position in its set; it is stored as text."
+  },
+  {
+   "col": "public.cards.originalreleasedate",
+   "attr": "originalreleasedate",
+   "desc": "Date this printing first came out, which matters when a card such as a promo was released before its set."
+  },
+  {
+   "col": "public.cards.originaltext",
+   "attr": "originaltext",
+   "desc": "The rules text exactly as it appeared on the first printed version of the card, before any later Oracle updates."
+  },
+  {
+   "col": "public.cards.originaltype",
+   "attr": "originaltype",
+   "desc": "The type line as first printed on the card, for example Instant, Sorcery, Enchantment or Land."
+  },
+  {
+   "col": "public.cards.otherfaceids",
+   "attr": "otherfaceids",
+   "desc": "Links this face of a multi-face card to the identifiers of its other faces."
+  },
+  {
+   "col": "public.cards.power",
+   "attr": "power",
+   "desc": "A creature's combat power, stored as text so it can hold non-numeric values; typical values are small numbers like 0–4."
+  },
+  {
+   "col": "public.cards.printings",
+   "attr": "printings",
+   "desc": "Comma-separated list of codes for every set that has included this card."
+  },
+  {
+   "col": "public.cards.promotypes",
+   "attr": "promotypes",
+   "desc": "The promotional categories, if any, that this printing belongs to."
+  },
+  {
+   "col": "public.cards.purchaseurls",
+   "attr": "purchaseurls",
+   "desc": "Links to retailers such as Card Kingdom, Cardmarket and TCGplayer where the card can be bought."
+  },
+  {
+   "col": "public.cards.rarity",
+   "attr": "rarity",
+   "desc": "How scarce the printing is in its set: common, uncommon, rare or mythic."
+  },
+  {
+   "col": "public.cards.scryfallid",
+   "attr": "scryfallid",
+   "desc": "UUID that identifies this specific card printing on Scryfall."
+  },
+  {
+   "col": "public.cards.scryfallillustrationid",
+   "attr": "scryfallillustrationid",
+   "desc": "Scryfall's identifier for the artwork on this printing, letting printings that reuse the same illustration be grouped together."
+  },
+  {
+   "col": "public.cards.scryfalloracleid",
+   "attr": "scryfalloracleid",
+   "desc": "Scryfall's Oracle identifier linking all printings that share the same rules identity, regardless of set or art."
+  },
+  {
+   "col": "public.cards.side",
+   "attr": "side",
+   "desc": "Single lowercase letter (a, b, c, d, e) showing which face this record is on a split, flip or double-faced card."
+  },
+  {
+   "col": "public.cards.subtypes",
+   "attr": "subtypes",
+   "desc": "The card's subtypes, such as creature types or Aura, stored as a comma-separated list (e.g., \"Human,Wizard\")."
+  },
+  {
+   "col": "public.cards.supertypes",
+   "attr": "supertypes",
+   "desc": "The card's supertypes, such as Basic, Legendary, World or Snow, stored as a comma-separated list (e.g., \"Basic,Snow\")."
+  },
+  {
+   "col": "public.cards.tcgplayerproductid",
+   "attr": "tcgplayerproductid",
+   "desc": "Numeric product code, stored as text, that identifies this printing on the TCGplayer marketplace for pricing and purchasing."
+  },
+  {
+   "col": "public.cards.text",
+   "attr": "text",
+   "desc": "Rules text printed on the card, including keyword abilities and reminder text in parentheses, with symbols such as {T} for tap."
+  },
+  {
+   "col": "public.cards.toughness",
+   "attr": "toughness",
+   "desc": "The creature's toughness, stored as text so that it can hold non-numeric values such as *."
+  },
+  {
+   "col": "public.cards.type",
+   "attr": "type",
+   "desc": "The full printed type line, combining supertypes, card types and subtypes, with subtypes after a dash (e.g., \"Enchantment — Aura\")."
+  },
+  {
+   "col": "public.cards.types",
+   "attr": "types",
+   "desc": "The card's main types, such as Creature, Instant, Sorcery, Enchantment or Artifact, stored as a comma-separated list."
+  },
+  {
+   "col": "public.cards.uuid",
+   "attr": "uuid",
+   "desc": "Unique identifier for this card printing, used to link its translations, format legalities and rulings."
+  },
+  {
+   "col": "public.cards.variations",
+   "attr": "variations",
+   "desc": "Comma-separated UUIDs of other printings of this card in the same set that use different art or frames."
+  },
+  {
+   "col": "public.cards.watermark",
+   "attr": "watermark",
+   "desc": "Name of the watermark printed on the card, such as a guild or faction symbol."
+  },
+  {
+   "col": "public.foreign_data.flavortext",
+   "attr": "Flavor Text",
+   "desc": "Localized version of the card's non-rules story or atmosphere text, written in the record's language, e.g. Japanese."
+  },
+  {
+   "col": "public.foreign_data.id",
+   "attr": "Foreign Data ID",
+   "desc": "Surrogate numeric key that uniquely distinguishes each translated card record, such as 1, 2 or 3."
+  },
+  {
+   "col": "public.foreign_data.language",
+   "attr": "Language",
+   "desc": "Name of the foreign language this card translation is written in, given in English, such as German, French or Japanese."
+  },
+  {
+   "col": "public.foreign_data.multiverseid",
+   "attr": "Multiverse ID",
+   "desc": "Numeric Gatherer identifier assigned to this particular foreign-language printing of the card, e.g. 148411."
+  },
+  {
+   "col": "public.foreign_data.name",
+   "attr": "Card Name",
+   "desc": "Localized card title as printed in the record's language, such as 'Pacifismo' or 'Condenar'."
+  },
+  {
+   "col": "public.foreign_data.text",
+   "attr": "Rules Text",
+   "desc": "Localized rules and abilities text of the card, including reminder text, written in the record's language."
+  },
+  {
+   "col": "public.foreign_data.type",
+   "attr": "Type Line",
+   "desc": "Localized card type line in the record's language, such as 'Instantáneo' or 'インスタント' for Instant."
+  },
+  {
+   "col": "public.legalities.format",
+   "attr": "Play Format",
+   "desc": "The Magic: The Gathering game format, such as commander, legacy, modern or vintage, that this legality ruling covers."
+  },
+  {
+   "col": "public.legalities.id",
+   "attr": "Legality ID",
+   "desc": "Surrogate key that uniquely distinguishes one card-in-format legality entry from all others."
+  },
+  {
+   "col": "public.legalities.status",
+   "attr": "Legality Status",
+   "desc": "Whether the card may be played in the format: Legal, Banned, or Restricted (usually limited to one copy per deck)."
+  },
+  {
+   "col": "public.rulings.date",
+   "attr": "Ruling Date",
+   "desc": "Calendar day when the rules clarification was officially released, recorded in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.rulings.id",
+   "attr": "Ruling ID",
+   "desc": "Sequential number that uniquely distinguishes each official card ruling in the collection."
+  },
+  {
+   "col": "public.rulings.text",
+   "attr": "Ruling Text",
+   "desc": "Wording of the official clarification that explains how a Magic: The Gathering card behaves during gameplay."
+  },
+  {
+   "col": "public.set_translations.id",
+   "attr": "Set Translation ID",
+   "desc": "Numeric surrogate key that uniquely distinguishes each localized set-name entry."
+  },
+  {
+   "col": "public.set_translations.language",
+   "attr": "Language",
+   "desc": "Full name of the language the card set's name is rendered in, written out in English, such as French, German or Chinese Simplified."
+  },
+  {
+   "col": "public.set_translations.translation",
+   "attr": "Translated Set Name",
+   "desc": "The card set's title as it appears in the stated language."
+  },
+  {
+   "col": "public.sets.basesetsize",
+   "attr": "Base Set Size",
+   "desc": "Count of cards in the set's core printing, leaving out reprints, promos and other bonus cards."
+  },
+  {
+   "col": "public.sets.block",
+   "attr": "Block",
+   "desc": "Block or product line that groups this set with related releases, e.g. Core Set, Commander or Theros."
+  },
+  {
+   "col": "public.sets.booster",
+   "attr": "Booster Configuration",
+   "desc": "JSON definition of the set's booster pack setup: pack contents by rarity, how often each pack type appears, and which card sheets are used."
+  },
+  {
+   "col": "public.sets.code",
+   "attr": "Set Code",
+   "desc": "Official short code for the set (e.g. 10E, 2XM) that links it to its cards, its translated names and any child sets."
+  },
+  {
+   "col": "public.sets.id",
+   "attr": "Set ID",
+   "desc": "Surrogate numeric key that uniquely distinguishes each card set release record."
+  },
+  {
+   "col": "public.sets.isfoilonly",
+   "attr": "Is Foil Only",
+   "desc": "0/1 indicator that is 1 when every card in the set was printed only in foil."
+  },
+  {
+   "col": "public.sets.isforeignonly",
+   "attr": "Is Foreign Only",
+   "desc": "0/1 indicator that is 1 when the set was released only in non-English markets."
+  },
+  {
+   "col": "public.sets.isnonfoilonly",
+   "attr": "Is Non Foil Only",
+   "desc": "0/1 indicator that is 1 when the set was printed with no foil versions at all."
+  },
+  {
+   "col": "public.sets.isonlineonly",
+   "attr": "Is Online Only",
+   "desc": "0/1 indicator that is 1 when the set exists only on digital platforms such as Magic: The Gathering Online."
+  },
+  {
+   "col": "public.sets.ispartialpreview",
+   "attr": "Is Partial Preview",
+   "desc": "0/1 indicator that is 1 when the set is still in preview and only some of its cards have been revealed."
+  },
+  {
+   "col": "public.sets.keyrunecode",
+   "attr": "Keyrune Code",
+   "desc": "Code for the set's expansion symbol in the Keyrune icon font, e.g. ZNR or DEFAULT."
+  },
+  {
+   "col": "public.sets.mcmid",
+   "attr": "Cardmarket ID",
+   "desc": "Numeric ID for the set on the Cardmarket (MagicCardMarket) marketplace, used to link to its listing."
+  },
+  {
+   "col": "public.sets.mcmidextras",
+   "attr": "Cardmarket Extras ID",
+   "desc": "Numeric Cardmarket ID for the separate listing of the set's extras or bonus cards."
+  },
+  {
+   "col": "public.sets.mcmname",
+   "attr": "Cardmarket Name",
+   "desc": "Set name used on the Cardmarket marketplace, e.g. Tenth Edition or Double Masters."
+  },
+  {
+   "col": "public.sets.mtgocode",
+   "attr": "MTGO Code",
+   "desc": "Code for the set on Magic: The Gathering Online, e.g. 10E or 5DN."
+  },
+  {
+   "col": "public.sets.name",
+   "attr": "Set Name",
+   "desc": "Official title of the Magic: The Gathering release, used to identify the set to players and collectors, e.g. Revised Edition."
+  },
+  {
+   "col": "public.sets.releasedate",
+   "attr": "Release Date",
+   "desc": "Calendar date when the set first became publicly available, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.sets.tcgplayergroupid",
+   "attr": "TC Gplayer Group ID",
+   "desc": "Numeric ID that links this set to its product group on the TCGplayer marketplace, used for pricing and listing lookups."
+  },
+  {
+   "col": "public.sets.totalsetsize",
+   "attr": "Total Set Size",
+   "desc": "Total count of cards in the release, including every card that belongs to the set."
+  },
+  {
+   "col": "public.sets.type",
+   "attr": "Set Type",
+   "desc": "Classification of the release by product type, such as expansion, promo, memorabilia, box or duel deck."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.cards.setcode",
+   "dst": "public.sets.code",
+   "term": "Card Set",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2809804150372831,
+   "rationale": "cards.setcode values (10E, 2ED, 2XM, 3ED, 4BB) exactly match the sets' official Set Code column, which uniquely identifies a set; the MTGO code differs (e.g., 7E)."
+  },
+  {
+   "src": "public.foreign_data.uuid",
+   "dst": "public.cards.uuid",
+   "term": "Card",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3590350173787046,
+   "rationale": "foreign_data.uuid matches the Card table's uuid column, the unique identifier for each card printing; scryfallid is an external ID and variations is a list, not a key."
+  },
+  {
+   "src": "public.legalities.uuid",
+   "dst": "public.cards.uuid",
+   "term": "Card",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3590350173787046,
+   "rationale": "In the MTG cards schema, legalities.uuid points to cards.uuid, the unique identifier for each card printing."
+  },
+  {
+   "src": "public.rulings.uuid",
+   "dst": "public.cards.uuid",
+   "term": "Card",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3590350173787046,
+   "rationale": "rulings.uuid points to the cards table's uuid column, which is the unique identifier for each card printing. That makes it the primary key being referenced."
+  },
+  {
+   "src": "public.set_translations.setcode",
+   "dst": "public.sets.code",
+   "term": "Card Set",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.32261978050875906,
+   "rationale": "In set_translations, setcode holds official set codes like 10E, 4ED and 5DN, which match the sets table's code column, described as the official short code that identifies the set."
+  },
+  {
+   "src": "public.sets.parentcode",
+   "dst": "public.sets.code",
+   "term": "Card Set",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.44979513418064443,
+   "rationale": "parentcode in the sets table points to the parent set's code (values like ZNR, M15, BFZ). That makes it a self-reference to the Set Code column, whose values look the same (10E, 2XM)."
+  }
+ ]
+}

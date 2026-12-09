@@ -1,0 +1,348 @@
+{
+ "store": "ao_bird_thrombosis_prediction",
+ "source": "bird_thrombosis_prediction",
+ "terms": [
+  {
+   "table": "public.examination",
+   "term": "Special Laboratory Examination",
+   "desc": "A special laboratory examination done for a patient. It records antibody levels, coagulation test results, diagnoses, symptoms and thrombosis status.",
+   "synonyms": []
+  },
+  {
+   "table": "public.laboratory",
+   "term": "Laboratory Test Result",
+   "desc": "A patient's lab examination results on a given date, including blood chemistry, blood counts, clotting tests, immunology and antibody markers.",
+   "synonyms": []
+  },
+  {
+   "table": "public.patient",
+   "term": "Patient",
+   "desc": "A person registered at the hospital, with demographic details, first visit date, admission status and diagnosed disease.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.examination.acl_iga",
+   "attr": "aclIga",
+   "desc": "Measured IgA-class anti-cardiolipin antibody level for the patient, recorded as a whole number."
+  },
+  {
+   "col": "public.examination.acl_igg",
+   "attr": "aclIgg",
+   "desc": "Measured IgG-class anti-cardiolipin antibody concentration for the patient at this examination."
+  },
+  {
+   "col": "public.examination.acl_igm",
+   "attr": "aclIgm",
+   "desc": "Measured IgM-class anti-cardiolipin antibody concentration for the patient at this examination."
+  },
+  {
+   "col": "public.examination.ana",
+   "attr": "Antinuclear Antibody Titer",
+   "desc": "Antinuclear antibody titer as a dilution level, for example 4, 16, 64 or 256, where 0 means no titer was reported."
+  },
+  {
+   "col": "public.examination.ana_pattern",
+   "attr": "Antinuclear Antibody Pattern",
+   "desc": "Antinuclear antibody staining pattern codes such as S, P or D, given as a comma-separated list when more than one pattern was seen."
+  },
+  {
+   "col": "public.examination.diagnosis",
+   "attr": "Diagnosis",
+   "desc": "Diseases diagnosed in the patient, such as SLE, SjS, RA or MCTD, given as a comma-separated list when there is more than one."
+  },
+  {
+   "col": "public.examination.examination_date",
+   "attr": "Examination Date",
+   "desc": "Calendar day the special laboratory examination took place, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.examination.id",
+   "attr": "Patient ID",
+   "desc": "Identifies the patient who underwent this special laboratory examination."
+  },
+  {
+   "col": "public.examination.kct",
+   "attr": "Kaolin Clotting Time Result",
+   "desc": "Kaolin clotting time coagulation result, recorded as '+' for positive or '-' for negative."
+  },
+  {
+   "col": "public.examination.lac",
+   "attr": "Lupus Anticoagulant Result",
+   "desc": "Lupus anticoagulant finding, recorded as '+' for positive or '-' for negative."
+  },
+  {
+   "col": "public.examination.rvvt",
+   "attr": "Russell Viper Venom Time Result",
+   "desc": "Russell's viper venom time coagulation result, recorded as '+' for positive or '-' for negative."
+  },
+  {
+   "col": "public.examination.symptoms",
+   "attr": "Symptoms",
+   "desc": "Clinical symptoms seen in the patient, such as CNS lupus, brain infarction, AMI or thrombocytopenia."
+  },
+  {
+   "col": "public.examination.thrombosis",
+   "attr": "Thrombosis Severity",
+   "desc": "Code from 0 to 3 for the patient's thrombosis status or severity, where 0 means no thrombosis."
+  },
+  {
+   "col": "public.laboratory.alb",
+   "attr": "Albumin",
+   "desc": "Amount of albumin protein in the patient's blood, measured in g/dL."
+  },
+  {
+   "col": "public.laboratory.alp",
+   "attr": "Alkaline Phosphatase Level",
+   "desc": "Patient's blood alkaline phosphatase enzyme reading for this examination, recorded as a whole number."
+  },
+  {
+   "col": "public.laboratory.aptt",
+   "attr": "Activated Partial Thromboplastin Time",
+   "desc": "The patient's activated partial thromboplastin time at this exam, stored as a whole number, a second measure of how quickly the blood clots."
+  },
+  {
+   "col": "public.laboratory.c3",
+   "attr": "Complement C3",
+   "desc": "Patient's serum complement C3 concentration on the exam date, a whole-number value in mg/dL."
+  },
+  {
+   "col": "public.laboratory.c4",
+   "attr": "Complement C4",
+   "desc": "Patient's serum complement C4 concentration on the exam date, a whole-number value in mg/dL."
+  },
+  {
+   "col": "public.laboratory.centromea",
+   "attr": "centromea",
+   "desc": "Anti-centromere autoantibody finding, given as 0 or the word 'negative'."
+  },
+  {
+   "col": "public.laboratory.cpk",
+   "attr": "Creatine Phosphokinase",
+   "desc": "Patient's blood creatine phosphokinase enzyme reading for this examination, recorded as a whole number."
+  },
+  {
+   "col": "public.laboratory.cre",
+   "attr": "Creatinine",
+   "desc": "Creatinine level in the patient's blood, a kidney function marker, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.crp",
+   "attr": "C Reactive Protein",
+   "desc": "C-reactive protein inflammation marker, given either as a qualitative grade (-, +, 2+, 3+) or as a numeric reading such as <0.002."
+  },
+  {
+   "col": "public.laboratory.date",
+   "attr": "Examination Date",
+   "desc": "Calendar day the patient's lab examination took place, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.laboratory.dna",
+   "attr": "dna",
+   "desc": "Measured level of anti-double-stranded DNA autoantibodies, stored as text holding numeric readings such as 41.9 or 18."
+  },
+  {
+   "col": "public.laboratory.dna_ii",
+   "attr": "dnaIi",
+   "desc": "Additional numeric anti-DNA antibody measurement for the patient's exam; no sample values are available."
+  },
+  {
+   "col": "public.laboratory.fg",
+   "attr": "Fibrinogen",
+   "desc": "The patient's fibrinogen level at this exam, a clotting-protein measure stored as a decimal such as 27.0."
+  },
+  {
+   "col": "public.laboratory.glu",
+   "attr": "Blood Glucose",
+   "desc": "The patient's blood sugar reading from this lab exam, stored as a whole number such as 84 or 169."
+  },
+  {
+   "col": "public.laboratory.got",
+   "attr": "GOT AST Level",
+   "desc": "Patient's blood AST (GOT) liver enzyme reading, used to check liver function, recorded as a whole number."
+  },
+  {
+   "col": "public.laboratory.gpt",
+   "attr": "GPT ALT Level",
+   "desc": "Patient's blood ALT (GPT) liver enzyme reading, used to check for liver damage, recorded as a whole number."
+  },
+  {
+   "col": "public.laboratory.hct",
+   "attr": "Hematocrit",
+   "desc": "The percentage of the patient's blood volume made up of red cells at this exam, such as 38.2."
+  },
+  {
+   "col": "public.laboratory.hgb",
+   "attr": "Hemoglobin",
+   "desc": "The amount of hemoglobin in the patient's blood at this exam, a decimal value such as 12.5, reflecting oxygen-carrying capacity."
+  },
+  {
+   "col": "public.laboratory.id",
+   "attr": "Patient ID",
+   "desc": "Identifies the patient to whom this set of laboratory examination results belongs."
+  },
+  {
+   "col": "public.laboratory.iga",
+   "attr": "Immunoglobulin A",
+   "desc": "The patient's immunoglobulin A antibody level at this exam, stored as a whole number such as 300."
+  },
+  {
+   "col": "public.laboratory.igg",
+   "attr": "Immunoglobulin G",
+   "desc": "The patient's immunoglobulin G antibody level at this exam, stored as a whole number such as 1360."
+  },
+  {
+   "col": "public.laboratory.igm",
+   "attr": "Immunoglobulin M",
+   "desc": "Patient's measured Immunoglobulin M antibody concentration on the exam date, a whole-number value in mg/dL."
+  },
+  {
+   "col": "public.laboratory.ldh",
+   "attr": "Lactate Dehydrogenase Level",
+   "desc": "Patient's blood lactate dehydrogenase reading for this examination, recorded as a whole number."
+  },
+  {
+   "col": "public.laboratory.pic",
+   "attr": "Plasmin Plasmin Inhibitor Complex",
+   "desc": "The patient's plasmin-plasmin inhibitor complex level at this exam, a whole-number marker of clot breakdown activity."
+  },
+  {
+   "col": "public.laboratory.plt",
+   "attr": "Platelet Count",
+   "desc": "The patient's platelet count at this exam, stored as a whole number such as 249, relevant to blood clotting ability."
+  },
+  {
+   "col": "public.laboratory.pt",
+   "attr": "Prothrombin Time",
+   "desc": "The patient's prothrombin time in seconds at this exam, such as 11.8, showing how quickly the blood clots."
+  },
+  {
+   "col": "public.laboratory.ra",
+   "attr": "Rheumatoid Factor Qualitative Result",
+   "desc": "Qualitative rheumatoid factor screening outcome, graded as -, +-, +, or 2+, indicating absence or degree of positivity."
+  },
+  {
+   "col": "public.laboratory.rbc",
+   "attr": "Red Blood Cell Count",
+   "desc": "How many red blood cells the patient had in this exam, a decimal figure typically around 4.3 to 4.7."
+  },
+  {
+   "col": "public.laboratory.rf",
+   "attr": "Rheumatoid Factor Titer",
+   "desc": "Rheumatoid factor titer given as a dilution level such as <40, 40, 80, 160 or 320, with higher values meaning stronger positivity."
+  },
+  {
+   "col": "public.laboratory.rnp",
+   "attr": "Anti RNP Antibody",
+   "desc": "Whether anti-ribonucleoprotein antibodies were detected, coded 0 for negative and 1 for positive."
+  },
+  {
+   "col": "public.laboratory.sc170",
+   "attr": "sc170",
+   "desc": "Anti-topoisomerase I (Scl-70) antibody finding, given as a numeric value such as 0, 1, 4 or 16, or the word 'negative'."
+  },
+  {
+   "col": "public.laboratory.sm",
+   "attr": "Anti Sm Antibody",
+   "desc": "Whether anti-Smith antibodies were detected, coded 0 for negative and 1 for positive."
+  },
+  {
+   "col": "public.laboratory.ssa",
+   "attr": "Anti SSA Antibody",
+   "desc": "Anti-Ro (SSA) autoantibody finding for the patient, where a value of 0 means the result was negative."
+  },
+  {
+   "col": "public.laboratory.ssb",
+   "attr": "ssb",
+   "desc": "Anti-La (SSB) autoantibody finding for the patient, where a value of 0 means the result was negative."
+  },
+  {
+   "col": "public.laboratory.t_bil",
+   "attr": "Total Bilirubin",
+   "desc": "Total bilirubin level in the patient's blood, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.t_cho",
+   "attr": "Total Cholesterol",
+   "desc": "Total cholesterol level in the patient's blood, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.tat",
+   "attr": "Thrombin Antithrombin Complex",
+   "desc": "The patient's thrombin-antithrombin III complex level at this exam, a whole-number marker of active clot formation."
+  },
+  {
+   "col": "public.laboratory.tat2",
+   "attr": "Thrombin Antithrombin Complex Second Measurement",
+   "desc": "An additional thrombin-antithrombin III complex reading for the patient at this exam, stored as a whole number."
+  },
+  {
+   "col": "public.laboratory.tg",
+   "attr": "Triglyceride",
+   "desc": "Triglyceride (blood fat) level in the patient's blood, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.tp",
+   "attr": "Total Protein",
+   "desc": "Total amount of protein in the patient's blood, measured in g/dL."
+  },
+  {
+   "col": "public.laboratory.u_pro",
+   "attr": "Urine Protein",
+   "desc": "The patient's urine protein result at this exam, recorded as a text grade: '-', 'TR' (trace), '0', '1' or '2'."
+  },
+  {
+   "col": "public.laboratory.ua",
+   "attr": "Uric Acid",
+   "desc": "Uric acid level in the patient's blood, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.un",
+   "attr": "Urea Nitrogen",
+   "desc": "Blood urea nitrogen (BUN) reading, which reflects kidney function, measured in mg/dL."
+  },
+  {
+   "col": "public.laboratory.wbc",
+   "attr": "White Blood Cell Count",
+   "desc": "How many white blood cells the patient had in this exam, a decimal figure such as 5.3, used to assess immune and inflammatory status."
+  },
+  {
+   "col": "public.patient.admission",
+   "attr": "Admission Status",
+   "desc": "Shows whether the patient was admitted (+) or treated as an outpatient (-). Some values are malformed, such as '+('."
+  },
+  {
+   "col": "public.patient.birthday",
+   "attr": "Birth Date",
+   "desc": "Patient's date of birth, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.patient.description",
+   "attr": "Data Recorded Date",
+   "desc": "Date the patient's information was first entered into the database, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.patient.diagnosis",
+   "attr": "Diagnosis",
+   "desc": "Disease the patient was diagnosed with, such as SLE, SJS, RA, BEHCET or PSS."
+  },
+  {
+   "col": "public.patient.first_date",
+   "attr": "First Visit Date",
+   "desc": "Date of the patient's first visit to the hospital, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.patient.id",
+   "attr": "Patient ID",
+   "desc": "Number that uniquely identifies each patient registered at the hospital."
+  },
+  {
+   "col": "public.patient.sex",
+   "attr": "Sex",
+   "desc": "Patient's sex, recorded as F for female or M for male."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": []
+}

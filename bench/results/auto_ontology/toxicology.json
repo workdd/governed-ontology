@@ -1,0 +1,95 @@
+{
+ "store": "ao_bird_toxicology",
+ "source": "bird_toxicology",
+ "terms": [
+  {
+   "table": "public.atom",
+   "term": "Atom",
+   "desc": "An individual atom within a molecule, identified by its molecule and position, with its chemical element.",
+   "synonyms": []
+  },
+  {
+   "table": "public.bond",
+   "term": "Chemical Bond",
+   "desc": "A chemical bond connecting two atoms within a molecule, characterized by its bond type (single, double, or triple).",
+   "synonyms": []
+  },
+  {
+   "table": "public.connected",
+   "term": "Atom Connection",
+   "desc": "A link between two bonded atoms in a molecule. Each atom is identified by its molecule ID and its atom number within that molecule.",
+   "synonyms": []
+  },
+  {
+   "table": "public.molecule",
+   "term": "Molecule",
+   "desc": "A chemical molecule in the dataset, identified by a unique ID and labeled with a binary outcome classification (e.g. carcinogenic or not).",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.atom.atom_id",
+   "attr": "Atom ID",
+   "desc": "Uniquely identifies each atom by joining its parent molecule code and its position number with an underscore, formatted like 'TR000_1'."
+  },
+  {
+   "col": "public.atom.element",
+   "attr": "Element",
+   "desc": "Chemical element of the atom, given as a lowercase element symbol such as 'h' for hydrogen, 'c' for carbon or 'cl' for chlorine."
+  },
+  {
+   "col": "public.atom.molecule_id",
+   "attr": "moleculeId",
+   "desc": "Identifies the molecule this atom belongs to, using a code of 'TR' plus three digits (e.g., TR030)."
+  },
+  {
+   "col": "public.bond.bond_id",
+   "attr": "Bond ID",
+   "desc": "Unique key for each bond, built as the molecule code plus the indices of its two atoms (e.g., TR000_1_2); used to link the bond to the atom pairs it joins."
+  },
+  {
+   "col": "public.bond.bond_type",
+   "attr": "Bond Type",
+   "desc": "Bond order shown as a symbol: '-' means single, '=' means double, '#' means triple."
+  },
+  {
+   "col": "public.bond.molecule_id",
+   "attr": "moleculeId",
+   "desc": "Identifies the molecule containing this bond, coded as 'TR' followed by three digits (e.g., TR030)."
+  },
+  {
+   "col": "public.connected.atom_id",
+   "attr": "First Atom ID",
+   "desc": "Identifies one atom in a bonded pair, formatted as the molecule ID, an underscore and the atom number (e.g., TR001_1)."
+  },
+  {
+   "col": "public.connected.atom_id2",
+   "attr": "Second Atom ID",
+   "desc": "Identifies the partner atom bonded to the first atom, formatted as the molecule ID, an underscore and the atom number (e.g., TR001_2)."
+  },
+  {
+   "col": "public.molecule.label",
+   "attr": "Carcinogenicity Label",
+   "desc": "Two-value outcome classification of the molecule: '+' for a positive result such as carcinogenic, '-' for a negative one."
+  },
+  {
+   "col": "public.molecule.molecule_id",
+   "attr": "Molecule ID",
+   "desc": "Unique code assigned to each chemical molecule, written as 'TR' plus a three-digit number (e.g. TR001)."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.connected.bond_id",
+   "dst": "public.bond.bond_id",
+   "term": "Chemical Bond",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.29730200944323204,
+   "rationale": "connected.bond_id matches the bond table's Bond ID, with the same molecule_atom_atom values (e.g., TR000_1_2)."
+  }
+ ]
+}

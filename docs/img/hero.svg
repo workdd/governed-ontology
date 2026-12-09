@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="400" viewBox="0 0 960 400" font-family="Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ccc"/></marker>
+  </defs>
+  <rect width="960" height="400" rx="14" fill="#fbfbfa"/>
+  <text x="480" y="40" text-anchor="middle" font-size="22" font-weight="bold" fill="#111">One graph. One Cypher query. Each role sees only its rows, at any instant.</text>
+  <rect x="185" y="56" width="590" height="30" rx="6" fill="#1f2937"/>
+  <text x="480" y="76" text-anchor="middle" font-size="13" fill="#e5e7eb" font-family="Menlo, monospace">MATCH (o:Orders)-[:ORDERS_CUSTOMER]-&gt;(c:Customers) RETURN c.name</text>
+
+  <!-- panel 1 -->
+  <g transform="translate(30,110)">
+    <rect width="280" height="230" rx="12" fill="#fff" stroke="#e5e7eb"/>
+    <text x="16" y="28" font-size="15" font-weight="bold" fill="#111">SET ROLE sales_north</text>
+    <text x="16" y="48" font-size="12" fill="#666">row ACL: region_north only</text>
+    <circle cx="60" cy="110" r="22" fill="#e6f4ea" stroke="#34a853" stroke-width="2"/><text x="60" y="114" text-anchor="middle" font-size="11">Ada L.</text>
+    <circle cx="140" cy="110" r="22" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/><text x="140" y="114" text-anchor="middle" font-size="12" fill="#aaa">hidden</text>
+    <circle cx="220" cy="110" r="22" fill="#e6f4ea" stroke="#34a853" stroke-width="2"/><text x="220" y="114" text-anchor="middle" font-size="12">Cyd</text>
+    <rect x="35" y="170" width="50" height="26" rx="5" fill="#eef2ff" stroke="#6366f1"/><text x="60" y="187" text-anchor="middle" font-size="11">#100</text>
+    <rect x="115" y="170" width="50" height="26" rx="5" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/><text x="140" y="187" text-anchor="middle" font-size="11" fill="#aaa">#101</text>
+    <rect x="195" y="170" width="50" height="26" rx="5" fill="#eef2ff" stroke="#6366f1"/><text x="220" y="187" text-anchor="middle" font-size="11">#102</text>
+    <line x1="60" y1="170" x2="60" y2="134" stroke="#555" marker-end="url(#a)"/>
+    <line x1="140" y1="170" x2="140" y2="134" stroke="#ccc" stroke-dasharray="4 3" marker-end="url(#g)"/>
+    <line x1="220" y1="170" x2="220" y2="134" stroke="#555" marker-end="url(#a)"/>
+    <text x="16" y="220" font-size="13" fill="#137333" font-weight="bold">→ Ada L., Cyd (now)</text>
+  </g>
+
+  <!-- panel 2 -->
+  <g transform="translate(340,110)">
+    <rect width="280" height="230" rx="12" fill="#fff" stroke="#e5e7eb"/>
+    <text x="16" y="28" font-size="15" font-weight="bold" fill="#111">SET ROLE support</text>
+    <text x="16" y="48" font-size="12" fill="#666">no grant on Orders</text>
+    <circle cx="60" cy="110" r="22" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/>
+    <circle cx="140" cy="110" r="22" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/>
+    <circle cx="220" cy="110" r="22" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/>
+    <rect x="35" y="170" width="210" height="26" rx="5" fill="#fce8e6" stroke="#d93025"/>
+    <text x="140" y="187" text-anchor="middle" font-size="12" fill="#a50e0e">permission denied for Orders</text>
+    <text x="16" y="220" font-size="13" fill="#a50e0e" font-weight="bold">→ denied, nothing leaks</text>
+  </g>
+
+  <!-- panel 3 -->
+  <g transform="translate(650,110)">
+    <rect width="280" height="230" rx="12" fill="#fff" stroke="#e5e7eb"/>
+    <text x="16" y="28" font-size="15" font-weight="bold" fill="#111">sales_north, as_of = Jan 15</text>
+    <text x="16" y="48" font-size="12" fill="#666">the graph as it was then</text>
+    <circle cx="60" cy="110" r="22" fill="#fff7e6" stroke="#f59e0b" stroke-width="2"/><text x="60" y="114" text-anchor="middle" font-size="12">Ada</text>
+    <text x="60" y="78" text-anchor="middle" font-size="10" fill="#b45309">not "Ada L." yet</text>
+    <circle cx="140" cy="110" r="22" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/><text x="140" y="114" text-anchor="middle" font-size="12" fill="#aaa">hidden</text>
+    <circle cx="220" cy="110" r="22" fill="#e6f4ea" stroke="#34a853" stroke-width="2"/><text x="220" y="114" text-anchor="middle" font-size="12">Cyd</text>
+    <rect x="35" y="170" width="50" height="26" rx="5" fill="#eef2ff" stroke="#6366f1"/><text x="60" y="187" text-anchor="middle" font-size="11">#100</text>
+    <rect x="115" y="170" width="50" height="26" rx="5" fill="#f3f4f6" stroke="#ccc" stroke-dasharray="4 3"/><text x="140" y="187" text-anchor="middle" font-size="11" fill="#aaa">#101</text>
+    <rect x="195" y="170" width="50" height="26" rx="5" fill="#eef2ff" stroke="#6366f1"/><text x="220" y="187" text-anchor="middle" font-size="11">#102</text>
+    <line x1="60" y1="170" x2="60" y2="134" stroke="#555" marker-end="url(#a)"/>
+    <line x1="140" y1="170" x2="140" y2="134" stroke="#ccc" stroke-dasharray="4 3" marker-end="url(#g)"/>
+    <line x1="220" y1="170" x2="220" y2="134" stroke="#555" marker-end="url(#a)"/>
+    <text x="16" y="220" font-size="13" fill="#b45309" font-weight="bold">→ Ada, Cyd (January names)</text>
+  </g>
+
+  <text x="480" y="372" text-anchor="middle" font-size="13" fill="#444">Enforced inside PostgreSQL: GRANT + row-level security on every label, edge endpoints, valid time.</text>
+  <text x="480" y="390" text-anchor="middle" font-size="13" fill="#444">Ontology changes are proposed, approved by another role, and certified before they apply.</text>
+</svg>

@@ -1,0 +1,86 @@
+{
+ "db": "superhero",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "superhero",
+   "columns": [
+    "gender_id"
+   ],
+   "parent": "gender",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "eye_colour_id"
+   ],
+   "parent": "colour",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "hair_colour_id"
+   ],
+   "parent": "colour",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "skin_colour_id"
+   ],
+   "parent": "colour",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "race_id"
+   ],
+   "parent": "race",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "publisher_id"
+   ],
+   "parent": "publisher",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "alignment_id"
+   ],
+   "parent": "alignment",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "llm_calls": 32,
+ "seconds": 106.1,
+ "errors": []
+}

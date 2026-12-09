@@ -1,0 +1,8 @@
+{
+ "db": "card_games",
+ "arm": "judge",
+ "relations": [],
+ "llm_calls": 30,
+ "seconds": 121.8,
+ "errors": []
+}

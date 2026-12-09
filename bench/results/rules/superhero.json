@@ -1,0 +1,53 @@
+{
+ "db": "superhero",
+ "arm": "rules",
+ "relations": [
+  {
+   "child": "superhero",
+   "columns": [
+    "gender_id"
+   ],
+   "parent": "gender",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "race_id"
+   ],
+   "parent": "race",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "publisher_id"
+   ],
+   "parent": "publisher",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "superhero",
+   "columns": [
+    "alignment_id"
+   ],
+   "parent": "alignment",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "llm_calls": 0,
+ "seconds": 0.5,
+ "errors": []
+}

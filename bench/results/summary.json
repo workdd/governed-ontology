@@ -1,0 +1,311 @@
+{
+ "dbs": [
+  "california_schools",
+  "card_games",
+  "codebase_community",
+  "debit_card_specializing",
+  "financial",
+  "formula_1",
+  "student_club",
+  "superhero",
+  "thrombosis_prediction",
+  "toxicology"
+ ],
+ "excluded": [
+  "european_football_2"
+ ],
+ "arms": {
+  "rules": {
+   "precision": 1.0,
+   "recall": 0.1643835616438356,
+   "f1": 0.2823529411764706,
+   "tp": 12,
+   "fp": 0,
+   "fn": 61,
+   "llm_calls": 0,
+   "seconds": 48.4,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 5,
+     "recall": 0.6153846153846154
+    },
+    "debit_card_specializing": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.0
+    },
+    "financial": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 8,
+     "recall": 0.0
+    },
+    "formula_1": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 19,
+     "recall": 0.0
+    },
+    "student_club": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 8,
+     "recall": 0.0
+    },
+    "superhero": {
+     "tp": 4,
+     "fp": 0,
+     "fn": 7,
+     "recall": 0.36363636363636365
+    },
+    "thrombosis_prediction": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "toxicology": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 5,
+     "recall": 0.0
+    }
+   }
+  },
+  "judge": {
+   "precision": 0.9230769230769231,
+   "recall": 0.821917808219178,
+   "f1": 0.8695652173913043,
+   "tp": 60,
+   "fp": 5,
+   "fn": 13,
+   "llm_calls": 402,
+   "seconds": 1414.4,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 13,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "debit_card_specializing": {
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 19,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "student_club": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "superhero": {
+     "tp": 7,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.6363636363636364
+    },
+    "thrombosis_prediction": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "toxicology": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.6
+    }
+   }
+  },
+  "propose": {
+   "precision": 0.8840579710144928,
+   "recall": 0.8356164383561644,
+   "f1": 0.8591549295774648,
+   "tp": 61,
+   "fp": 8,
+   "fn": 12,
+   "llm_calls": 65,
+   "seconds": 267.6,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "card_games": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 13,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "debit_card_specializing": {
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 19,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "student_club": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "superhero": {
+     "tp": 7,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.6363636363636364
+    },
+    "thrombosis_prediction": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "toxicology": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.6
+    }
+   }
+  },
+  "auto_ontology": {
+   "precision": 0.8852459016393442,
+   "recall": 0.7397260273972602,
+   "f1": 0.8059701492537313,
+   "tp": 54,
+   "fp": 7,
+   "fn": 19,
+   "llm_calls": 388,
+   "seconds": 1994.0,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 4,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "codebase_community": {
+     "tp": 9,
+     "fp": 2,
+     "fn": 4,
+     "recall": 0.6923076923076923
+    },
+    "debit_card_specializing": {
+     "tp": 0,
+     "fp": 3,
+     "fn": 1,
+     "recall": 0.0
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 15,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.7894736842105263
+    },
+    "student_club": {
+     "tp": 6,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.75
+    },
+    "superhero": {
+     "tp": 11,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "thrombosis_prediction": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "toxicology": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 4,
+     "recall": 0.2
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "db": "toxicology",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id2"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "bond_id"
+   ],
+   "parent": "bond",
+   "parent_columns": [
+    "bond_id"
+   ],
+   "method": "llm_proposed"
+  }
+ ],
+ "llm_calls": 4,
+ "seconds": 13.4,
+ "errors": []
+}

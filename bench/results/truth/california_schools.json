@@ -1,0 +1,22 @@
+[
+ {
+  "child": "frpm",
+  "columns": [
+   "cdscode"
+  ],
+  "parent": "schools",
+  "parent_columns": [
+   "cdscode"
+  ]
+ },
+ {
+  "child": "satscores",
+  "columns": [
+   "cds"
+  ],
+  "parent": "schools",
+  "parent_columns": [
+   "cdscode"
+  ]
+ }
+]

@@ -1,0 +1,42 @@
+{
+ "db": "toxicology",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id2"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "bond_id"
+   ],
+   "parent": "bond",
+   "parent_columns": [
+    "bond_id"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "llm_calls": 3,
+ "seconds": 12.1,
+ "errors": []
+}

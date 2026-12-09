@@ -1,0 +1,20 @@
+{
+ "db": "thrombosis_prediction",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "laboratory",
+   "columns": [
+    "id"
+   ],
+   "parent": "patient",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "llm_calls": 1,
+ "seconds": 4.0,
+ "errors": []
+}

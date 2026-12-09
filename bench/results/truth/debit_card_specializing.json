@@ -1,0 +1,22 @@
+[
+ {
+  "child": "yearmonth",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ },
+ {
+  "child": "yearmonth",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ }
+]

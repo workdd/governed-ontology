@@ -1,0 +1,42 @@
+{
+ "db": "european_football_2",
+ "arm": "propose",
+ "relations": [
+  {
+   "child": "league",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "match",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "match",
+   "columns": [
+    "league_id"
+   ],
+   "parent": "league",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "llm_calls": 7,
+ "seconds": 38.8,
+ "errors": []
+}

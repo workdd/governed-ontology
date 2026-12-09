@@ -1,0 +1,97 @@
+{
+ "db": "student_club",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "budget",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_budget"
+   ],
+   "parent": "budget",
+   "parent_columns": [
+    "budget_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "income",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "zip"
+   ],
+   "parent": "zip_code",
+   "parent_columns": [
+    "zip_code"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "link_to_major"
+   ],
+   "parent": "major",
+   "parent_columns": [
+    "major_id"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "llm_calls": 8,
+ "seconds": 25.9,
+ "errors": []
+}

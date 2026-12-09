@@ -1,0 +1,97 @@
+{
+ "db": "financial",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "account",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "card",
+   "columns": [
+    "disp_id"
+   ],
+   "parent": "disp",
+   "parent_columns": [
+    "disp_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "client",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "disp",
+   "columns": [
+    "client_id"
+   ],
+   "parent": "client",
+   "parent_columns": [
+    "client_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "disp",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "loan",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "order",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "trans",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "llm_calls": 20,
+ "seconds": 83.6,
+ "errors": []
+}

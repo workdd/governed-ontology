@@ -1,0 +1,42 @@
+[
+ {
+  "child": "foreign_data",
+  "columns": [
+   "uuid"
+  ],
+  "parent": "cards",
+  "parent_columns": [
+   "uuid"
+  ]
+ },
+ {
+  "child": "legalities",
+  "columns": [
+   "uuid"
+  ],
+  "parent": "cards",
+  "parent_columns": [
+   "uuid"
+  ]
+ },
+ {
+  "child": "set_translations",
+  "columns": [
+   "setcode"
+  ],
+  "parent": "sets",
+  "parent_columns": [
+   "code"
+  ]
+ },
+ {
+  "child": "rulings",
+  "columns": [
+   "uuid"
+  ],
+  "parent": "cards",
+  "parent_columns": [
+   "uuid"
+  ]
+ }
+]

@@ -1,0 +1,52 @@
+[
+ {
+  "child": "atom",
+  "columns": [
+   "molecule_id"
+  ],
+  "parent": "molecule",
+  "parent_columns": [
+   "molecule_id"
+  ]
+ },
+ {
+  "child": "bond",
+  "columns": [
+   "molecule_id"
+  ],
+  "parent": "molecule",
+  "parent_columns": [
+   "molecule_id"
+  ]
+ },
+ {
+  "child": "connected",
+  "columns": [
+   "bond_id"
+  ],
+  "parent": "bond",
+  "parent_columns": [
+   "bond_id"
+  ]
+ },
+ {
+  "child": "connected",
+  "columns": [
+   "atom_id2"
+  ],
+  "parent": "atom",
+  "parent_columns": [
+   "atom_id"
+  ]
+ },
+ {
+  "child": "connected",
+  "columns": [
+   "atom_id"
+  ],
+  "parent": "atom",
+  "parent_columns": [
+   "atom_id"
+  ]
+ }
+]

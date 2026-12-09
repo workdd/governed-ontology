@@ -1,0 +1,53 @@
+{
+ "db": "debit_card_specializing",
+ "arm": "judge",
+ "relations": [
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "gasstationid"
+   ],
+   "parent": "gasstations",
+   "parent_columns": [
+    "gasstationid"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "productid"
+   ],
+   "parent": "products",
+   "parent_columns": [
+    "productid"
+   ],
+   "method": "value_only"
+  },
+  {
+   "child": "yearmonth",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "llm_calls": 9,
+ "seconds": 33.0,
+ "errors": []
+}

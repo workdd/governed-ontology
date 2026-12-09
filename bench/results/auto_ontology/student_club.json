@@ -1,0 +1,329 @@
+{
+ "store": "ao_bird_student_club",
+ "source": "bird_student_club",
+ "terms": [
+  {
+   "table": "public.attendance",
+   "term": "Event Attendance",
+   "desc": "A record that a member attended a specific event.",
+   "synonyms": []
+  },
+  {
+   "table": "public.budget",
+   "term": "Budget Line Item",
+   "desc": "An allocation of funds to an expense category for an event. It tracks the total amount, how much has been spent and how much is left.",
+   "synonyms": []
+  },
+  {
+   "table": "public.event",
+   "term": "Club Event",
+   "desc": "A scheduled club or organization event such as a meeting, game, guest speaker session, social outing, or community service activity.",
+   "synonyms": []
+  },
+  {
+   "table": "public.expense",
+   "term": "Expense",
+   "desc": "A record of money spent on items or services, such as food, posters, or parking, including its cost, date, and approval status.",
+   "synonyms": []
+  },
+  {
+   "table": "public.income",
+   "term": "Income",
+   "desc": "A record of money received by the organization, including when it was received, the amount, its source category, and explanatory notes.",
+   "synonyms": []
+  },
+  {
+   "table": "public.major",
+   "term": "Academic Major",
+   "desc": "An academic major or field of study offered by a university department and college.",
+   "synonyms": []
+  },
+  {
+   "table": "public.member",
+   "term": "Club Member",
+   "desc": "A person who belongs to the club or student organization, including their contact details, role, and T-shirt size.",
+   "synonyms": []
+  },
+  {
+   "table": "public.zip_code",
+   "term": "Zip Code",
+   "desc": "A U.S. postal ZIP code with its USPS classification and the city, county, and state it is assigned to.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.attendance.link_to_event",
+   "attr": "Event",
+   "desc": "Identifies the event that the member attended, given as a record ID that starts with \"rec\" followed by 14 letters and digits (e.g., recLKj8BbTNqxFbTb)."
+  },
+  {
+   "col": "public.attendance.link_to_member",
+   "attr": "Member",
+   "desc": "Identifies the member who attended the event, given as a record ID that starts with \"rec\" followed by 14 letters and digits (e.g., recD078PnS3x2doBe)."
+  },
+  {
+   "col": "public.budget.amount",
+   "attr": "Budgeted Amount",
+   "desc": "Total dollars set aside for this category for the event, a whole-dollar amount such as 150."
+  },
+  {
+   "col": "public.budget.budget_id",
+   "attr": "Budget ID",
+   "desc": "Unique identifier of a budget line item, a string like 'rec0QmEc3cSQFQ6V2' ('rec' plus 14 characters), used by expenses to show which budget allocation they draw from."
+  },
+  {
+   "col": "public.budget.category",
+   "attr": "Expense Category",
+   "desc": "Type of spending this allocation covers for the event, such as Food, Advertisement, Speaker Gifts, Parking or Club T-Shirts."
+  },
+  {
+   "col": "public.budget.event_status",
+   "attr": "Event Status",
+   "desc": "Current stage of the event this allocation belongs to: Open, Closed or Planning."
+  },
+  {
+   "col": "public.budget.remaining",
+   "attr": "Remaining Amount",
+   "desc": "Dollars from this allocation that are still available to spend, a decimal amount such as 150.0."
+  },
+  {
+   "col": "public.budget.spent",
+   "attr": "Amount Spent",
+   "desc": "Dollars already used from this allocation, a decimal amount such as 54.25."
+  },
+  {
+   "col": "public.event.event_date",
+   "attr": "Event Date",
+   "desc": "The date and start time the event is scheduled for, in YYYY-MM-DDTHH:MM:SS format."
+  },
+  {
+   "col": "public.event.event_id",
+   "attr": "Event ID",
+   "desc": "Unique key for each scheduled club event, in record-style codes like 'rec0Si5cQ4rJRVzd6'; budget entries use it to say which event they fund."
+  },
+  {
+   "col": "public.event.event_name",
+   "attr": "Event Name",
+   "desc": "Title the club uses for the event, for example 'Football game' or 'March Meeting'."
+  },
+  {
+   "col": "public.event.location",
+   "attr": "Location",
+   "desc": "Where the event takes place, given as a campus room, stadium or street address."
+  },
+  {
+   "col": "public.event.notes",
+   "attr": "Notes",
+   "desc": "Free-form notes about the event, such as who can attend, who is eligible, and logistics."
+  },
+  {
+   "col": "public.event.status",
+   "attr": "Event Status",
+   "desc": "Where the event stands in its lifecycle: Planning, Open or Closed."
+  },
+  {
+   "col": "public.event.type",
+   "attr": "Event Type",
+   "desc": "Kind of club activity, for example Meeting, Guest Speaker, Game, Social or Community Service."
+  },
+  {
+   "col": "public.expense.approved",
+   "attr": "Approved",
+   "desc": "Text flag that shows whether the spending has been approved, for example 'true'."
+  },
+  {
+   "col": "public.expense.cost",
+   "attr": "Cost",
+   "desc": "Amount of money paid for the purchased items or services."
+  },
+  {
+   "col": "public.expense.expense_date",
+   "attr": "Expense Date",
+   "desc": "Day the money was spent, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.expense.expense_description",
+   "attr": "Expense Description",
+   "desc": "Short free-text note on what was bought, for example pizza, posters, snacks or parking."
+  },
+  {
+   "col": "public.expense.expense_id",
+   "attr": "Expense ID",
+   "desc": "Unique identifier for a single spending record, written as a record code such as 'rec017x6R3hQqkLAo'."
+  },
+  {
+   "col": "public.income.amount",
+   "attr": "Amount",
+   "desc": "How much money was received in this income entry, recorded in whole currency units."
+  },
+  {
+   "col": "public.income.date_received",
+   "attr": "Date Received",
+   "desc": "The calendar date the organization received the money, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.income.income_id",
+   "attr": "Income ID",
+   "desc": "Unique key for one income record. Values are record-style text codes such as 'rec0s9ZrO15zhzUeE'."
+  },
+  {
+   "col": "public.income.notes",
+   "attr": "Notes",
+   "desc": "Free-form remarks explaining the purpose or background of the money received."
+  },
+  {
+   "col": "public.income.source",
+   "attr": "Income Source",
+   "desc": "Where the money came from, classified into categories such as Dues, Fundraising, School Appropriation or Sponsorship."
+  },
+  {
+   "col": "public.major.college",
+   "attr": "College",
+   "desc": "University college under which the major's offering department is organized, such as College of Science or College of Natural Resources."
+  },
+  {
+   "col": "public.major.department",
+   "attr": "Department",
+   "desc": "Academic department or school responsible for offering and administering the major, for example Wildland Resources Department."
+  },
+  {
+   "col": "public.major.major_id",
+   "attr": "Major ID",
+   "desc": "Unique identifier for an academic major, formatted as 'rec' followed by 14 alphanumeric characters, used to link club members to their declared major."
+  },
+  {
+   "col": "public.major.major_name",
+   "attr": "Major Name",
+   "desc": "Title of the field of study a student can pursue, such as Finance or Forest Ecology and Management."
+  },
+  {
+   "col": "public.member.email",
+   "attr": "Email Address",
+   "desc": "The member's university email address, written as firstname.lastname@lpu.edu, used for club communications."
+  },
+  {
+   "col": "public.member.first_name",
+   "attr": "First Name",
+   "desc": "The club member's given name, as used for personal identification and communication."
+  },
+  {
+   "col": "public.member.last_name",
+   "attr": "Last Name",
+   "desc": "The club member's surname, used alongside the given name to identify the person."
+  },
+  {
+   "col": "public.member.member_id",
+   "attr": "Member ID",
+   "desc": "Unique identifier for each club member, starting with \"rec\", used to link the member to the expenses and income records they are responsible for."
+  },
+  {
+   "col": "public.member.phone",
+   "attr": "Phone Number",
+   "desc": "The member's contact phone number, stored as a ten-digit North American number written as (XXX) XXX-XXXX or XXX-XXX-XXXX."
+  },
+  {
+   "col": "public.member.position",
+   "attr": "Position",
+   "desc": "The member's current role or standing in the club, such as officer titles (President, Vice President, Treasurer), regular Member, or Inactive."
+  },
+  {
+   "col": "public.member.t_shirt_size",
+   "attr": "tShirtSize",
+   "desc": "The club T-shirt size the member wears, one of Small, Medium, Large, or X-Large."
+  },
+  {
+   "col": "public.zip_code.city",
+   "attr": "City",
+   "desc": "City or postal place name that mail sent to this ZIP code is addressed to."
+  },
+  {
+   "col": "public.zip_code.county",
+   "attr": "County",
+   "desc": "County where the ZIP code area lies, given as a full name such as 'Middlesex County'."
+  },
+  {
+   "col": "public.zip_code.short_state",
+   "attr": "State Abbreviation",
+   "desc": "Two-letter USPS abbreviation for the state or territory of the ZIP code, such as MA or PR."
+  },
+  {
+   "col": "public.zip_code.state",
+   "attr": "State",
+   "desc": "Full name of the U.S. state or territory that holds the ZIP code, such as Massachusetts or Puerto Rico."
+  },
+  {
+   "col": "public.zip_code.type",
+   "attr": "Zip Code Type",
+   "desc": "USPS category of the ZIP code: Standard delivery area, PO Box only, or Unique to a single organization or building."
+  },
+  {
+   "col": "public.zip_code.zip_code",
+   "attr": "Zip Code",
+   "desc": "The U.S. postal ZIP code, a five-digit number stored as an integer so leading zeros drop (e.g., 501 means 00501); used to locate members' addresses."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.budget.link_to_event",
+   "dst": "public.event.event_id",
+   "term": "Club Event",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.32158549316566987,
+   "rationale": "The column name link_to_event points to the event entity, and the sample values (rec0akZnLLpGUloLH, rec0Si5cQ4rJRVzd6, rec180D2MI4EpckHy) appear in the Event ID PK."
+  },
+  {
+   "src": "public.expense.link_to_budget",
+   "dst": "public.budget.budget_id",
+   "term": "Budget Line Item",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.31423980991406586,
+   "rationale": "The column name link_to_budget points to the budget table, and its values (rec0QmEc3cSQFQ6V2, rec1bG6HSft7XIvTP, rec1z6ISJU2HdIsVm) also appear in the Budget ID samples."
+  },
+  {
+   "src": "public.expense.link_to_member",
+   "dst": "public.member.member_id",
+   "term": "Club Member",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3322471774777206,
+   "rationale": "link_to_member values are 'rec...' record IDs, which match the format of the Club Member's Member ID primary key."
+  },
+  {
+   "src": "public.income.link_to_member",
+   "dst": "public.member.member_id",
+   "term": "Club Member",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 0.9473684210526315,
+   "distance": 0.3215635093156226,
+   "rationale": "The column name link_to_member points to the member table, and its sample values (rec1x5zBFIqoOuPW8, rec280Sk7o31iG0Tx, rec3pH4DxMcWHMRB7) also appear in member.member_id."
+  },
+  {
+   "src": "public.member.link_to_major",
+   "dst": "public.major.major_id",
+   "term": "Academic Major",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.35248036366672686,
+   "rationale": "The column name link_to_major points to the major table, and its values (e.g., rec09LedkREyskCNv, rec1N0upiVLy5esTO) also appear in the Major ID samples."
+  },
+  {
+   "src": "public.member.zip",
+   "dst": "public.zip_code.zip_code",
+   "term": "Zip Code",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3679746314244553,
+   "rationale": "member.zip contains five-digit ZIP codes stored as integers with leading zeros dropped (e.g., 1020, 8021), which matches the zip_code table's Zip Code PK."
+  }
+ ]
+}

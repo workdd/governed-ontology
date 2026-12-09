@@ -1,0 +1,82 @@
+[
+ {
+  "child": "attendance",
+  "columns": [
+   "link_to_member"
+  ],
+  "parent": "member",
+  "parent_columns": [
+   "member_id"
+  ]
+ },
+ {
+  "child": "attendance",
+  "columns": [
+   "link_to_event"
+  ],
+  "parent": "event",
+  "parent_columns": [
+   "event_id"
+  ]
+ },
+ {
+  "child": "budget",
+  "columns": [
+   "link_to_event"
+  ],
+  "parent": "event",
+  "parent_columns": [
+   "event_id"
+  ]
+ },
+ {
+  "child": "expense",
+  "columns": [
+   "link_to_member"
+  ],
+  "parent": "member",
+  "parent_columns": [
+   "member_id"
+  ]
+ },
+ {
+  "child": "expense",
+  "columns": [
+   "link_to_budget"
+  ],
+  "parent": "budget",
+  "parent_columns": [
+   "budget_id"
+  ]
+ },
+ {
+  "child": "income",
+  "columns": [
+   "link_to_member"
+  ],
+  "parent": "member",
+  "parent_columns": [
+   "member_id"
+  ]
+ },
+ {
+  "child": "member",
+  "columns": [
+   "zip"
+  ],
+  "parent": "zip_code",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "member",
+  "columns": [
+   "link_to_major"
+  ],
+  "parent": "major",
+  "parent_columns": [
+   "major_id"
+  ]
+ }
+]

@@ -1,0 +1,634 @@
+{
+ "store": "ao_bird_formula_1",
+ "source": "bird_formula_1",
+ "terms": [
+  {
+   "table": "public.circuits",
+   "term": "Racing Circuit",
+   "desc": "A Formula 1 racing circuit (track) where races are held, including its identifying reference, location, geographic coordinates and reference URL.",
+   "synonyms": []
+  },
+  {
+   "table": "public.constructorresults",
+   "term": "Constructor Result",
+   "desc": "A Formula 1 constructor's result in a single race, including the championship points it earned and its result status.",
+   "synonyms": []
+  },
+  {
+   "table": "public.constructors",
+   "term": "Constructor",
+   "desc": "A Formula 1 constructor (team) that builds and enters cars in championship races.",
+   "synonyms": []
+  },
+  {
+   "table": "public.constructorstandings",
+   "term": "Constructor Standing",
+   "desc": "A constructor's championship standing after a given race, including cumulative points, wins, and rank in the season.",
+   "synonyms": []
+  },
+  {
+   "table": "public.drivers",
+   "term": "Driver",
+   "desc": "A Formula 1 racing driver, including identifying codes, personal details, and reference link.",
+   "synonyms": []
+  },
+  {
+   "table": "public.driverstandings",
+   "term": "Driver Standing",
+   "desc": "A driver's championship standing in the season after a given race, including points, rank and number of wins so far.",
+   "synonyms": []
+  },
+  {
+   "table": "public.laptimes",
+   "term": "Lap Time",
+   "desc": "The time a driver took to complete one lap of a Formula 1 race, plus the driver's race position at the end of that lap.",
+   "synonyms": []
+  },
+  {
+   "table": "public.pitstops",
+   "term": "Pit Stop",
+   "desc": "A pit stop made by a driver during a Formula 1 race, including its sequence, lap, time of day, and duration.",
+   "synonyms": []
+  },
+  {
+   "table": "public.qualifying",
+   "term": "Qualifying Result",
+   "desc": "A driver's result in a Formula 1 qualifying session, including car number, final qualifying position, and best lap times in Q1, Q2 and Q3.",
+   "synonyms": []
+  },
+  {
+   "table": "public.races",
+   "term": "Race",
+   "desc": "A Formula 1 Grand Prix event held on a specific date as a round of a season's calendar.",
+   "synonyms": []
+  },
+  {
+   "table": "public.results",
+   "term": "Race Result",
+   "desc": "A driver's result in a specific race, including starting grid, finishing position, points earned, laps completed, race time and fastest lap details.",
+   "synonyms": []
+  },
+  {
+   "table": "public.seasons",
+   "term": "Season",
+   "desc": "A Formula One championship season, identified by its calendar year.",
+   "synonyms": []
+  },
+  {
+   "table": "public.status",
+   "term": "Race Result Status",
+   "desc": "A status that describes how a driver's race ended, such as Finished, Disqualified, or a retirement cause like Accident or Engine failure.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.circuits.alt",
+   "attr": "Altitude",
+   "desc": "Elevation of the circuit site, probably in metres above sea level."
+  },
+  {
+   "col": "public.circuits.circuitid",
+   "attr": "Circuit ID",
+   "desc": "Numeric surrogate key that uniquely identifies each Formula 1 circuit and links the races held at that track."
+  },
+  {
+   "col": "public.circuits.circuitref",
+   "attr": "Circuit Reference",
+   "desc": "Short lowercase text key for the circuit, such as 'monaco' or 'sepang', for readable identification."
+  },
+  {
+   "col": "public.circuits.country",
+   "attr": "Country",
+   "desc": "Country that hosts the circuit, such as Spain, UK or USA."
+  },
+  {
+   "col": "public.circuits.lat",
+   "attr": "Latitude",
+   "desc": "Latitude of the circuit, given in decimal degrees, for placing the track on a map."
+  },
+  {
+   "col": "public.circuits.lng",
+   "attr": "Longitude",
+   "desc": "Longitude of the circuit, given in decimal degrees, used together with latitude to place the track on a map."
+  },
+  {
+   "col": "public.circuits.location",
+   "attr": "Location",
+   "desc": "City or region where the track sits, such as Sakhir or Kuala Lumpur."
+  },
+  {
+   "col": "public.circuits.name",
+   "attr": "Circuit Name",
+   "desc": "Official full name of the racing track, e.g., 'Circuit de Monaco' or 'Istanbul Park'."
+  },
+  {
+   "col": "public.circuits.url",
+   "attr": "Wikipedia URL",
+   "desc": "Web address of the circuit's Wikipedia page, used for background reference."
+  },
+  {
+   "col": "public.constructorresults.constructorresultsid",
+   "attr": "Constructor Result ID",
+   "desc": "Surrogate key that uniquely distinguishes each record of how a constructor performed in one particular Formula 1 race."
+  },
+  {
+   "col": "public.constructorresults.points",
+   "attr": "Points",
+   "desc": "Number of championship points the constructor scored in that race, stored as a decimal value so fractional awards are possible."
+  },
+  {
+   "col": "public.constructorresults.status",
+   "attr": "Result Status",
+   "desc": "Code for the outcome of the constructor's race result, where 'D' means the constructor was disqualified."
+  },
+  {
+   "col": "public.constructors.constructorid",
+   "attr": "Constructor ID",
+   "desc": "Numeric key that uniquely identifies each Formula 1 team and links it to its race results, constructor standings, qualifying entries and per-race constructor results."
+  },
+  {
+   "col": "public.constructors.constructorref",
+   "attr": "Constructor Reference",
+   "desc": "Short lowercase text key for the team, with underscores between words (e.g. 'mclaren', 'toro_rosso')."
+  },
+  {
+   "col": "public.constructors.name",
+   "attr": "Constructor Name",
+   "desc": "The team's official name as shown to users, such as McLaren, Williams or Toro Rosso."
+  },
+  {
+   "col": "public.constructors.nationality",
+   "attr": "Nationality",
+   "desc": "The team's national affiliation, written as an adjective such as British, Italian or German."
+  },
+  {
+   "col": "public.constructors.url",
+   "attr": "Wikipedia URL",
+   "desc": "Web address of the team's Wikipedia article."
+  },
+  {
+   "col": "public.constructorstandings.constructorstandingsid",
+   "attr": "Constructor Standing ID",
+   "desc": "Surrogate key that uniquely distinguishes each snapshot of a constructor's championship standing recorded after a particular race."
+  },
+  {
+   "col": "public.constructorstandings.points",
+   "attr": "Points",
+   "desc": "Running total of championship points a constructor has earned so far in the season, as of that race, stored as a decimal number."
+  },
+  {
+   "col": "public.constructorstandings.position",
+   "attr": "Position",
+   "desc": "Constructor's numeric place in the season championship table as of that race, where 1 is the leader."
+  },
+  {
+   "col": "public.constructorstandings.positiontext",
+   "attr": "Position Text",
+   "desc": "Constructor's championship place stored as text for display, such as \"1\" or \"3\"."
+  },
+  {
+   "col": "public.constructorstandings.wins",
+   "attr": "Wins",
+   "desc": "Running count of races the constructor has won so far in the season, as of that race."
+  },
+  {
+   "col": "public.drivers.code",
+   "attr": "Driver Code",
+   "desc": "Three-letter uppercase abbreviation that represents the driver on timing screens and results sheets, such as HAM or VER."
+  },
+  {
+   "col": "public.drivers.dob",
+   "attr": "Date Of Birth",
+   "desc": "Driver's date of birth, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.drivers.driverid",
+   "attr": "Driver ID",
+   "desc": "System-assigned number that uniquely identifies a Formula 1 driver and links them to their championship standings, qualifying sessions and race results."
+  },
+  {
+   "col": "public.drivers.driverref",
+   "attr": "Driver Reference",
+   "desc": "Readable lowercase key for a driver, usually their surname (for example, hamilton or alonso), used as a stable textual reference."
+  },
+  {
+   "col": "public.drivers.forename",
+   "attr": "First Name",
+   "desc": "Driver's given name, as shown on official records."
+  },
+  {
+   "col": "public.drivers.nationality",
+   "attr": "Nationality",
+   "desc": "Nationality the driver races under, written as an adjective such as British, German or Italian."
+  },
+  {
+   "col": "public.drivers.number",
+   "attr": "Permanent Number",
+   "desc": "Permanent car number assigned to the driver, such as 44 or 14; empty for drivers who never had one."
+  },
+  {
+   "col": "public.drivers.surname",
+   "attr": "Last Name",
+   "desc": "Driver's family name, as shown on official records."
+  },
+  {
+   "col": "public.drivers.url",
+   "attr": "Wikipedia URL",
+   "desc": "Web address of the driver's Wikipedia page, which holds more biographical information."
+  },
+  {
+   "col": "public.driverstandings.driverstandingsid",
+   "attr": "Driver Standing ID",
+   "desc": "Surrogate key that uniquely distinguishes each snapshot of a driver's season championship standing taken after a particular race."
+  },
+  {
+   "col": "public.driverstandings.points",
+   "attr": "Points",
+   "desc": "Cumulative championship points the driver has accumulated in the season up to and including this race, stored as a decimal value."
+  },
+  {
+   "col": "public.driverstandings.position",
+   "attr": "Position",
+   "desc": "Integer ranking of the driver in the season championship table after this race, where 1 is the championship leader."
+  },
+  {
+   "col": "public.driverstandings.positiontext",
+   "attr": "Position Text",
+   "desc": "Text version of the driver's championship rank after this race, allowing for non-numeric rank codes as well as ordinary numbers."
+  },
+  {
+   "col": "public.driverstandings.wins",
+   "attr": "Wins",
+   "desc": "Running count of races the driver has won in the season up to this standings snapshot."
+  },
+  {
+   "col": "public.laptimes.driverid",
+   "attr": "Driver ID",
+   "desc": "Identifies the driver who drove the lap."
+  },
+  {
+   "col": "public.laptimes.lap",
+   "attr": "Lap Number",
+   "desc": "Sequential number of the lap within the race, starting at 1."
+  },
+  {
+   "col": "public.laptimes.milliseconds",
+   "attr": "Lap Time Milliseconds",
+   "desc": "How long the driver took to complete the lap in whole milliseconds, which can be used for calculations and comparisons."
+  },
+  {
+   "col": "public.laptimes.position",
+   "attr": "Position",
+   "desc": "Where the driver was running in the race order when the lap ended, with 1 meaning the race leader."
+  },
+  {
+   "col": "public.laptimes.raceid",
+   "attr": "Race ID",
+   "desc": "Identifies the Formula 1 race in which the lap was driven."
+  },
+  {
+   "col": "public.laptimes.time",
+   "attr": "Lap Time",
+   "desc": "How long the driver took to complete the lap, as readable text in minutes:seconds.milliseconds format, such as 1:30.439."
+  },
+  {
+   "col": "public.pitstops.driverid",
+   "attr": "Driver ID",
+   "desc": "Identifies the driver who brought the car in for this pit stop."
+  },
+  {
+   "col": "public.pitstops.duration",
+   "attr": "Stop Duration",
+   "desc": "How long the pit stop took, in seconds with decimal fractions (e.g. 22.419), stored as text."
+  },
+  {
+   "col": "public.pitstops.lap",
+   "attr": "Lap Number",
+   "desc": "Race lap on which the driver made this pit stop."
+  },
+  {
+   "col": "public.pitstops.milliseconds",
+   "attr": "Duration Milliseconds",
+   "desc": "How long the pit stop took, as a whole number of milliseconds, useful for numeric comparisons and calculations."
+  },
+  {
+   "col": "public.pitstops.raceid",
+   "attr": "Race ID",
+   "desc": "Identifies the Formula 1 race during which the driver came into the pits."
+  },
+  {
+   "col": "public.pitstops.stop",
+   "attr": "Stop Number",
+   "desc": "Order of this stop among the driver's pit stops in the race, counting up from 1 for the first stop."
+  },
+  {
+   "col": "public.pitstops.time",
+   "attr": "Stop Time",
+   "desc": "Local clock time when the pit stop happened, in HH:MM:SS format."
+  },
+  {
+   "col": "public.qualifying.number",
+   "attr": "Car Number",
+   "desc": "Race number displayed on the driver's car during the qualifying session, e.g. 12 or 4."
+  },
+  {
+   "col": "public.qualifying.position",
+   "attr": "Qualifying Position",
+   "desc": "Final grid-deciding rank the driver achieved in qualifying, where 1 means pole position."
+  },
+  {
+   "col": "public.qualifying.q1",
+   "attr": "Q1 Lap Time",
+   "desc": "Fastest lap the driver set in the opening qualifying segment, formatted as minutes:seconds.milliseconds text (e.g. 1:25.994)."
+  },
+  {
+   "col": "public.qualifying.q2",
+   "attr": "Q2 Lap Time",
+   "desc": "Fastest lap the driver set in the second qualifying segment, formatted as minutes:seconds.milliseconds text (e.g. 1:20.597)."
+  },
+  {
+   "col": "public.qualifying.q3",
+   "attr": "Q3 Lap Time",
+   "desc": "Fastest lap the driver set in the final qualifying segment, formatted as minutes:seconds.milliseconds text (e.g. 1:15.493)."
+  },
+  {
+   "col": "public.qualifying.qualifyid",
+   "attr": "Qualifying ID",
+   "desc": "Surrogate key that uniquely distinguishes one driver's qualifying outcome at a given Formula 1 event."
+  },
+  {
+   "col": "public.races.date",
+   "attr": "Race Date",
+   "desc": "Day the Grand Prix was held, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.races.name",
+   "attr": "Race Name",
+   "desc": "Official title of the Grand Prix event, such as Monaco Grand Prix or Italian Grand Prix."
+  },
+  {
+   "col": "public.races.raceid",
+   "attr": "Race ID",
+   "desc": "Unique number for a Grand Prix event, used to link race results, qualifying sessions, and driver and constructor standings to that race."
+  },
+  {
+   "col": "public.races.round",
+   "attr": "Round Number",
+   "desc": "Position of the Grand Prix in its season's calendar order, such as 1 for the season opener."
+  },
+  {
+   "col": "public.races.time",
+   "attr": "Start Time",
+   "desc": "Scheduled start time of the Grand Prix in HH:MM:SS format, probably in UTC."
+  },
+  {
+   "col": "public.races.url",
+   "attr": "Wikipedia URL",
+   "desc": "Web address of the Wikipedia article about this Grand Prix event."
+  },
+  {
+   "col": "public.results.fastestlap",
+   "attr": "Fastest Lap Number",
+   "desc": "Number of the lap on which the driver set their quickest lap time of the race."
+  },
+  {
+   "col": "public.results.fastestlapspeed",
+   "attr": "Fastest Lap Speed",
+   "desc": "Average speed on the driver's fastest lap, stored as text with three decimal places (e.g. 204.721); the unit is probably km/h."
+  },
+  {
+   "col": "public.results.fastestlaptime",
+   "attr": "Fastest Lap Time",
+   "desc": "Driver's best single lap time in the race, stored as text in m:ss.sss format, e.g. 1:28.603."
+  },
+  {
+   "col": "public.results.grid",
+   "attr": "Grid Position",
+   "desc": "Position on the starting grid where the driver began the race, where 1 is pole position."
+  },
+  {
+   "col": "public.results.laps",
+   "attr": "Laps Completed",
+   "desc": "Total number of race laps the driver completed in this event."
+  },
+  {
+   "col": "public.results.milliseconds",
+   "attr": "Race Time Milliseconds",
+   "desc": "Driver's total race finishing time, measured in milliseconds."
+  },
+  {
+   "col": "public.results.number",
+   "attr": "Car Number",
+   "desc": "Racing number displayed on the car the driver drove in this event, e.g. 22 or 3."
+  },
+  {
+   "col": "public.results.points",
+   "attr": "Points",
+   "desc": "Championship points the driver earned for this race finish, stored as a decimal such as 10.0 or 0.0."
+  },
+  {
+   "col": "public.results.position",
+   "attr": "Finishing Position",
+   "desc": "Official finishing place of the driver as a number; it is empty when the driver was not classified."
+  },
+  {
+   "col": "public.results.positionorder",
+   "attr": "Position Order",
+   "desc": "Sequential order of every entrant in the race, including unclassified drivers, used to sort the full result list."
+  },
+  {
+   "col": "public.results.positiontext",
+   "attr": "Position Text",
+   "desc": "Finishing place shown as text, either a number or a status code such as 'R' for a retired driver."
+  },
+  {
+   "col": "public.results.rank",
+   "attr": "Fastest Lap Rank",
+   "desc": "Rank of this driver's fastest lap compared with all other drivers' fastest laps in the same race, where 1 is the quickest."
+  },
+  {
+   "col": "public.results.resultid",
+   "attr": "Result ID",
+   "desc": "Surrogate key that uniquely distinguishes one driver's outcome in a single race from every other result entry."
+  },
+  {
+   "col": "public.results.time",
+   "attr": "Race Time",
+   "desc": "Text race time: the winner's total time in h:mm:ss.sss format, or the other drivers' gap to the winner in +seconds format."
+  },
+  {
+   "col": "public.seasons.url",
+   "attr": "Wikipedia URL",
+   "desc": "Web address of the Wikipedia page that describes this Formula One championship season."
+  },
+  {
+   "col": "public.seasons.year",
+   "attr": "Season Year",
+   "desc": "Four-digit calendar year that uniquely identifies a Formula One championship season, such as 1950, and tells you which season each race belongs to."
+  },
+  {
+   "col": "public.status.status",
+   "attr": "Status Description",
+   "desc": "Readable name for a driver's race outcome, such as Finished, Disqualified, or a retirement reason like Accident, Collision or Engine."
+  },
+  {
+   "col": "public.status.statusid",
+   "attr": "Status ID",
+   "desc": "Numeric key for each way a race can end for a driver, used by race results to record their final outcome."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.constructorresults.constructorid",
+   "dst": "public.constructors.constructorid",
+   "term": "Constructor",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.34027977268630283,
+   "rationale": "The column constructorid in constructorresults points to the constructor (team) entity, whose primary key is Constructor ID, a unique numeric identifier for a Formula 1 constructor with matching small integer values."
+  },
+  {
+   "src": "public.constructorresults.raceid",
+   "dst": "public.races.raceid",
+   "term": "Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.40396704315183884,
+   "rationale": "constructorresults.raceid points to the Race ID column, which is the unique identifier for each Formula 1 race, and the integer sample values match."
+  },
+  {
+   "src": "public.constructorstandings.constructorid",
+   "dst": "public.constructors.constructorid",
+   "term": "Constructor",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3459984389287628,
+   "rationale": "constructorstandings.constructorid points to the constructor (team) entity, so it references the Constructor ID primary key. The sample values (1, 2, 3, …) also fall in the same range."
+  },
+  {
+   "src": "public.constructorstandings.raceid",
+   "dst": "public.races.raceid",
+   "term": "Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.40277700401118854,
+   "rationale": "The FK column constructorstandings.raceid points to the Race table's \"Race ID\", which is described as the unique identifier for each Formula 1 race, and the integer sample values match."
+  },
+  {
+   "src": "public.driverstandings.driverid",
+   "dst": "public.drivers.driverid",
+   "term": "Driver",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3077522241472467,
+   "rationale": "driverstandings.driverid matches the Driver ID column, the unique numeric identifier for each Formula 1 driver, and its values are small integers starting at 1."
+  },
+  {
+   "src": "public.driverstandings.raceid",
+   "dst": "public.races.raceid",
+   "term": "Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.40416557163932576,
+   "rationale": "driverstandings.raceid points to the Race ID of the Race table, which is the unique identifier for each Formula 1 race, and its integer values match."
+  },
+  {
+   "src": "public.qualifying.constructorid",
+   "dst": "public.constructors.constructorid",
+   "term": "Constructor",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3435645935871582,
+   "rationale": "qualifying.constructorid points to the constructor (team) entity, and the candidate described as the unique numeric ID for a Formula 1 constructor matches; the other two are IDs for result and standing records."
+  },
+  {
+   "src": "public.qualifying.driverid",
+   "dst": "public.drivers.driverid",
+   "term": "Driver",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.30454572182720663,
+   "rationale": "qualifying.driverid references the Driver table's Driver ID, the unique numeric identifier for each F1 driver, whose integer values match the samples."
+  },
+  {
+   "src": "public.qualifying.raceid",
+   "dst": "public.races.raceid",
+   "term": "Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.40396704315183884,
+   "rationale": "qualifying.raceid matches the Race ID column, which is the unique identifier for each Formula 1 race, and the integer sample values line up."
+  },
+  {
+   "src": "public.races.circuitid",
+   "dst": "public.circuits.circuitid",
+   "term": "Racing Circuit",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 0.95,
+   "distance": 0.4165401542139222,
+   "rationale": "races.circuitid holds small integers, and they line up with the circuits table's numeric 'Circuit ID' primary key, the unique identifier for each F1 circuit."
+  },
+  {
+   "src": "public.races.year",
+   "dst": "public.seasons.year",
+   "term": "Season",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.43273292153293785,
+   "rationale": "races.year holds championship years from 1950 onward, which lines up with the seasons table's Season Year PK (the calendar year of the F1 season, values 1950, 1951, ...)."
+  },
+  {
+   "src": "public.results.constructorid",
+   "dst": "public.constructors.constructorid",
+   "term": "Constructor",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.34746596920343753,
+   "rationale": "results.constructorid points to the constructors table's Constructor ID, the unique ID for a Formula 1 team. The other two candidates are IDs for standings and result records, not constructors."
+  },
+  {
+   "src": "public.results.driverid",
+   "dst": "public.drivers.driverid",
+   "term": "Driver",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3131612096015777,
+   "rationale": "results.driverid points to the drivers table's Driver ID, the unique numeric ID for each Formula 1 driver, and the sample values (small integers starting at 1) match."
+  },
+  {
+   "src": "public.results.raceid",
+   "dst": "public.races.raceid",
+   "term": "Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.40396704315183884,
+   "rationale": "results.raceid matches the Race ID column described as the unique identifier for each Formula 1 race, and the sample values are small integers in the same range."
+  },
+  {
+   "src": "public.results.statusid",
+   "dst": "public.status.statusid",
+   "term": "Race Result Status",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3907127117629261,
+   "rationale": "results.statusid lines up with the Status ID primary key of the Race Result Status table: the names match and both columns hold small integer IDs."
+  }
+ ]
+}

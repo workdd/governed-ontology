@@ -1,0 +1,275 @@
+{
+ "store": "ao_bird_superhero",
+ "source": "bird_superhero",
+ "terms": [
+  {
+   "table": "public.alignment",
+   "term": "Alignment",
+   "desc": "A moral alignment category (e.g. Good, Bad, Neutral, N/A) that can be assigned to a character.",
+   "synonyms": []
+  },
+  {
+   "table": "public.attribute",
+   "term": "Character Attribute",
+   "desc": "A type of character ability attribute, such as Intelligence, Strength, Speed, Durability or Power.",
+   "synonyms": []
+  },
+  {
+   "table": "public.colour",
+   "term": "Colour",
+   "desc": "Lookup of colour values used to describe items, including a 'No Colour' option.",
+   "synonyms": []
+  },
+  {
+   "table": "public.gender",
+   "term": "Gender",
+   "desc": "Lookup list of gender categories, such as Male, Female or N/A.",
+   "synonyms": []
+  },
+  {
+   "table": "public.hero_attribute",
+   "term": "Hero Attribute",
+   "desc": "An attribute assigned to a hero with a numeric value, such as a score or rating.",
+   "synonyms": []
+  },
+  {
+   "table": "public.publisher",
+   "term": "Publisher",
+   "desc": "A company or creator that owns or publishes characters, such as DC Comics or Dark Horse Comics.",
+   "synonyms": []
+  },
+  {
+   "table": "public.race",
+   "term": "Character Race",
+   "desc": "A race or species a character can belong to, such as Alien, Amazon or Android.",
+   "synonyms": []
+  },
+  {
+   "table": "public.superhero",
+   "term": "Superhero",
+   "desc": "A superhero character, identified by a hero alias, with a civilian name and physical traits like height and weight.",
+   "synonyms": []
+  },
+  {
+   "table": "public.superpower",
+   "term": "Superpower",
+   "desc": "A superpower or special ability, such as Agility or Accelerated Healing.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.alignment.alignment",
+   "attr": "Alignment Name",
+   "desc": "Label for the moral stance of a character: Good, Bad, Neutral, or N/A when no alignment applies."
+  },
+  {
+   "col": "public.alignment.id",
+   "attr": "Alignment ID",
+   "desc": "Numeric key for a moral alignment category, used to link each superhero to its assigned alignment."
+  },
+  {
+   "col": "public.attribute.attribute_name",
+   "attr": "Attribute Name",
+   "desc": "Display label of the ability being measured, for example Intelligence, Strength, Speed, Durability or Power."
+  },
+  {
+   "col": "public.attribute.id",
+   "attr": "Attribute ID",
+   "desc": "Numeric key that uniquely identifies an ability attribute and is used to link heroes to their scores for that ability."
+  },
+  {
+   "col": "public.colour.colour",
+   "attr": "Colour Name",
+   "desc": "Readable colour name, such as Amber, Auburn or Black/Blue. 'No Colour' marks cases where no colour applies."
+  },
+  {
+   "col": "public.colour.id",
+   "attr": "Colour ID",
+   "desc": "Numeric key for a colour value, used to specify a superhero's eye, hair and skin colour."
+  },
+  {
+   "col": "public.gender.gender",
+   "attr": "Gender Name",
+   "desc": "Name of the gender category, such as Male or Female, or N/A when no gender applies or none is recorded."
+  },
+  {
+   "col": "public.gender.id",
+   "attr": "Gender ID",
+   "desc": "Numeric key for a gender category, used to record the gender of each superhero."
+  },
+  {
+   "col": "public.hero_attribute.attribute_value",
+   "attr": "Attribute Value",
+   "desc": "The whole-number score or rating a hero has for a given attribute, which shows how strong the hero is in that trait. Sample values run from 10 to 100."
+  },
+  {
+   "col": "public.publisher.id",
+   "attr": "Publisher ID",
+   "desc": "Numeric surrogate key that uniquely distinguishes each publisher and links superheroes to the company or creator that owns them."
+  },
+  {
+   "col": "public.publisher.publisher_name",
+   "attr": "Publisher Name",
+   "desc": "Display name of the company or individual creator owning or publishing characters, for example DC Comics, Dark Horse Comics or George Lucas."
+  },
+  {
+   "col": "public.race.id",
+   "attr": "Race ID",
+   "desc": "Numeric surrogate key for a race or species, which superheroes use to indicate the race they belong to."
+  },
+  {
+   "col": "public.race.race",
+   "attr": "Race Name",
+   "desc": "Display name of the race or species, e.g. Alien, Amazon or Android; a hyphen ('-') means the race is unknown or not specified."
+  },
+  {
+   "col": "public.superhero.full_name",
+   "attr": "Full Name",
+   "desc": "The character's real or civilian name, such as Richard John Grayson. A hyphen ('-') means the name is unknown or doesn't apply."
+  },
+  {
+   "col": "public.superhero.height_cm",
+   "attr": "heightCm",
+   "desc": "How tall the character is, measured in centimeters. A value of 0 means the height is unknown."
+  },
+  {
+   "col": "public.superhero.id",
+   "attr": "Superhero ID",
+   "desc": "System-assigned number that uniquely identifies a superhero character and links that character to its recorded attributes and powers."
+  },
+  {
+   "col": "public.superhero.superhero_name",
+   "attr": "Superhero Name",
+   "desc": "The hero alias the character is publicly known by, for example Atlas, Angel or Captain Marvel."
+  },
+  {
+   "col": "public.superhero.weight_kg",
+   "attr": "weightKg",
+   "desc": "How much the character weighs, measured in kilograms. A value of 0 means the weight is unknown."
+  },
+  {
+   "col": "public.superpower.id",
+   "attr": "Superpower ID",
+   "desc": "Numeric key that uniquely identifies a superpower and is used to link heroes to the powers they possess."
+  },
+  {
+   "col": "public.superpower.power_name",
+   "attr": "Power Name",
+   "desc": "Human-readable label of the special ability, for example Agility, Cold Resistance or Lantern Power Ring."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.hero_attribute.attribute_id",
+   "dst": "public.attribute.id",
+   "term": "Character Attribute",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.31462014898088386,
+   "rationale": "hero_attribute.attribute_id lines up by name and values (1–6) with the Attribute ID primary key of the Character Attribute table."
+  },
+  {
+   "src": "public.hero_attribute.hero_id",
+   "dst": "public.superhero.id",
+   "term": "Superhero",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.26341354954974816,
+   "rationale": "The column name hero_id in the hero_attribute junction table points to the superhero entity, so it references the Superhero ID primary key, and the sample values (1-5) match."
+  },
+  {
+   "src": "public.hero_power.hero_id",
+   "dst": "public.superhero.id",
+   "term": "Superhero",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3171452972530062,
+   "rationale": "The hero_id column in hero_power points to a superhero, so it matches the Superhero ID primary key, which holds the same kind of numeric identifiers."
+  },
+  {
+   "src": "public.hero_power.power_id",
+   "dst": "public.superpower.id",
+   "term": "Superpower",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3380320104697857,
+   "rationale": "The column hero_power.power_id holds whole-number IDs that line up with the Superpower ID, the numeric key of the superpower table."
+  },
+  {
+   "src": "public.superhero.alignment_id",
+   "dst": "public.alignment.id",
+   "term": "Alignment",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.30085297235027586,
+   "rationale": "superhero.alignment_id matches the Alignment ID PK of the alignment lookup table by name, and the sample values (1, 2, 3) line up."
+  },
+  {
+   "src": "public.superhero.eye_colour_id",
+   "dst": "public.colour.id",
+   "term": "Colour",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3722272536661161,
+   "rationale": "eye_colour_id is a numeric ID that points to a colour, so it matches the Colour ID primary key of the colour lookup table (values 1, 2, 3…)."
+  },
+  {
+   "src": "public.superhero.gender_id",
+   "dst": "public.gender.id",
+   "term": "Gender",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.25027560287267825,
+   "rationale": "superhero.gender_id matches the Gender ID key of the gender lookup table, and both columns have the numeric values 1, 2, 3."
+  },
+  {
+   "src": "public.superhero.hair_colour_id",
+   "dst": "public.colour.id",
+   "term": "Colour",
+   "join": false,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.36225287815434026,
+   "rationale": "hair_colour_id is a colour lookup reference, and the colour table's numeric Colour ID is the matching key."
+  },
+  {
+   "src": "public.superhero.publisher_id",
+   "dst": "public.publisher.id",
+   "term": "Publisher",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.28894303942095934,
+   "rationale": "superhero.publisher_id matches the publisher table's unique numeric Publisher ID, and its integer values (1–20) line up with that key."
+  },
+  {
+   "src": "public.superhero.race_id",
+   "dst": "public.race.id",
+   "term": "Character Race",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2946667220468051,
+   "rationale": "superhero.race_id is a numeric race identifier, so it matches the Race ID primary key of the character race lookup table."
+  },
+  {
+   "src": "public.superhero.skin_colour_id",
+   "dst": "public.colour.id",
+   "term": "Colour",
+   "join": false,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3705661359192203,
+   "rationale": "skin_colour_id is an integer colour reference, so it points to Colour ID, the numeric primary key of the colour lookup table."
+  }
+ ]
+}

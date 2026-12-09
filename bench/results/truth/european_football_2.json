@@ -1,0 +1,312 @@
+[
+ {
+  "child": "player_attributes",
+  "columns": [
+   "player_api_id"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "player_attributes",
+  "columns": [
+   "player_fifa_api_id"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_fifa_api_id"
+  ]
+ },
+ {
+  "child": "league",
+  "columns": [
+   "country_id"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "team_attributes",
+  "columns": [
+   "team_api_id"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_api_id"
+  ]
+ },
+ {
+  "child": "team_attributes",
+  "columns": [
+   "team_fifa_api_id"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_fifa_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_11"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_10"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_9"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_8"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_7"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_6"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_5"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_4"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_3"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_2"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_player_1"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_11"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_10"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_9"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_8"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_7"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_6"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_5"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_4"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_3"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_2"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_player_1"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "away_team_api_id"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "home_team_api_id"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_api_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "league_id"
+  ],
+  "parent": "league",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "country_id"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

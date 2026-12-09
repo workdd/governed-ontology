@@ -1,0 +1,112 @@
+[
+ {
+  "child": "superhero",
+  "columns": [
+   "skin_colour_id"
+  ],
+  "parent": "colour",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "race_id"
+  ],
+  "parent": "race",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "publisher_id"
+  ],
+  "parent": "publisher",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "hair_colour_id"
+  ],
+  "parent": "colour",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "gender_id"
+  ],
+  "parent": "gender",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "eye_colour_id"
+  ],
+  "parent": "colour",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "superhero",
+  "columns": [
+   "alignment_id"
+  ],
+  "parent": "alignment",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "hero_attribute",
+  "columns": [
+   "hero_id"
+  ],
+  "parent": "superhero",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "hero_attribute",
+  "columns": [
+   "attribute_id"
+  ],
+  "parent": "attribute",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "hero_power",
+  "columns": [
+   "power_id"
+  ],
+  "parent": "superpower",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "hero_power",
+  "columns": [
+   "hero_id"
+  ],
+  "parent": "superhero",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]
