@@ -9,12 +9,13 @@ dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8"]
 
 [project.optional-dependencies]
 llm = ["anthropic>=1.0"]
+mcp = ["mcp>=2"]
 
 [project.scripts]
 governed-ontology = "governed_ontology.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0"]
+dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2"]
 
 [build-system]
 requires = ["hatchling"]

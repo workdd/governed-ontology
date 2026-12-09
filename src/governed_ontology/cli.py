@@ -254,3 +254,14 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 
 if __name__ == "__main__":
     main()
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--allow-propose", is_flag=True, help="Offer a propose tool. Approve and apply are never offered.")
+def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
+    """Serve the graph to MCP clients over stdio, as the DSN's own role."""
+    from .mcp_server import build
+
+    build(dsn, graph, allow_propose).run()
