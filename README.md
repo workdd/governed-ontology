@@ -325,6 +325,23 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 
 **Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher.
 
+## Compared with NVIDIA Auto Ontology
+
+[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) and this project both start from a relational schema and both call the result an ontology, but they answer different questions. Auto Ontology gives an agent the business meaning it needs to write correct SQL. governed-ontology controls who can see which part of a graph, and as of when.
+
+| | NVIDIA Auto Ontology | governed-ontology |
+| --- | --- | --- |
+| Goal | Context for text-to-SQL agents: terms, mappings, metrics, lineage ([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#how-it-works)) | An Apache AGE graph whose access and history are enforced by PostgreSQL |
+| Output | Ontology in Postgres with embeddings in pgvector; Ossie YAML import and export | Vertex and edge labels in an AGE graph, plus a versioned spec |
+| Relations | A model proposes foreign key candidates; inferred links are kept when the data confirms them | Declared foreign keys, plus inferred ones by name rule and value inclusion; an optional LLM judges only name-less candidates |
+| Review | Experts certify terms and attributes in the UI or API | Spec versions are proposed and approved by different database roles; triggers enforce it |
+| Access | MCP calls run with the signed-in user's permissions in the app ([MCP server](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#mcp-server)) | GRANT, row-level security and row ACLs on every label; edges need both endpoints visible; checked per role by `audit` |
+| Time | Not described in its README | Valid-time versions on every row; `as_of` reads the graph at any past instant |
+| Interfaces | Web UI, REST API, MCP, CLI | CLI and MCP |
+| Runs as | Several services (web app, backend, ingestion, MCP server) | One Python package against your database |
+
+Use Auto Ontology when agents must answer business questions over SQL databases. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about. They do not depend on each other.
+
 ## Limits
 
 - Superusers and table owners bypass RLS, so they also ignore `as_of`. Load as the owner, query as reader roles.
