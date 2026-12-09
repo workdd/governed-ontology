@@ -19,7 +19,7 @@ Both tools find relations that a schema does not declare, so that is where we me
 
 - With an LLM, governed-ontology finds more of the declared keys (recall 0.82 to 0.84 against 0.74) at similar precision.
 - `--llm-propose` gets there with 65 LLM calls, one per table; Auto Ontology used 388, but its calls and time also build terms, metrics and descriptions that governed-ontology does not make.
-- Name rules alone are exact but find only 16%: see [#27](https://github.com/workdd/governed-ontology/issues/27).
+- Name rules alone, with no LLM at all, find 59% at precision 0.93. The LLM arms were measured before these rules ([#27](https://github.com/workdd/governed-ontology/issues/27)) were added.
 
 Method, caveats and the commands to reproduce: [bench/README.md](bench/README.md).
 

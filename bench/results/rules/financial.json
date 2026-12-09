@@ -1,8 +1,97 @@
 {
  "db": "financial",
  "arm": "rules",
- "relations": [],
+ "relations": [
+  {
+   "child": "account",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "card",
+   "columns": [
+    "disp_id"
+   ],
+   "parent": "disp",
+   "parent_columns": [
+    "disp_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "client",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "disp",
+   "columns": [
+    "client_id"
+   ],
+   "parent": "client",
+   "parent_columns": [
+    "client_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "disp",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "loan",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "order",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "trans",
+   "columns": [
+    "account_id"
+   ],
+   "parent": "account",
+   "parent_columns": [
+    "account_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
  "llm_calls": 0,
- "seconds": 6.1,
+ "seconds": 2.4,
  "errors": []
 }

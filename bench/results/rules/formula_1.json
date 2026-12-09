@@ -1,8 +1,218 @@
 {
  "db": "formula_1",
  "arm": "rules",
- "relations": [],
+ "relations": [
+  {
+   "child": "constructorresults",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "constructorresults",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "constructorstandings",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "constructorstandings",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "driverstandings",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "driverstandings",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "laptimes",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "laptimes",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "pitstops",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "pitstops",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "qualifying",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "races",
+   "columns": [
+    "year"
+   ],
+   "parent": "seasons",
+   "parent_columns": [
+    "year"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "races",
+   "columns": [
+    "circuitid"
+   ],
+   "parent": "circuits",
+   "parent_columns": [
+    "circuitid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "raceid"
+   ],
+   "parent": "races",
+   "parent_columns": [
+    "raceid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "driverid"
+   ],
+   "parent": "drivers",
+   "parent_columns": [
+    "driverid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "constructorid"
+   ],
+   "parent": "constructors",
+   "parent_columns": [
+    "constructorid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "results",
+   "columns": [
+    "statusid"
+   ],
+   "parent": "status",
+   "parent_columns": [
+    "statusid"
+   ],
+   "method": "name_rule"
+  }
+ ],
  "llm_calls": 0,
- "seconds": 20.8,
+ "seconds": 2.3,
  "errors": []
 }
