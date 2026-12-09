@@ -49,9 +49,14 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 
 ```bash
 pip install git+https://github.com/workdd/governed-ontology
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
+export ONTOLOGY_DSN=postgresql://...          # PostgreSQL with AGE, where the graph lives
 governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # draft from schema and grants
+# edit ontology.yaml: set governance.approvers (and row ACLs) before proposing
+governed-ontology ontology install                                                 # governance tables, once
 governed-ontology ontology propose ontology.yaml                                   # review ...
-governed-ontology ontology approve --graph shopgraph --version 1                   # ... by another role
+ONTOLOGY_DSN=postgresql://reviewer@... \
+governed-ontology ontology approve --graph shopgraph --version 1                   # ... by an approver role
 governed-ontology apply --graph shopgraph                                          # labels + access policy
 governed-ontology load  --graph shopgraph --as-of 2026-01-01                       # versioned rows
 governed-ontology audit --graph shopgraph                                          # leak check per role

@@ -78,10 +78,13 @@ def run(dsn: str, name: str, arm: str) -> dict:
     with db.connect(f"{dsn}/bird_{name}") as conn:
         tables = introspect.read_tables(conn, "public")
         cands = infer.infer(conn, "public", tables, opts)
+    # a judge call that failed is not a "no": record it so score.py leaves the database out
+    failed = [f"{c.child}.{c.column} -> {c.parent}: {c.verdict.reason}" for c in cands
+              if c.verdict is not None and c.verdict.failed]
     found = [{"child": c.child, "columns": list(c.columns), "parent": c.parent,
               "parent_columns": list(c.parent_columns), "method": c.method} for c in cands if c.accepted]
     return {"db": name, "arm": arm, "relations": found, "llm_calls": proxy.calls,
-            "seconds": round(time.time() - t, 1), "errors": opts.errors}
+            "seconds": round(time.time() - t, 1), "errors": opts.errors + failed}
 
 
 def main() -> None:

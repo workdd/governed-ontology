@@ -176,7 +176,7 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 - **The CLI** holds no state of its own; specs, versions and load history live in the target database.
 - **Approval rules** are triggers in the target database, so they hold for any client, not just this CLI.
 - **Readers** connect as their own role. What they see is decided by grants, RLS and `pg_has_role`, not by an application.
-- **Claude** is called only by `init --llm`, only for value-only candidates, and gets row values only with `--llm-samples`.
+- **Claude** is called only by `init --llm` (once per value-only candidate) and `init --llm-propose` (once per table, with the schema of every table). It gets names, types, comments and counts; row values only with `--llm-samples`.
 
 **Access.** Each label table gets `GRANT SELECT` for its readers and an RLS policy. The parent tables get a policy that re-checks the child table's privilege through `tableoid`. An edge is visible only when both endpoints are. A row ACL is stored as an `_acl` property and checked with `pg_has_role`; if the role does not exist, nobody but the owner sees the row. Helper functions pin `search_path`, so a user cannot shadow `pg_has_role` from a schema of their own. Readers get no write privileges.
 

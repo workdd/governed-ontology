@@ -1,6 +1,6 @@
 """Score every arm against the BIRD declared foreign keys and draw the charts.
 
-Only databases that every arm finished are scored, so all arms share one
+Only databases that every arm finished without errors are scored, so all arms share one
 denominator; the rest are listed under "excluded" in summary.json.
 
 A relation counts as column pairs (child.col, parent.col); a composite foreign
@@ -40,10 +40,20 @@ def ao_relations(path: Path) -> list[dict]:
     return rels
 
 
+def _finished(results: Path, arm: str, db: str) -> bool:
+    """A run counts when its result exists, completed without errors and, for Auto Ontology, has its metadata."""
+    f = results / arm / f"{db}.json"
+    if not f.exists():
+        return False
+    if arm == "auto_ontology":
+        return (results / arm / f"{db}.meta.json").exists()
+    return not json.loads(f.read_text()).get("errors")
+
+
 def score(results: Path) -> dict:
     all_dbs = sorted(p.stem for p in (results / "truth").glob("*.json"))
     # Score every arm on the same databases: those every arm finished.
-    dbs = [db for db in all_dbs if all((results / arm / f"{db}.json").exists() for arm, _ in ARMS)]
+    dbs = [db for db in all_dbs if all(_finished(results, arm, db) for arm, _ in ARMS)]
     summary: dict = {"dbs": dbs, "excluded": [db for db in all_dbs if db not in dbs], "arms": {}}
     for arm, _ in ARMS:
         tp = fp = fn = calls = 0
