@@ -38,9 +38,17 @@ LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $f$
            VARIADIC ARRAY[p, to_json(k)::text::ag_catalog.agtype])::text, 'null')
 $f$;
 
+-- transaction time: show the graph as it stood at this wall-clock instant (NULL: off)
+CREATE OR REPLACE FUNCTION governed_ontology.known_at() RETURNS timestamptz
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT nullif(current_setting('governed_ontology.known_at', true), '')::timestamptz
+$f$;
+
+-- valid time; with known_at set and as_of not, the valid time is known_at as well
 CREATE OR REPLACE FUNCTION governed_ontology.as_of() RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT coalesce(nullif(current_setting('governed_ontology.as_of', true), '')::timestamptz, now())
+  SELECT coalesce(nullif(current_setting('governed_ontology.as_of', true), '')::timestamptz,
+                  governed_ontology.known_at(), now())
 $f$;
 
 CREATE OR REPLACE FUNCTION governed_ontology.acl_ok(p ag_catalog.agtype) RETURNS boolean
@@ -59,9 +67,23 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
      AND (governed_ontology.prop(p, '_valid_to')   IS NULL OR t < governed_ontology.prop(p, '_valid_to')::timestamptz)
 $f$;
 
+-- valid at t as the graph stood at wall-clock instant k: loaded by then, and a version
+-- closed only after k still counts as open (closing writes _valid_to and _closed_at together)
+CREATE OR REPLACE FUNCTION governed_ontology.known_valid_at(p ag_catalog.agtype, t timestamptz, k timestamptz)
+RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT CASE WHEN k IS NULL THEN governed_ontology.valid_at(p, t) ELSE
+       (governed_ontology.prop(p, '_loaded_at') IS NULL OR governed_ontology.prop(p, '_loaded_at')::timestamptz <= k)
+   AND (governed_ontology.prop(p, '_valid_from') IS NULL OR governed_ontology.prop(p, '_valid_from')::timestamptz <= t)
+   AND (governed_ontology.prop(p, '_valid_to') IS NULL OR t < governed_ontology.prop(p, '_valid_to')::timestamptz
+        OR k < governed_ontology.prop(p, '_closed_at')::timestamptz)
+  END
+$f$;
+
 CREATE OR REPLACE FUNCTION governed_ontology.row_ok(p ag_catalog.agtype) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT governed_ontology.acl_ok(p) AND governed_ontology.valid_at(p, governed_ontology.as_of())
+  SELECT governed_ontology.acl_ok(p)
+     AND governed_ontology.known_valid_at(p, governed_ontology.as_of(), governed_ontology.known_at())
 $f$;
 
 CREATE TABLE IF NOT EXISTS governed_ontology.vle_grant (
@@ -76,7 +98,8 @@ GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
 -- functions that return specs (governing, valid_votes), which governance.install revokes
 GRANT EXECUTE ON FUNCTION governed_ontology.prop(ag_catalog.agtype, text), governed_ontology.as_of(),
   governed_ontology.acl_ok(ag_catalog.agtype), governed_ontology.valid_at(ag_catalog.agtype, timestamptz),
-  governed_ontology.row_ok(ag_catalog.agtype) TO PUBLIC;
+  governed_ontology.row_ok(ag_catalog.agtype), governed_ontology.known_at(),
+  governed_ontology.known_valid_at(ag_catalog.agtype, timestamptz, timestamptz) TO PUBLIC;
 """
 
 

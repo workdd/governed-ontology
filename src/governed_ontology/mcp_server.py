@@ -107,7 +107,7 @@ class Tools:
         return out
 
     def query(self, cypher: str, columns: list[str] | None = None, as_of: str | None = None,
-              max_rows: int = 200, role: str | None = None) -> dict[str, Any]:
+              max_rows: int = 200, role: str | None = None, known_at: str | None = None) -> dict[str, Any]:
         """Run a read-only Cypher query as the current role.
 
         role is for the dashboard's "view as": SET LOCAL ROLE, which PostgreSQL
@@ -118,11 +118,12 @@ class Tools:
         columns = columns or ["result"]
         if not all(_IDENT.match(c) for c in columns) or (role is not None and not _IDENT.match(role)):
             raise ToolError("column and role names must be plain identifiers")
-        if as_of is not None:
-            try:
-                datetime.fromisoformat(as_of)
-            except ValueError as e:
-                raise ToolError("as_of must be an ISO 8601 date or timestamp") from e
+        for name, v in (("as_of", as_of), ("known_at", known_at)):
+            if v is not None:
+                try:
+                    datetime.fromisoformat(v)
+                except ValueError as e:
+                    raise ToolError(f"{name} must be an ISO 8601 date or timestamp") from e
         max_rows = max(1, min(int(max_rows), MAX_ROWS))
         with self._connect() as conn:
             try:
@@ -132,6 +133,8 @@ class Tools:
                         conn.execute(f"SET LOCAL ROLE {qi(role)}")
                     if as_of is not None:
                         conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
+                    if known_at is not None:
+                        conn.execute("SELECT set_config('governed_ontology.known_at', %s, true)", (known_at,))
                     rows = db.cypher(conn, self.graph, cypher, columns)
             except psycopg.errors.InsufficientPrivilege as e:
                 raise ToolError(f"permission denied: {e.diag.message_primary}") from e
@@ -144,7 +147,10 @@ class Tools:
             except ValueError as e:
                 raise ToolError(str(e)) from e
         data = [{c: _agtype(v) for c, v in zip(columns, r)} for r in rows[:max_rows]]
-        return {"rows": data, "truncated": len(rows) > max_rows, "as_of": as_of or "now"}
+        out = {"rows": data, "truncated": len(rows) > max_rows, "as_of": as_of or known_at or "now"}
+        if known_at is not None:
+            out["known_at"] = known_at
+        return out
 
     def versions(self) -> list[dict[str, Any]]:
         with self._connect() as conn:
@@ -232,14 +238,16 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
 
     @tool()
     def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,
-              max_rows: int = 200) -> dict[str, Any]:
+              max_rows: int = 200, known_at: str | None = None) -> dict[str, Any]:
         """Run a read-only Cypher query, e.g. MATCH (c:Customers) RETURN c.name.
 
         columns names each RETURN item in order (default one column, "result").
         as_of reads the graph as it was at that ISO date or timestamp; default now.
+        known_at reads what the graph held at that moment, before any later load
+        (for audits: what could this role see then); as_of defaults to it.
         Write clauses are refused and the transaction is read-only.
         """
-        return t.query(cypher, columns, as_of, max_rows)
+        return t.query(cypher, columns, as_of, max_rows, known_at=known_at)
 
     @tool()
     def versions() -> list[dict[str, Any]]:

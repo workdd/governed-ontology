@@ -264,3 +264,28 @@ def test_direct_login_without_superuser_load(loaded, database):
         assert sorted(str(r[0]) for r in got) == ['"Ada"', '"Cyd"']
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             db.cypher(reader, "shopgraph", "MATCH (o:Payments) RETURN o", ["x"])
+
+
+def test_known_at_shows_the_graph_before_a_later_load(loaded):
+    """Transaction time (#5): what the graph held at a past moment, whatever later loads changed."""
+    conn, spec = loaded
+    clock = lambda: conn.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
+    after_first = clock()
+    conn.execute("UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1")
+    loader.load(conn, conn, spec, T2)
+
+    def seen(known_at, as_of=None):
+        with conn.transaction(), db.as_role(conn, "sales_north", as_of, known_at):
+            return sorted(str(r[0]).strip('"') for r in
+                          db.cypher(conn, "shopgraph", "MATCH (c:Customers) RETURN c.name", ["x"]))
+
+    # before the second load ran, the first load's names were open, even for a valid time after T2
+    assert seen(after_first, as_of=T2.isoformat()) == ["Ada", "Cyd"]
+    assert seen(after_first) == ["Ada", "Cyd"]  # as_of defaults to known_at
+    assert seen(clock(), as_of=T2.isoformat()) == ["Ada L.", "Cyd"]
+    assert seen("2000-01-01T00:00:00+00:00", as_of=T2.isoformat()) == []  # nothing was loaded yet
+    assert names(conn, "sales_north", T2) == ["Ada L.", "Cyd"]  # valid time alone is unchanged
+    closed = conn.execute(
+        "SELECT count(*) FROM shopgraph.\"Customers\" WHERE governed_ontology.prop(properties, '_closed_at') IS NOT NULL"
+    ).fetchone()[0]
+    assert closed == 1
