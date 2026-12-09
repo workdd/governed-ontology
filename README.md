@@ -40,6 +40,23 @@ flowchart LR
   GRAPH -->|audit| REP["leak report per role"]
 ```
 
+## Compared with NVIDIA Auto Ontology
+
+[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) and this project both start from a relational schema and both call the result an ontology, but they answer different questions. Auto Ontology gives an agent the business meaning it needs to write correct SQL. governed-ontology controls who can see which part of a graph, and as of when.
+
+| | NVIDIA Auto Ontology | governed-ontology |
+| --- | --- | --- |
+| Goal | Context for text-to-SQL agents: terms, mappings, metrics, lineage ([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#how-it-works)) | An Apache AGE graph whose access and history are enforced by PostgreSQL |
+| Output | Ontology in Postgres with embeddings in pgvector; Ossie YAML import and export | Vertex and edge labels in an AGE graph, plus a versioned spec |
+| Relations | A model proposes foreign key candidates; inferred links are kept when the data confirms them | Declared foreign keys, plus inferred ones: name rules, an optional LLM that judges name-less candidates or proposes relations (`--llm-propose`, also to unique and composite keys); every candidate must pass a value inclusion check |
+| Review | Experts certify terms and attributes in the UI or API | Spec versions are proposed and approved by different database roles; triggers enforce it |
+| Access | MCP calls run with the signed-in user's permissions in the app ([MCP server](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#mcp-server)) | GRANT, row-level security and row ACLs on every label; edges need both endpoints visible; checked per role by `audit` |
+| Time | Not described in its README | Valid-time versions on every row; `as_of` reads the graph at any past instant |
+| Interfaces | Web UI, REST API, MCP, CLI | CLI, MCP and a read-only local dashboard |
+| Runs as | Several services (web app, backend, ingestion, MCP server) | One Python package against your database |
+
+Use Auto Ontology when agents must answer business questions over SQL databases. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about. They do not depend on each other.
+
 ## Try it in five minutes
 
 ```bash
@@ -370,23 +387,6 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 **Governance.** Versions live in `governed_ontology.ontology_version`. Triggers record the proposer and approver as `current_user`, require each new version to be larger, reject self-approval and approvers outside `governance.approvers`, and certify a version once it has `min_approvals`. Clients cannot update the table. `apply` takes only the newest certified version, once.
 
 **Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher.
-
-## Compared with NVIDIA Auto Ontology
-
-[NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) and this project both start from a relational schema and both call the result an ontology, but they answer different questions. Auto Ontology gives an agent the business meaning it needs to write correct SQL. governed-ontology controls who can see which part of a graph, and as of when.
-
-| | NVIDIA Auto Ontology | governed-ontology |
-| --- | --- | --- |
-| Goal | Context for text-to-SQL agents: terms, mappings, metrics, lineage ([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#how-it-works)) | An Apache AGE graph whose access and history are enforced by PostgreSQL |
-| Output | Ontology in Postgres with embeddings in pgvector; Ossie YAML import and export | Vertex and edge labels in an AGE graph, plus a versioned spec |
-| Relations | A model proposes foreign key candidates; inferred links are kept when the data confirms them | Declared foreign keys, plus inferred ones by name rule and value inclusion; an optional LLM judges only name-less candidates |
-| Review | Experts certify terms and attributes in the UI or API | Spec versions are proposed and approved by different database roles; triggers enforce it |
-| Access | MCP calls run with the signed-in user's permissions in the app ([MCP server](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md#mcp-server)) | GRANT, row-level security and row ACLs on every label; edges need both endpoints visible; checked per role by `audit` |
-| Time | Not described in its README | Valid-time versions on every row; `as_of` reads the graph at any past instant |
-| Interfaces | Web UI, REST API, MCP, CLI | CLI and MCP |
-| Runs as | Several services (web app, backend, ingestion, MCP server) | One Python package against your database |
-
-Use Auto Ontology when agents must answer business questions over SQL databases. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about. They do not depend on each other.
 
 ## Limits
 
