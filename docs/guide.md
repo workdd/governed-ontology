@@ -1,0 +1,248 @@
+# Guide
+
+The full walkthrough and reference. Back to the [README](../README.md).
+
+## Try it in five minutes
+
+```bash
+pip install git+https://github.com/workdd/governed-ontology
+
+docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
+export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
+export ONTOLOGY_SOURCE_DSN=$ONTOLOGY_DSN
+
+# a small synthetic shop: customers, products, orders, payments, and team/region roles
+psql "$ONTOLOGY_DSN" -c 'CREATE EXTENSION IF NOT EXISTS age' -f examples/shop/source.sql
+psql "$ONTOLOGY_DSN" -c 'CREATE ROLE reviewer IN ROLE ontology_owner' \
+                     -c 'CREATE ROLE sales_north IN ROLE sales, region_north'
+```
+
+**1. Draft the ontology** from the source schema and its grants, including relations that have no foreign key:
+
+```bash
+governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml
+```
+
+```
+infer: reviews.product_id -> products.id [name_rule, inclusion 100% of 2] accepted
+infer: reviews.written_by -> customers.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: 1 relation(s) added: REVIEWS_PRODUCT
+```
+
+The draft has every label and reader. Add what only you know, such as the row ACL and the approvers. `examples/shop/ontology.yaml` is the finished version used below.
+
+**2. Review, approve, apply.** The approver must be a different role from the proposer:
+
+```bash
+governed-ontology ontology install
+governed-ontology ontology propose examples/shop/ontology.yaml
+governed-ontology ontology approve --graph shopgraph --version 1 \
+  --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
+governed-ontology apply --graph shopgraph
+```
+
+**3. Load, change the source, load again:**
+
+```bash
+governed-ontology load --graph shopgraph --as-of 2026-01-01
+psql "$ONTOLOGY_DSN" -c "UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1"
+governed-ontology load --graph shopgraph --as-of 2026-02-01
+```
+
+```
+created         Customers=1, ORDERS_CUSTOMER=1
+closed          Customers=1, ORDERS_CUSTOMER=1
+unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, PAYMENTS_ORDER=2, ...
+```
+
+Only the renamed customer and the edge pointing at it got new versions.
+
+**4. Query as a role, at a time:**
+
+```sql
+SET ROLE sales_north;                          -- sees northern customers only
+SET governed_ontology.as_of = '2026-01-15';    -- as they were in January
+SELECT * FROM cypher('shopgraph', $$
+  MATCH (o:Orders)-[:ORDERS_CUSTOMER]->(c:Customers) RETURN c.name
+$$) AS (name agtype);
+```
+
+`sales_north` gets `Ada` and `Cyd` in January and `Ada L.` and `Cyd` after February 1. `sales` alone gets no customers, because it is in no region role.
+
+**5. Check for leaks.** Without `--role`, every reader in the spec is probed:
+
+```bash
+governed-ontology audit --graph shopgraph --role sales_north --role support
+```
+
+```
+sales_north      label:Orders         ok
+sales_north      label:Payments       denied (permission denied for table Payments)
+sales_north      label:Customers      ok
+sales_north      any_vertex           ok
+sales_north      any_edge             ok
+sales_north      var_length           denied (permission denied for function age_vle)
+support          label:Orders         denied (permission denied for table Orders)
+...
+0 leaking probe(s) out of 16
+```
+
+## The ontology spec
+
+```yaml
+graph: shopgraph
+version: 1
+source: {schema: shop}
+governance: {approvers: [ontology_owner], min_approvals: 1}
+policy: {vle_roles: [graph_admin]}        # may run variable-length paths and graph stats
+labels:
+  Customers:
+    kind: vertex
+    source: {table: customers, key: [id]}
+    properties: [id, name, region, email]
+    readers: [finance, sales, support]    # from the source table's SELECT grants
+    row_acl: {column: region, role: "region_{value}"}   # row visible to members of region_<region>
+                                                        # a NULL region hides the row; add if_missing: readers to show it to every reader
+  ORDERS_CUSTOMER:
+    kind: edge
+    source: {table: orders, from: Orders, to: Customers, from_columns: [id], to_columns: [customer_id]}
+    readers: [finance, sales]
+```
+
+`init` fills in everything except `row_acl`, `governance` and `policy`. It skips tables without a primary key and foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
+
+## Inferring relations
+
+`init --infer` looks for columns that reference another table without a declared foreign key. Three modes, from cheapest to broadest:
+
+| Mode | Candidates come from | LLM calls |
+| --- | --- | --- |
+| `--infer` | Name rules | None |
+| `--infer --llm` | Name rules, and values contained in a key; the LLM judges the name-less ones | One per name-less candidate that passes the data check |
+| `--llm-propose` | Name rules, and relations the LLM proposes after reading the schema, to primary, unique or composite keys | One per table |
+
+Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.
+
+| Candidate | Found by | Accepted when |
+| --- | --- | --- |
+| `name_rule` | The column is named after the table: `product_id`, `productid`, `product`, `product_ref`, `product_no`, `product_code` for `products` | At least `--threshold` (default 95%) of its distinct values exist in the key |
+| `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
+| `llm_proposed` | The LLM reads the table and a catalog of all tables (names, types, keys, comments) | As above, and the proposal's confidence is at least 0.5. The target must be a primary or unique key |
+
+### Schemas that ignore naming conventions
+
+Name rules find `product_id -> products.id`. They do not find `tb_cmp_vm.prj_id -> tb_cmp_project.project_id`, `owner_no -> tb_user.emp_no` (a unique business key) or `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table). `--llm-propose` asks the LLM for exactly these, then the data decides:
+
+```bash
+governed-ontology init --schema legacy --graph legacygraph --llm-propose -o ontology.yaml
+```
+
+A proposal is rejected when its table or columns do not exist, when the target is not a key, when the types cannot match, or when the values do not fit. An edge to a unique key other than the primary key carries `to_key`, and `load` resolves it through that key:
+
+```yaml
+  TB_CMP_VM_OWNER_NO:
+    kind: edge
+    source: {table: tb_cmp_vm, from: TbCmpVm, to: TbUser, from_columns: [vm_id], to_columns: [owner_no], to_key: [emp_no]}
+```
+
+The LLM gets schema information only, unless `--llm-samples` is given: then up to five values per column of the table being mapped are sent too.
+
+Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
+
+```bash
+pip install 'governed-ontology[llm]'
+ant auth login        # or set ANTHROPIC_API_KEY
+governed-ontology init --schema shop --graph shopgraph --infer --llm -o ontology.yaml
+```
+
+By default no row values are sent: the judge gets the schema (names, types, comments) and two counts measured from the data, how many distinct values were checked and how many of them exist in the target key. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
+
+Each accepted relation is an edge label with its evidence (values below are illustrative):
+
+```yaml
+  REVIEWS_WRITTEN_BY:
+    kind: edge
+    source: {table: reviews, from: Reviews, to: Customers, from_columns: [id], to_columns: [written_by]}
+    readers: [sales, support]
+    inferred: {method: value_only, inclusion: 1.0, values_checked: 3, judge: "claude:claude-opus-5-5",
+               confidence: 0.9, reason: "..."}
+```
+
+`diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `init` | Draft a spec from a source schema. `--infer` adds relations without foreign keys, `--llm` lets Claude judge name-less ones |
+| `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
+| `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
+| `policy render SPEC` | Print the access SQL without applying it |
+| `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
+| `apply` | Create labels and apply the policy of the newest certified version |
+| `load` | Load the source as a new point-in-time version |
+| `audit` | Run labeled, unlabeled, edge and variable-length probes as each role against what the approved spec allows, and list grants the spec does not. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
+| `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
+| `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
+| `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
+
+Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
+
+## Dashboard
+
+```bash
+governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765
+```
+
+One page, read-only, served on the loopback interface only. Every number is queried as a database role.
+
+| Section | Shows |
+| --- | --- |
+| Overview | Applied version, last load, and per label the rows the selected role can see at the selected time |
+| Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
+| Versions | Status, proposer and approvers of each version, and the changes between two of them |
+| Time | Each load and how many vertices the selected role could see as of it |
+| Query | Read-only Cypher as the selected role and time |
+
+**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
+
+## Use it from an agent (MCP)
+
+`governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
+
+```bash
+pip install "governed-ontology[mcp] @ git+https://github.com/workdd/governed-ontology"
+
+# Claude Code
+claude mcp add shopgraph -e ONTOLOGY_DSN="postgresql://nina:secret@localhost:5432/app" \
+  -- governed-ontology mcp --graph shopgraph
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{
+  "mcpServers": {
+    "shopgraph": {
+      "command": "governed-ontology",
+      "args": ["mcp", "--graph", "shopgraph"],
+      "env": { "ONTOLOGY_DSN": "postgresql://nina:secret@localhost:5432/app" }
+    }
+  }
+}
+```
+
+| Tool | What it does |
+| --- | --- |
+| `whoami` | The login role, the roles it belongs to, and the graph |
+| `labels` | Labels this role can read, with properties, edge endpoints and row ACL column |
+| `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000) |
+| `versions` | Ontology versions with status, proposer, approvers and apply time |
+| `spec` | A spec version as YAML, the applied one by default |
+| `diff` | Changes between two spec versions, with `[ACCESS WIDENED]` flags |
+| `propose` | Submit a spec for review. Only with `--allow-propose` |
+
+- Give the agent its own login role, as you would a person. A superuser DSN would let it see everything.
+- Write clauses are refused, and each query runs in a read-only transaction as a second check.
+- There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.

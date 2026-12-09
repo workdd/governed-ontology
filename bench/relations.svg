@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="340" font-family="Helvetica, Arial, sans-serif" font-size="12">
 <rect width="760" height="340" fill="#fff"/>
-<text x="60" y="22" font-size="14" font-weight="bold">Relation discovery on BIRD dev (11 databases, declared FKs as truth)</text>
+<text x="60" y="22" font-size="14" font-weight="bold">Relation discovery on BIRD dev (10 databases, declared FKs as truth)</text>
 <line x1="60" y1="270.0" x2="740" y2="270.0" stroke="#eee"/><text x="52" y="274.0" text-anchor="end" fill="#666">0%</text>
 <line x1="60" y1="215.0" x2="740" y2="215.0" stroke="#eee"/><text x="52" y="219.0" text-anchor="end" fill="#666">25%</text>
 <line x1="60" y1="160.0" x2="740" y2="160.0" stroke="#eee"/><text x="52" y="164.0" text-anchor="end" fill="#666">50%</text>
@@ -8,36 +8,36 @@
 <line x1="60" y1="49.99999999999997" x2="740" y2="49.99999999999997" stroke="#eee"/><text x="52" y="53.99999999999997" text-anchor="end" fill="#666">100%</text>
 <rect x="80" y="50.0" width="36" height="220.0" fill="#4C78A8"/>
 <text x="98" y="46.0" text-anchor="middle">100</text>
-<rect x="122" y="238.26923076923077" width="36" height="31.730769230769226" fill="#F58518"/>
-<text x="140" y="234.26923076923077" text-anchor="middle">14</text>
-<rect x="164" y="214.53781512605042" width="36" height="55.46218487394958" fill="#54A24B"/>
-<text x="182" y="210.53781512605042" text-anchor="middle">25</text>
+<rect x="122" y="233.83561643835617" width="36" height="36.16438356164383" fill="#F58518"/>
+<text x="140" y="229.83561643835617" text-anchor="middle">16</text>
+<rect x="164" y="207.88235294117646" width="36" height="62.11764705882353" fill="#54A24B"/>
+<text x="182" y="203.88235294117646" text-anchor="middle">28</text>
 <text x="140" y="288" text-anchor="middle">governed: rules</text>
-<text x="140" y="304" text-anchor="middle" fill="#666">0 LLM calls, 64s</text>
-<rect x="250" y="66.17647058823528" width="36" height="203.82352941176472" fill="#4C78A8"/>
-<text x="268" y="62.176470588235276" text-anchor="middle">93</text>
-<rect x="292" y="136.73076923076923" width="36" height="133.26923076923077" fill="#F58518"/>
-<text x="310" y="132.73076923076923" text-anchor="middle">61</text>
-<rect x="334" y="108.83720930232556" width="36" height="161.16279069767444" fill="#54A24B"/>
-<text x="352" y="104.83720930232556" text-anchor="middle">73</text>
+<text x="140" y="304" text-anchor="middle" fill="#666">0 LLM calls, 48s</text>
+<rect x="250" y="66.9230769230769" width="36" height="203.0769230769231" fill="#4C78A8"/>
+<text x="268" y="62.923076923076906" text-anchor="middle">92</text>
+<rect x="292" y="89.17808219178085" width="36" height="180.82191780821915" fill="#F58518"/>
+<text x="310" y="85.17808219178085" text-anchor="middle">82</text>
+<rect x="334" y="78.69565217391306" width="36" height="191.30434782608694" fill="#54A24B"/>
+<text x="352" y="74.69565217391306" text-anchor="middle">87</text>
 <text x="310" y="288" text-anchor="middle">governed: rules + LLM judge</text>
-<text x="310" y="304" text-anchor="middle" fill="#666">788 LLM calls, 2749s</text>
-<rect x="420" y="74.44444444444446" width="36" height="195.55555555555554" fill="#4C78A8"/>
-<text x="438" y="70.44444444444446" text-anchor="middle">89</text>
-<rect x="462" y="134.6153846153846" width="36" height="135.3846153846154" fill="#F58518"/>
-<text x="480" y="130.6153846153846" text-anchor="middle">62</text>
-<rect x="504" y="109.99999999999997" width="36" height="160.00000000000003" fill="#54A24B"/>
-<text x="522" y="105.99999999999997" text-anchor="middle">73</text>
+<text x="310" y="304" text-anchor="middle" fill="#666">402 LLM calls, 1414s</text>
+<rect x="420" y="75.5072463768116" width="36" height="194.4927536231884" fill="#4C78A8"/>
+<text x="438" y="71.5072463768116" text-anchor="middle">88</text>
+<rect x="462" y="86.16438356164383" width="36" height="183.83561643835617" fill="#F58518"/>
+<text x="480" y="82.16438356164383" text-anchor="middle">84</text>
+<rect x="504" y="80.98591549295776" width="36" height="189.01408450704224" fill="#54A24B"/>
+<text x="522" y="76.98591549295776" text-anchor="middle">86</text>
 <text x="480" y="288" text-anchor="middle">governed: --llm-propose</text>
-<text x="480" y="304" text-anchor="middle" fill="#666">72 LLM calls, 306s</text>
-<rect x="590" y="50.0" width="36" height="220.0" fill="#4C78A8"/>
-<text x="608" y="46.0" text-anchor="middle">100</text>
-<rect x="632" y="50.0" width="36" height="220.0" fill="#F58518"/>
-<text x="650" y="46.0" text-anchor="middle">100</text>
-<rect x="674" y="50.0" width="36" height="220.0" fill="#54A24B"/>
-<text x="692" y="46.0" text-anchor="middle">100</text>
+<text x="480" y="304" text-anchor="middle" fill="#666">65 LLM calls, 268s</text>
+<rect x="590" y="75.24590163934425" width="36" height="194.75409836065575" fill="#4C78A8"/>
+<text x="608" y="71.24590163934425" text-anchor="middle">89</text>
+<rect x="632" y="107.26027397260276" width="36" height="162.73972602739724" fill="#F58518"/>
+<text x="650" y="103.26027397260276" text-anchor="middle">74</text>
+<rect x="674" y="92.68656716417911" width="36" height="177.3134328358209" fill="#54A24B"/>
+<text x="692" y="88.68656716417911" text-anchor="middle">81</text>
 <text x="650" y="288" text-anchor="middle">NVIDIA Auto Ontology</text>
-<text x="650" y="304" text-anchor="middle" fill="#666">80 LLM calls, 155s</text>
+<text x="650" y="304" text-anchor="middle" fill="#666">388 LLM calls, 1994s</text>
 <rect x="60" y="322" width="12" height="12" fill="#4C78A8"/><text x="76" y="332">precision</text>
 <rect x="150" y="322" width="12" height="12" fill="#F58518"/><text x="166" y="332">recall</text>
 <rect x="240" y="322" width="12" height="12" fill="#54A24B"/><text x="256" y="332">f1</text>

@@ -1,0 +1,374 @@
+{
+ "store": "ao_bird_financial",
+ "source": "bird_financial",
+ "terms": [
+  {
+   "table": "public.account",
+   "term": "Bank Account",
+   "desc": "A customer bank account, including its statement issuance frequency and creation date.",
+   "synonyms": []
+  },
+  {
+   "table": "public.card",
+   "term": "Payment Card",
+   "desc": "A payment card issued to a client, with its product tier and issue date.",
+   "synonyms": []
+  },
+  {
+   "table": "public.client",
+   "term": "Client",
+   "desc": "A client of the business, with basic demographic details such as gender and date of birth.",
+   "synonyms": []
+  },
+  {
+   "table": "public.disp",
+   "term": "Account Disposition",
+   "desc": "A record that links a client to a bank account and shows the client's role on it, either owner or authorized user (disponent).",
+   "synonyms": []
+  },
+  {
+   "table": "public.district",
+   "term": "District",
+   "desc": "An administrative district with its demographic, economic, and crime statistics, as in the Czech financial (PKDD'99) dataset.",
+   "synonyms": []
+  },
+  {
+   "table": "public.loan",
+   "term": "Loan",
+   "desc": "A loan granted to an account. It records the principal amount, the term, the scheduled monthly payment and the repayment status.",
+   "synonyms": []
+  },
+  {
+   "table": "public.order",
+   "term": "Permanent Payment Order",
+   "desc": "A standing payment order that regularly debits an account and sends funds to a recipient's account at a given bank for a specific purpose.",
+   "synonyms": []
+  },
+  {
+   "table": "public.trans",
+   "term": "Bank Transaction",
+   "desc": "A single debit, credit, or withdrawal on a bank account, including its amount, the balance afterward, its purpose, and the counterparty account.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.account.account_id",
+   "attr": "Account ID",
+   "desc": "Unique number for each customer bank account, used to link the account to its dispositions, loans, payment orders and transactions."
+  },
+  {
+   "col": "public.account.date",
+   "attr": "Account Creation Date",
+   "desc": "Date the bank account was opened, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.account.frequency",
+   "attr": "Statement Frequency",
+   "desc": "How often the bank issues statements for the account, given as a Czech code: monthly, weekly, or after every transaction."
+  },
+  {
+   "col": "public.card.card_id",
+   "attr": "Card ID",
+   "desc": "Numeric key that uniquely identifies a payment card issued to a client."
+  },
+  {
+   "col": "public.card.issued",
+   "attr": "Issue Date",
+   "desc": "Calendar date the payment card was given to the client, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.card.type",
+   "attr": "Card Type",
+   "desc": "Product level of the payment card, for example classic, junior or gold."
+  },
+  {
+   "col": "public.client.birth_date",
+   "attr": "Birth Date",
+   "desc": "The date the client was born, in YYYY-MM-DD format, which can be used to work out age."
+  },
+  {
+   "col": "public.client.client_id",
+   "attr": "Client ID",
+   "desc": "Unique number identifying each client. Account dispositions use it to show which client holds a role on an account."
+  },
+  {
+   "col": "public.client.gender",
+   "attr": "Gender",
+   "desc": "The client's recorded gender, coded M for male or F for female."
+  },
+  {
+   "col": "public.disp.disp_id",
+   "attr": "Disposition ID",
+   "desc": "Unique numeric identifier of a client-to-account link, also used to tie issued payment cards to the client's role on that account."
+  },
+  {
+   "col": "public.disp.type",
+   "attr": "Disposition Type",
+   "desc": "The client's role on the linked account, either OWNER (the account holder) or DISPONENT (a person authorized to use it)."
+  },
+  {
+   "col": "public.district.a10",
+   "attr": "Urban Inhabitants Ratio",
+   "desc": "Share of the district's population living in urban areas, as a percentage from 0 to 100."
+  },
+  {
+   "col": "public.district.a11",
+   "attr": "Average Salary",
+   "desc": "Average salary paid in the district, a demographic indicator of local income level."
+  },
+  {
+   "col": "public.district.a12",
+   "attr": "a12",
+   "desc": "District unemployment rate for 1995, as a percentage."
+  },
+  {
+   "col": "public.district.a13",
+   "attr": "a13",
+   "desc": "District unemployment rate for 1996, as a percentage, which can be compared with the 1995 rate."
+  },
+  {
+   "col": "public.district.a14",
+   "attr": "a14",
+   "desc": "Number of entrepreneurs for every 1,000 people living in the district."
+  },
+  {
+   "col": "public.district.a15",
+   "attr": "a15",
+   "desc": "Total number of crimes recorded in the district during 1995."
+  },
+  {
+   "col": "public.district.a16",
+   "attr": "a16",
+   "desc": "Total count of crimes recorded in the administrative district during 1996, used as a crime statistic for the district."
+  },
+  {
+   "col": "public.district.a2",
+   "attr": "District Name",
+   "desc": "Name of the administrative district, for example Hl.m. Praha, Benesov or Kladno."
+  },
+  {
+   "col": "public.district.a3",
+   "attr": "Region",
+   "desc": "Larger Czech region the district belongs to, for example central Bohemia or south Moravia."
+  },
+  {
+   "col": "public.district.a4",
+   "attr": "Number Of Inhabitants",
+   "desc": "Total population of the district, held as numeric digits in a text field."
+  },
+  {
+   "col": "public.district.a5",
+   "attr": "a5",
+   "desc": "Number of the district's municipalities with under 500 inhabitants, held as a number in a text field."
+  },
+  {
+   "col": "public.district.a6",
+   "attr": "a6",
+   "desc": "Number of the district's municipalities with 500 to 1,999 inhabitants, held as a number in a text field."
+  },
+  {
+   "col": "public.district.a7",
+   "attr": "a7",
+   "desc": "Number of the district's municipalities with 2,000 to 9,999 inhabitants, held as a number in a text field."
+  },
+  {
+   "col": "public.district.a8",
+   "attr": "a8",
+   "desc": "Number of the district's large municipalities, meaning those with at least 10,000 inhabitants."
+  },
+  {
+   "col": "public.district.a9",
+   "attr": "Number Of Cities",
+   "desc": "Number of cities in the district."
+  },
+  {
+   "col": "public.district.district_id",
+   "attr": "District ID",
+   "desc": "Unique numeric key for an administrative district, used to link bank accounts and clients to the district where they are located."
+  },
+  {
+   "col": "public.loan.amount",
+   "attr": "Loan Amount",
+   "desc": "Principal sum lent to the account when the loan was granted."
+  },
+  {
+   "col": "public.loan.date",
+   "attr": "Loan Date",
+   "desc": "Calendar day on which the loan was issued to the account, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.loan.duration",
+   "attr": "Loan Duration Months",
+   "desc": "Length of the repayment period in months, usually 12, 24, 36, 48 or 60."
+  },
+  {
+   "col": "public.loan.loan_id",
+   "attr": "Loan ID",
+   "desc": "System-assigned numeric key that uniquely distinguishes each loan granted to an account."
+  },
+  {
+   "col": "public.loan.payments",
+   "attr": "Monthly Payment Amount",
+   "desc": "Monthly instalment the borrower is scheduled to repay on the loan."
+  },
+  {
+   "col": "public.loan.status",
+   "attr": "Loan Status",
+   "desc": "Code for the loan's repayment standing, probably A finished and paid, B finished but unpaid, C running and current, D running and in debt."
+  },
+  {
+   "col": "public.order.account_to",
+   "attr": "Recipient Account Number",
+   "desc": "Number of the recipient's account that gets the funds from each standing payment."
+  },
+  {
+   "col": "public.order.amount",
+   "attr": "Debited Amount",
+   "desc": "Sum of money taken from the payer's account each time the standing order runs."
+  },
+  {
+   "col": "public.order.bank_to",
+   "attr": "Recipient Bank Code",
+   "desc": "Two-letter code (e.g., KL, GH) naming the bank that holds the recipient's account and receives the standing payment."
+  },
+  {
+   "col": "public.order.k_symbol",
+   "attr": "Payment Purpose",
+   "desc": "Czech category code for the payment's purpose: SIPO for household bills, POJISTNE for insurance, LEASING for lease payments, or UVER for loan repayments."
+  },
+  {
+   "col": "public.order.order_id",
+   "attr": "Order ID",
+   "desc": "System-assigned numeric key that uniquely distinguishes each standing payment order."
+  },
+  {
+   "col": "public.trans.account",
+   "attr": "Counterparty Account",
+   "desc": "Account number of the other party in the transaction. A value of 0 appears to mean there is no counterparty account."
+  },
+  {
+   "col": "public.trans.amount",
+   "attr": "Transaction Amount",
+   "desc": "Amount of money moved by the transaction."
+  },
+  {
+   "col": "public.trans.balance",
+   "attr": "Balance After Transaction",
+   "desc": "Amount left in the account right after the transaction was posted."
+  },
+  {
+   "col": "public.trans.bank",
+   "attr": "Counterparty Bank",
+   "desc": "Two-letter code of the bank that holds the other party's account in the transaction."
+  },
+  {
+   "col": "public.trans.date",
+   "attr": "Transaction Date",
+   "desc": "Calendar day the bank transaction was carried out, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.trans.k_symbol",
+   "attr": "Transaction Purpose",
+   "desc": "Czech code for why the payment was made, such as household payment (SIPO), service fees (SLUZBY), pension (DUCHOD) or loan repayment (UVER). Blank when not given."
+  },
+  {
+   "col": "public.trans.operation",
+   "attr": "Transaction Operation",
+   "desc": "How the transaction was made, coded in Czech: cash withdrawal, card withdrawal, cash deposit, or a transfer to or from another bank account."
+  },
+  {
+   "col": "public.trans.trans_id",
+   "attr": "Transaction ID",
+   "desc": "Numeric key that uniquely distinguishes each debit, credit or withdrawal recorded on a bank account."
+  },
+  {
+   "col": "public.trans.type",
+   "attr": "Transaction Type",
+   "desc": "Whether money came into or left the account, coded in Czech as PRIJEM (credit), VYDAJ (debit) or VYBER (withdrawal)."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.account.district_id",
+   "dst": "public.district.district_id",
+   "term": "District",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.32122962832726143,
+   "rationale": "The column account.district_id points to the district table's District ID, which is its unique identifier, and the integer values (1, 2, 3...) match."
+  },
+  {
+   "src": "public.card.disp_id",
+   "dst": "public.disp.disp_id",
+   "term": "Account Disposition",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.41864642622186676,
+   "rationale": "card.disp_id matches the Disposition ID primary key of the disposition table, which links clients to accounts, as in the financial schema where cards are issued to dispositions."
+  },
+  {
+   "src": "public.client.district_id",
+   "dst": "public.district.district_id",
+   "term": "District",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.31672804525066856,
+   "rationale": "client.district_id has integer values from 1 upward, which lines up with the District table's District ID, described as the unique identifier for the district."
+  },
+  {
+   "src": "public.disp.account_id",
+   "dst": "public.account.account_id",
+   "term": "Bank Account",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2743788215877969,
+   "rationale": "disp.account_id links a disposition to a bank account, so it matches the Account ID PK of the Bank Account table."
+  },
+  {
+   "src": "public.disp.client_id",
+   "dst": "public.client.client_id",
+   "term": "Client",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.21006893459466724,
+   "rationale": "disp.client_id links a disposition to a client, so it references the Client ID primary key of the Client table, whose sample values (1-5) also match."
+  },
+  {
+   "src": "public.loan.account_id",
+   "dst": "public.account.account_id",
+   "term": "Bank Account",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2926688349722143,
+   "rationale": "loan.account_id references the bank account's Account ID primary key, which matches by name and by its integer values."
+  },
+  {
+   "src": "public.order.account_id",
+   "dst": "public.account.account_id",
+   "term": "Bank Account",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2830404067767287,
+   "rationale": "The FK column is named account_id and matches the 'Account ID of Term Bank Account' primary key; in banking schemas, orders are placed from accounts, and the integer value ranges are consistent."
+  },
+  {
+   "src": "public.trans.account_id",
+   "dst": "public.account.account_id",
+   "term": "Bank Account",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.2480312270067585,
+   "rationale": "The FK name account_id matches the Account ID PK of Bank Account (unique identifier for the bank account), and the integer values are consistent; the client and disposition IDs are other entities."
+  }
+ ]
+}

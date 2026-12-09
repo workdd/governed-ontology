@@ -1,5 +1,8 @@
 """Score every arm against the BIRD declared foreign keys and draw the charts.
 
+Only databases that every arm finished are scored, so all arms share one
+denominator; the rest are listed under "excluded" in summary.json.
+
 A relation counts as column pairs (child.col, parent.col); a composite foreign
 key gives one pair per column. Direction is ignored, because Auto Ontology may
 store a link from either side. Declared foreign keys are an incomplete ground
@@ -38,8 +41,10 @@ def ao_relations(path: Path) -> list[dict]:
 
 
 def score(results: Path) -> dict:
-    dbs = sorted(p.stem for p in (results / "truth").glob("*.json"))
-    summary: dict = {"dbs": dbs, "arms": {}}
+    all_dbs = sorted(p.stem for p in (results / "truth").glob("*.json"))
+    # Score every arm on the same databases: those every arm finished.
+    dbs = [db for db in all_dbs if all((results / arm / f"{db}.json").exists() for arm, _ in ARMS)]
+    summary: dict = {"dbs": dbs, "excluded": [db for db in all_dbs if db not in dbs], "arms": {}}
     for arm, _ in ARMS:
         tp = fp = fn = calls = 0
         secs = 0.0

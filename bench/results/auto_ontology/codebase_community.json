@@ -1,0 +1,469 @@
+{
+ "store": "ao_bird_codebase_community",
+ "source": "bird_codebase_community",
+ "terms": [
+  {
+   "table": "public.badges",
+   "term": "Badge Award",
+   "desc": "A record of a badge (e.g., Supporter, Teacher, Student, Editor) awarded at a specific date and time.",
+   "synonyms": []
+  },
+  {
+   "table": "public.comments",
+   "term": "Comment",
+   "desc": "A comment posted by a user on a Stack Exchange (Cross Validated) post, with its text, vote score and creation time.",
+   "synonyms": []
+  },
+  {
+   "table": "public.posthistory",
+   "term": "Post History",
+   "desc": "One revision of a post, such as a change to its body, title or tags. It records who made the change, when, and why.",
+   "synonyms": []
+  },
+  {
+   "table": "public.postlinks",
+   "term": "Post Link",
+   "desc": "A link between two posts, such as a related or duplicate post reference.",
+   "synonyms": []
+  },
+  {
+   "table": "public.posts",
+   "term": "Post",
+   "desc": "A question or answer posted on a Q&A site, including its content, engagement metrics, and lifecycle timestamps.",
+   "synonyms": []
+  },
+  {
+   "table": "public.tags",
+   "term": "Tag",
+   "desc": "A topic label used to categorize posts, along with how many posts use it.",
+   "synonyms": []
+  },
+  {
+   "table": "public.users",
+   "term": "User",
+   "desc": "A registered user account on the Q&A community site, including profile details, reputation, and voting activity.",
+   "synonyms": []
+  },
+  {
+   "table": "public.votes",
+   "term": "Vote",
+   "desc": "A vote cast on a post, which may carry a reputation bounty amount.",
+   "synonyms": []
+  }
+ ],
+ "columns": [
+  {
+   "col": "public.badges.date",
+   "attr": "Award Date",
+   "desc": "Moment the badge was granted, recorded as a timestamp in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.badges.id",
+   "attr": "Badge Award ID",
+   "desc": "System-generated number that distinguishes each individual badge award from all others."
+  },
+  {
+   "col": "public.badges.name",
+   "attr": "Badge Name",
+   "desc": "Title of the badge a user earned, for example Supporter, Autobiographer, Teacher, Student or Editor."
+  },
+  {
+   "col": "public.comments.creationdate",
+   "attr": "Creation Date",
+   "desc": "Date and time the comment was posted, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.comments.id",
+   "attr": "Comment ID",
+   "desc": "Number that uniquely identifies each comment on Cross Validated."
+  },
+  {
+   "col": "public.comments.postid",
+   "attr": "postid",
+   "desc": "Identifies the question or answer post the comment was written on."
+  },
+  {
+   "col": "public.comments.score",
+   "attr": "Score",
+   "desc": "Net number of community votes the comment has received, starting at zero."
+  },
+  {
+   "col": "public.comments.text",
+   "attr": "Comment Text",
+   "desc": "The written content of the comment as the user posted it."
+  },
+  {
+   "col": "public.comments.userdisplayname",
+   "attr": "User Display Name",
+   "desc": "Name shown for the comment's author, typically kept for deleted or anonymous users who have no linked account."
+  },
+  {
+   "col": "public.posthistory.comment",
+   "attr": "Revision Comment",
+   "desc": "Editor's short explanation of the change, for example \"edited tags\" or \"added 12 characters in body\"."
+  },
+  {
+   "col": "public.posthistory.creationdate",
+   "attr": "Revision Date",
+   "desc": "Date and time the revision was made, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.posthistory.id",
+   "attr": "Post History ID",
+   "desc": "Unique number assigned to each recorded post revision entry."
+  },
+  {
+   "col": "public.posthistory.posthistorytypeid",
+   "attr": "posthistorytypeid",
+   "desc": "Code classifying what kind of revision event occurred, such as setting the initial title, body or tags, or a later edit."
+  },
+  {
+   "col": "public.posthistory.postid",
+   "attr": "postid",
+   "desc": "Identifies the post whose content was changed by this revision."
+  },
+  {
+   "col": "public.posthistory.revisionguid",
+   "attr": "Revision GUID",
+   "desc": "Globally unique identifier for the edit action, letting several history entries from the same edit be grouped together."
+  },
+  {
+   "col": "public.posthistory.text",
+   "attr": "Revision Text",
+   "desc": "Content written by the revision, such as the new body, title, or tag string like <r><clustering>."
+  },
+  {
+   "col": "public.posthistory.userdisplayname",
+   "attr": "User Display Name",
+   "desc": "Display name of the person who made the revision, mostly recorded when no linked user account exists."
+  },
+  {
+   "col": "public.postlinks.creationdate",
+   "attr": "Creation Date",
+   "desc": "Date and time the link between the two posts was established, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.postlinks.id",
+   "attr": "Post Link ID",
+   "desc": "Unique numeric identifier assigned to each link between two posts."
+  },
+  {
+   "col": "public.postlinks.linktypeid",
+   "attr": "linktypeid",
+   "desc": "Numeric code for the kind of post link; for example, 1 means a standard related-post link rather than a duplicate reference."
+  },
+  {
+   "col": "public.postlinks.relatedpostid",
+   "attr": "relatedpostid",
+   "desc": "Identifies the target post that the source post points to through this link."
+  },
+  {
+   "col": "public.posts.answercount",
+   "attr": "Answer Count",
+   "desc": "Number of answers a question has received."
+  },
+  {
+   "col": "public.posts.body",
+   "attr": "Body",
+   "desc": "Main text of the question or answer, stored as HTML markup."
+  },
+  {
+   "col": "public.posts.closeddate",
+   "attr": "Closed Date",
+   "desc": "Date and time when the question or answer was closed to further activity, empty if it remains open; format YYYY-MM-DD HH:MM:SS."
+  },
+  {
+   "col": "public.posts.commentcount",
+   "attr": "Comment Count",
+   "desc": "Number of comments left on the post."
+  },
+  {
+   "col": "public.posts.communityowneddate",
+   "attr": "Community Owned Date",
+   "desc": "Date and time the post became a community wiki owned by the community, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.posts.creaiondate",
+   "attr": "Creation Date",
+   "desc": "Date and time the question or answer was first posted, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.posts.favoritecount",
+   "attr": "Favorite Count",
+   "desc": "Number of users who saved the post as a favorite, which shows lasting interest in it."
+  },
+  {
+   "col": "public.posts.id",
+   "attr": "Post ID",
+   "desc": "Uniquely identifies each question or answer, and other records use it to point to the post for links, votes, accepted answers and tag wiki or excerpt content."
+  },
+  {
+   "col": "public.posts.lasactivitydate",
+   "attr": "Last Activity Date",
+   "desc": "Date and time of the latest activity on the post, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.posts.lasteditdate",
+   "attr": "Last Edit Date",
+   "desc": "Date and time the post's content was last changed, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.posts.lasteditordisplayname",
+   "attr": "Last Editor Display Name",
+   "desc": "Public username of the person who made the most recent edit to the question or answer, such as 'sjcockell' or 'user10525'."
+  },
+  {
+   "col": "public.posts.ownerdisplayname",
+   "attr": "Owner Display Name",
+   "desc": "Public username of the author who owns the question or answer, such as 'sjcockell' or a generic 'userNNN' label."
+  },
+  {
+   "col": "public.posts.parentid",
+   "attr": "parentid",
+   "desc": "Identifies the question an answer was written for; it is filled in only for answer posts."
+  },
+  {
+   "col": "public.posts.posttypeid",
+   "attr": "posttypeid",
+   "desc": "Says what kind of post this is: 1 means a question and 2 means an answer."
+  },
+  {
+   "col": "public.posts.score",
+   "attr": "Score",
+   "desc": "Community rating of the post, equal to the number of upvotes minus the number of downvotes it received."
+  },
+  {
+   "col": "public.posts.tags",
+   "attr": "Tags",
+   "desc": "Subject labels given to the post, each wrapped in angle brackets, such as <regression> or <r>, which group the post by topic."
+  },
+  {
+   "col": "public.posts.title",
+   "attr": "Title",
+   "desc": "Headline of a question that sums up what the question is about, such as 'What is normality?'."
+  },
+  {
+   "col": "public.posts.viewcount",
+   "attr": "View Count",
+   "desc": "Total number of times the post has been viewed, showing how much reader attention it has drawn."
+  },
+  {
+   "col": "public.tags.count",
+   "attr": "Post Count",
+   "desc": "How many posts currently carry this topic label, which shows how popular or widely used the tag is."
+  },
+  {
+   "col": "public.tags.id",
+   "attr": "Tag ID",
+   "desc": "System-assigned number that uniquely distinguishes each topic tag, shown as a plain integer."
+  },
+  {
+   "col": "public.tags.tagname",
+   "attr": "Tag Name",
+   "desc": "Short lowercase keyword, possibly hyphenated, naming the subject a tag represents, such as a statistical concept or theme posts are filed under."
+  },
+  {
+   "col": "public.users.aboutme",
+   "attr": "About Me",
+   "desc": "Biography the member wrote for their profile, stored as HTML markup and sometimes left as empty paragraphs."
+  },
+  {
+   "col": "public.users.accountid",
+   "attr": "accountid",
+   "desc": "Number of the wider account linked to this site profile; -1 probably means no account is known or assigned."
+  },
+  {
+   "col": "public.users.age",
+   "attr": "Age",
+   "desc": "Member's age in years, as they entered it on their profile."
+  },
+  {
+   "col": "public.users.creationdate",
+   "attr": "Creation Date",
+   "desc": "When the member registered their account, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.users.displayname",
+   "attr": "Display Name",
+   "desc": "Public name shown for the member across the site, such as Mark or Tom."
+  },
+  {
+   "col": "public.users.downvotes",
+   "attr": "Down Votes",
+   "desc": "Total number of downvotes this member has given to content."
+  },
+  {
+   "col": "public.users.id",
+   "attr": "User ID",
+   "desc": "Unique number for each community member account, with -1 reserved for the system Community user; used to tie badges, comments, posts, edits and votes to the member."
+  },
+  {
+   "col": "public.users.lastaccessdate",
+   "attr": "Last Access Date",
+   "desc": "Most recent time the member visited the site, in YYYY-MM-DD HH:MM:SS format."
+  },
+  {
+   "col": "public.users.location",
+   "attr": "Location",
+   "desc": "Location the member typed into their profile, with no fixed format, for example a country or a city and region."
+  },
+  {
+   "col": "public.users.profileimageurl",
+   "attr": "Profile Image URL",
+   "desc": "Web address of the avatar picture shown on the member's profile."
+  },
+  {
+   "col": "public.users.reputation",
+   "attr": "Reputation",
+   "desc": "Score showing how much standing a member has built up through their contributions and the community's response to them."
+  },
+  {
+   "col": "public.users.upvotes",
+   "attr": "Up Votes",
+   "desc": "Total number of upvotes this member has given to content."
+  },
+  {
+   "col": "public.users.views",
+   "attr": "Profile Views",
+   "desc": "How many times other visitors have viewed the member's profile page."
+  },
+  {
+   "col": "public.users.websiteurl",
+   "attr": "Website URL",
+   "desc": "Personal website link the member entered on their profile, which may hold placeholder values like http://none."
+  },
+  {
+   "col": "public.votes.bountyamount",
+   "attr": "Bounty Amount",
+   "desc": "Number of reputation points offered as a bounty with this vote, where the vote includes a bounty."
+  },
+  {
+   "col": "public.votes.creationdate",
+   "attr": "Creation Date",
+   "desc": "Calendar date the vote was cast, in YYYY-MM-DD format."
+  },
+  {
+   "col": "public.votes.id",
+   "attr": "Vote ID",
+   "desc": "Unique number that identifies each individual vote cast on a post."
+  },
+  {
+   "col": "public.votes.votetypeid",
+   "attr": "votetypeid",
+   "desc": "Code for the kind of vote cast, such as an upvote, downvote or favorite, as defined in the vote type list."
+  }
+ ],
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.badges.userid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.352679034615187,
+   "rationale": "badges.userid holds user IDs (2, 3, 4, 5...), which matches the User ID primary key of the users table."
+  },
+  {
+   "src": "public.comments.userid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.33111178423334997,
+   "rationale": "comments.userid holds integer user identifiers that match the User ID column, which is the unique identifier of user accounts; the other candidates are view counts, names or dates."
+  },
+  {
+   "src": "public.posthistory.userid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.31046731136051986,
+   "rationale": "posthistory.userid points to the User ID key, where -1 stands for the system Community user, and that matches the -1 in the sample values."
+  },
+  {
+   "src": "public.postlinks.postid",
+   "dst": "public.posts.id",
+   "term": "Post",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.42100665366236767,
+   "rationale": "postlinks.postid refers to a post, so it matches the Post ID primary key of the posts table (0a9f3c89-9898-4460-b6ab-7f1445dea7da), and the sample values are post IDs in the right range."
+  },
+  {
+   "src": "public.posts.acceptedanswerid",
+   "dst": "public.posts.id",
+   "term": "Post",
+   "join": true,
+   "method": "value_match",
+   "containment": 1.0,
+   "distance": null,
+   "rationale": "The column name acceptedanswerid points to an answer, and in the Stack Exchange schema answers are rows in the posts table, so this is a self-reference to posts.id."
+  },
+  {
+   "src": "public.posts.lasteditoruserid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": false,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3936387921478981,
+   "rationale": "lasteditoruserid refers to a user, and its values (including -1, the system Community user) match the User ID primary key of the users table."
+  },
+  {
+   "src": "public.posts.owneruserid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3451737038050313,
+   "rationale": "owneruserid points to the user who owns the post, and its -1 value matches the User ID column, where -1 is the system Community user."
+  },
+  {
+   "src": "public.tags.excerptpostid",
+   "dst": "public.posts.id",
+   "term": "Post",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 0.9983221476510067,
+   "distance": 0.3900609916263288,
+   "rationale": "tags.excerptpostid points to the post that holds the tag's excerpt, so it references the Post ID of the posts table, the unique identifier of a Q&A post."
+  },
+  {
+   "src": "public.tags.wikipostid",
+   "dst": "public.posts.id",
+   "term": "Post",
+   "join": false,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3794001525323363,
+   "rationale": "The name wikipostid points to the ID of a wiki post. Posts.Id (\"Post ID of Term Post\") is the only candidate that is a post's primary key."
+  },
+  {
+   "src": "public.votes.postid",
+   "dst": "public.posts.id",
+   "term": "Post",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.38654424846280044,
+   "rationale": "votes.postid points to the Post ID of the posts table, a unique post identifier whose values (1, 2, 3...) match the FK sample values."
+  },
+  {
+   "src": "public.votes.userid",
+   "dst": "public.users.id",
+   "term": "User",
+   "join": true,
+   "method": "value_confirmed",
+   "containment": 1.0,
+   "distance": 0.3351561524152811,
+   "rationale": "votes.userid holds integer user identifiers, which fits the users table's User ID primary key (unique user account identifier); the other candidates are a view count, a display name and a creation date, not keys."
+  }
+ ]
+}
