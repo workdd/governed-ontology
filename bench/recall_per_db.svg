@@ -17,17 +17,17 @@
 <rect x="190" y="114" width="530.0" height="5" fill="#3182bd"/>
 <rect x="190" y="119" width="366.9230769230769" height="5" fill="#F58518"/>
 <text x="182" y="143" text-anchor="end">debit_card_specializing</text>
-<rect x="190" y="130" width="0.0" height="5" fill="#9ecae1"/>
+<rect x="190" y="130" width="530.0" height="5" fill="#9ecae1"/>
 <rect x="190" y="135" width="530.0" height="5" fill="#6baed6"/>
 <rect x="190" y="140" width="530.0" height="5" fill="#3182bd"/>
 <rect x="190" y="145" width="0.0" height="5" fill="#F58518"/>
 <text x="182" y="169" text-anchor="end">financial</text>
-<rect x="190" y="156" width="0.0" height="5" fill="#9ecae1"/>
+<rect x="190" y="156" width="530.0" height="5" fill="#9ecae1"/>
 <rect x="190" y="161" width="530.0" height="5" fill="#6baed6"/>
 <rect x="190" y="166" width="530.0" height="5" fill="#3182bd"/>
 <rect x="190" y="171" width="530.0" height="5" fill="#F58518"/>
 <text x="182" y="195" text-anchor="end">formula_1</text>
-<rect x="190" y="182" width="0.0" height="5" fill="#9ecae1"/>
+<rect x="190" y="182" width="530.0" height="5" fill="#9ecae1"/>
 <rect x="190" y="187" width="530.0" height="5" fill="#6baed6"/>
 <rect x="190" y="192" width="530.0" height="5" fill="#3182bd"/>
 <rect x="190" y="197" width="418.4210526315789" height="5" fill="#F58518"/>
@@ -37,7 +37,7 @@
 <rect x="190" y="218" width="530.0" height="5" fill="#3182bd"/>
 <rect x="190" y="223" width="397.5" height="5" fill="#F58518"/>
 <text x="182" y="247" text-anchor="end">superhero</text>
-<rect x="190" y="234" width="192.72727272727275" height="5" fill="#9ecae1"/>
+<rect x="190" y="234" width="240.9090909090909" height="5" fill="#9ecae1"/>
 <rect x="190" y="239" width="337.27272727272725" height="5" fill="#6baed6"/>
 <rect x="190" y="244" width="337.27272727272725" height="5" fill="#3182bd"/>
 <rect x="190" y="249" width="530.0" height="5" fill="#F58518"/>
@@ -47,7 +47,7 @@
 <rect x="190" y="270" width="265.0" height="5" fill="#3182bd"/>
 <rect x="190" y="275" width="0.0" height="5" fill="#F58518"/>
 <text x="182" y="299" text-anchor="end">toxicology</text>
-<rect x="190" y="286" width="0.0" height="5" fill="#9ecae1"/>
+<rect x="190" y="286" width="212.0" height="5" fill="#9ecae1"/>
 <rect x="190" y="291" width="318.0" height="5" fill="#6baed6"/>
 <rect x="190" y="296" width="318.0" height="5" fill="#3182bd"/>
 <rect x="190" y="301" width="106.0" height="5" fill="#F58518"/>

@@ -3,6 +3,17 @@
  "arm": "rules",
  "relations": [
   {
+   "child": "hero_attribute",
+   "columns": [
+    "attribute_id"
+   ],
+   "parent": "attribute",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
    "child": "superhero",
    "columns": [
     "gender_id"
@@ -48,6 +59,6 @@
   }
  ],
  "llm_calls": 0,
- "seconds": 0.5,
+ "seconds": 0.1,
  "errors": []
 }

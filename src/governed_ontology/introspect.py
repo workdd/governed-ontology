@@ -159,8 +159,7 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
     by_table: dict[str, Label] = {}
     for t in tables.values():
         if not t.primary_key:
-            warnings.append(f"{t.name}: no primary key, skipped")
-            continue
+            continue  # a junction table at most: handled below, once every vertex exists
         label = Label(
             name=label_name(t.name),
             kind="vertex",
@@ -203,6 +202,32 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
                 from_columns=list(child.key),
                 to_columns=[mapping[k] for k in parent.key],
             )
+    # a table without a primary key that references exactly two vertices is a relation between them
+    for t in tables.values():
+        if t.primary_key:
+            continue
+        refs = [(fk, by_table.get(fk.ref_table)) for fk in t.foreign_keys]
+        refs = [(fk, v) for fk, v in refs if v is not None and set(fk.ref_columns) == set(v.key)]
+        if len(refs) != 2 or len(refs) != len(t.foreign_keys):
+            warnings.append(f"{t.name}: no primary key, skipped"
+                            + (" (an edge needs exactly two foreign keys to vertices)" if t.foreign_keys else ""))
+            continue
+        (fa, a), (fb, b) = refs
+        name = label_name(t.name).upper()
+        while name in spec.labels:
+            name += "_"
+        used = set(fa.columns) | set(fb.columns)
+        spec.labels[name] = Label(
+            name=name,
+            kind="edge",
+            table=t.name,
+            readers=sorted(t.readers),
+            properties=[c for c in t.columns if c not in used],
+            from_label=a.name,
+            to_label=b.name,
+            from_columns=[dict(zip(fa.ref_columns, fa.columns))[k] for k in a.key],
+            to_columns=[dict(zip(fb.ref_columns, fb.columns))[k] for k in b.key],
+        )
     spec.validate()
     return spec, warnings
 

@@ -3,6 +3,6 @@
  "arm": "rules",
  "relations": [],
  "llm_calls": 0,
- "seconds": 0.4,
+ "seconds": 0.1,
  "errors": []
 }

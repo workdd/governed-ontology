@@ -269,6 +269,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
 
 
 def _evidence_str(ev: dict[str, Any]) -> str:
+    if ev.get("junction"):  # a key-less table: evidence for each of its two references
+        return f"junction (from: {_evidence_str(ev.get('from') or {})}; to: {_evidence_str(ev.get('to') or {})})"
     keys = ("method", "inclusion", "values_checked", "judge", "confidence", "reason")
     return ", ".join(f"{k}={ev[k]}" for k in keys if k in ev)
 

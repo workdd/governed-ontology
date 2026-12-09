@@ -16,14 +16,14 @@
  ],
  "arms": {
   "rules": {
-   "precision": 1.0,
-   "recall": 0.1643835616438356,
-   "f1": 0.2823529411764706,
-   "tp": 12,
-   "fp": 0,
-   "fn": 61,
+   "precision": 0.9347826086956522,
+   "recall": 0.589041095890411,
+   "f1": 0.7226890756302522,
+   "tp": 43,
+   "fp": 3,
+   "fn": 30,
    "llm_calls": 0,
-   "seconds": 48.4,
+   "seconds": 13.1,
    "complete": true,
    "per_db": {
     "california_schools": {
@@ -45,22 +45,22 @@
      "recall": 0.6153846153846154
     },
     "debit_card_specializing": {
-     "tp": 0,
-     "fp": 0,
-     "fn": 1,
-     "recall": 0.0
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
     },
     "financial": {
-     "tp": 0,
+     "tp": 8,
      "fp": 0,
-     "fn": 8,
-     "recall": 0.0
+     "fn": 0,
+     "recall": 1.0
     },
     "formula_1": {
-     "tp": 0,
+     "tp": 19,
      "fp": 0,
-     "fn": 19,
-     "recall": 0.0
+     "fn": 0,
+     "recall": 1.0
     },
     "student_club": {
      "tp": 0,
@@ -69,10 +69,10 @@
      "recall": 0.0
     },
     "superhero": {
-     "tp": 4,
+     "tp": 5,
      "fp": 0,
-     "fn": 7,
-     "recall": 0.36363636363636365
+     "fn": 6,
+     "recall": 0.45454545454545453
     },
     "thrombosis_prediction": {
      "tp": 0,
@@ -81,10 +81,10 @@
      "recall": 0.0
     },
     "toxicology": {
-     "tp": 0,
+     "tp": 2,
      "fp": 0,
-     "fn": 5,
-     "recall": 0.0
+     "fn": 3,
+     "recall": 0.4
     }
    }
   },

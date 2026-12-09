@@ -27,7 +27,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from .introspect import ForeignKey, Table, edge_name
+from .introspect import ForeignKey, Table, edge_name, label_name
 from .policy import qi
 from .spec import Label, Spec
 
@@ -182,9 +182,9 @@ def find_candidates(tables: dict[str, Table], value_only: bool = True) -> list[C
     # single-column unique keys other than the primary key: matched by an identical, specific name
     unique = [(t, k[0]) for t in tables.values() for k in t.unique_keys if len(k) == 1 and k != t.primary_key]
     out: list[Candidate] = []
+    # a child without a primary key (a junction table) still references other tables;
+    # add_to_spec maps it to an edge between two of them
     for child in tables.values():
-        if not child.primary_key:
-            continue
         for col in child.columns:
             if (child.name, col) in declared:
                 continue
@@ -198,7 +198,11 @@ def find_candidates(tables: dict[str, Table], value_only: bool = True) -> list[C
                     continue  # a key compared with itself
                 if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
-                method = "name_rule" if name_matches(col, parent.name, key) else "value_only"
+                # the column is named exactly like a specific parent key (results.raceId -> races.raceId);
+                # a lone primary key only by the table-name rule, or two such tables would point at each other
+                same_name = (col.lower() == key.lower() and key.lower() not in GENERIC_KEYS
+                             and not (in_pk and len(child.primary_key) == 1))
+                method = "name_rule" if name_matches(col, parent.name, key) or same_name else "value_only"
                 # A single-column primary key (usually "id") is contained in many
                 # other keys by coincidence. Columns of a composite key, as in a
                 # junction table, stay eligible; a lone key only by name.
@@ -244,8 +248,6 @@ def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str,
     out: list[Candidate] = []
     declared = _declared_sets(tables)
     for child in tables.values():
-        if not child.primary_key:
-            continue
         ex = None
         if opts.send_samples:
             ex = {c: column_samples(conn, schema, child.name, c) for c in child.columns}
@@ -366,12 +368,71 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
     return cands
 
 
-def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate]) -> list[str]:
-    """Add accepted candidates as edge labels. Returns the new label names."""
+def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
+                warnings: list[str] | None = None) -> list[str]:
+    """Add accepted candidates as edge labels. Returns the new label names.
+
+    A child that is not a vertex (no primary key) becomes one edge between the two
+    tables it references, when it references exactly two; otherwise it is reported
+    in warnings and left out.
+    """
     by_table = {l.table: l for l in spec.vertices()}
     added: list[str] = []
+    junction: dict[str, list[Candidate]] = {}
     for c in cands:
-        if not c.accepted:
+        if c.accepted and c.child not in by_table:
+            junction.setdefault(c.child, []).append(c)
+    drafted = {l.table for l in spec.edges()}
+    for table, inferred in junction.items():
+        t = tables.get(table)
+        if t is None:
+            continue
+        if table in drafted:  # already an edge from its two declared foreign keys
+            if warnings is not None:
+                warnings.append(f"{table}: already an edge from its declared foreign keys; "
+                                f"{len(inferred)} inferred reference(s) not added")
+            continue
+        # declared and inferred references together: (columns, parent label, parent columns, evidence)
+        refs = []
+        for fk in t.foreign_keys:
+            v = by_table.get(fk.ref_table)
+            if v is not None and set(fk.ref_columns) == set(v.key):
+                cols = dict(zip(fk.ref_columns, fk.columns))
+                refs.append(([cols[k] for k in v.key], v, list(v.key), None))
+            else:
+                refs.append((list(fk.columns), None, list(fk.ref_columns), None))
+        for r in inferred:
+            refs.append((list(r.columns), by_table.get(r.parent), list(r.parent_columns), r.evidence()))
+        if len(refs) != 2 or any(v is None for _, v, _, _ in refs):
+            if warnings is not None:
+                warnings.append(f"{table}: no primary key and {len(refs)} reference(s) to vertices; "
+                                "only a table that references exactly two becomes an edge, skipped")
+            continue
+        (ca, a, pa, ea), (cb, b, pb, eb) = refs
+        if pa != list(a.key) or pb != list(b.key):
+            if warnings is not None:
+                warnings.append(f"{table}: references a unique key, not a primary key; skipped")
+            continue
+        name = label_name(table).upper()
+        while name in spec.labels:
+            name += "_"
+        spec.labels[name] = Label(
+            name=name,
+            kind="edge",
+            table=table,
+            readers=sorted(t.readers),
+            properties=[c for c in t.columns if c not in set(ca) | set(cb)],
+            from_label=a.name,
+            to_label=b.name,
+            from_columns=ca,
+            to_columns=cb,
+            inferred={"junction": True, "from": ea or {"method": "declared"}, "to": eb or {"method": "declared"}},
+        )
+        added.append(name)
+        if warnings is not None:  # the draft skipped it for lacking a primary key; it is an edge now
+            warnings[:] = [w for w in warnings if not w.startswith(f"{table}: no primary key")]
+    for c in cands:
+        if not c.accepted or c.child in junction:
             continue
         child, parent = by_table.get(c.child), by_table.get(c.parent)
         if not child or not parent:
