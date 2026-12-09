@@ -47,6 +47,9 @@ def prompt(c: Candidate, child: Table, parent: Table, samples: list[str] | None)
     return "\n\n".join(parts)
 
 
+NO_CREDENTIALS = "no Anthropic credentials (run `ant auth login` or set ANTHROPIC_API_KEY), not judged"
+
+
 class ClaudeJudge:
     """Judge with Claude through the official SDK. Needs `pip install governed-ontology[llm]`."""
 
@@ -75,8 +78,13 @@ class ClaudeJudge:
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
             )
+        except TypeError as e:
+            # the SDK raises TypeError, not AuthenticationError, when no credentials are configured
+            if "authentication method" not in str(e):
+                raise
+            return Verdict(False, 0.0, NO_CREDENTIALS, name, True)
         except anthropic.AuthenticationError:
-            return Verdict(False, 0.0, "no Anthropic credentials (run `ant auth login` or set ANTHROPIC_API_KEY), not judged", name, True)
+            return Verdict(False, 0.0, NO_CREDENTIALS, name, True)
         except anthropic.RateLimitError:
             return Verdict(False, 0.0, "rate limited, not judged", name, True)
         except anthropic.APIStatusError as e:

@@ -166,6 +166,11 @@ def test_claude_judge_api_errors():
     auth = anthropic.AuthenticationError("bad key", response=httpx2.Response(401, request=req), body=None)
     v = ClaudeJudge(client=FakeClient(error=auth)).judge(c, child, parent, None)
     assert not v.related and v.failed and "credentials" in v.reason
+    missing = TypeError("Could not resolve authentication method. Expected one of api_key, auth_token")
+    v = ClaudeJudge(client=FakeClient(error=missing)).judge(c, child, parent, None)
+    assert not v.related and v.failed and "credentials" in v.reason
+    with pytest.raises(TypeError):  # other TypeErrors are bugs and still surface
+        ClaudeJudge(client=FakeClient(error=TypeError("unexpected keyword"))).judge(c, child, parent, None)
 
 
 def test_key_types_must_match_in_sql_and_in_the_graph():
