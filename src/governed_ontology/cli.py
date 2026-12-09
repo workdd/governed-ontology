@@ -265,3 +265,21 @@ def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
     from .mcp_server import build
 
     build(dsn, graph, allow_propose).run()
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--port", type=int, default=8765, show_default=True)
+def dashboard(dsn: str, graph: str, port: int) -> None:
+    """Open a read-only dashboard on 127.0.0.1, as the DSN's own role."""
+    from .dashboard import serve
+
+    server = serve(dsn, graph, port)
+    click.echo(f"governed-ontology dashboard for {graph}: http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()

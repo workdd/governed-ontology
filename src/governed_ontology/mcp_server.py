@@ -19,6 +19,7 @@ from typing import Any
 import psycopg
 
 from . import db, governance
+from .policy import qi
 from .spec import Spec, SpecError, diff as spec_diff
 
 # Cypher clauses that write. The transaction is READ ONLY as well; this check
@@ -105,13 +106,17 @@ class Tools:
         return out
 
     def query(self, cypher: str, columns: list[str] | None = None, as_of: str | None = None,
-              max_rows: int = 200) -> dict[str, Any]:
-        """Run a read-only Cypher query as the current role."""
+              max_rows: int = 200, role: str | None = None) -> dict[str, Any]:
+        """Run a read-only Cypher query as the current role.
+
+        role is for the dashboard's "view as": SET LOCAL ROLE, which PostgreSQL
+        allows only for roles the login belongs to. The MCP tool never passes it.
+        """
         if _WRITE.search(_strip_comments(cypher)):
             raise ToolError("only read queries are allowed (no CREATE, MERGE, SET, DELETE or REMOVE)")
         columns = columns or ["result"]
-        if not all(_IDENT.match(c) for c in columns):
-            raise ToolError("column names must be plain identifiers")
+        if not all(_IDENT.match(c) for c in columns) or (role is not None and not _IDENT.match(role)):
+            raise ToolError("column and role names must be plain identifiers")
         if as_of is not None:
             try:
                 datetime.fromisoformat(as_of)
@@ -122,11 +127,15 @@ class Tools:
             try:
                 with conn.transaction():
                     conn.execute("SET TRANSACTION READ ONLY")
+                    if role is not None:
+                        conn.execute(f"SET LOCAL ROLE {qi(role)}")
                     if as_of is not None:
                         conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
                     rows = db.cypher(conn, self.graph, cypher, columns)
             except psycopg.errors.InsufficientPrivilege as e:
                 raise ToolError(f"permission denied: {e.diag.message_primary}") from e
+            except psycopg.errors.InvalidParameterValue as e:
+                raise ToolError(e.diag.message_primary or str(e)) from e
             except (psycopg.errors.SyntaxError, psycopg.errors.InvalidParameterValue,
                     psycopg.errors.DatatypeMismatch, psycopg.errors.UndefinedObject,
                     psycopg.errors.ReadOnlySqlTransaction, psycopg.errors.FeatureNotSupported) as e:
