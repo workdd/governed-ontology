@@ -23,8 +23,10 @@ reviews:
     auto_pause_after_reviewed_commits: 0
     drafts: false
     ignore_title_keywords: ["wip", "do not merge"]
-  # Lock files are skipped by default; review them so a lock-only PR still gets a review.
+  # Review everything. "**" keeps this from acting as an include-list; the lock
+  # pattern overrides the default that skips lock files.
   path_filters:
+    - "**"
     - "**/*.lock"
   path_instructions:
     - path: "src/governed_ontology/policy.py"
