@@ -192,13 +192,21 @@ REVOKE EXECUTE ON FUNCTION governed_ontology.governing(text), governed_ontology.
 -- value, so a spec is readable only by its proposer and by approvers (the owner, who
 -- applies, bypasses row security). Status, proposer and approvers stay countable
 -- through versions() for those who can read the version.
+-- whoever approved a version may still read it after the approvers change
+CREATE OR REPLACE FUNCTION governed_ontology.has_voted(g text, ver int, who name) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT EXISTS (SELECT 1 FROM governed_ontology.ontology_approval
+                 WHERE graph = g AND version = ver AND approver = who)
+$f$;
+
 ALTER TABLE governed_ontology.ontology_version ENABLE ROW LEVEL SECURITY;
 ALTER TABLE governed_ontology.ontology_approval ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS version_insert ON governed_ontology.ontology_version;
 CREATE POLICY version_insert ON governed_ontology.ontology_version FOR INSERT WITH CHECK (true);
 DROP POLICY IF EXISTS version_read ON governed_ontology.ontology_version;
 CREATE POLICY version_read ON governed_ontology.ontology_version FOR SELECT
-  USING (proposed_by = current_user OR governed_ontology.may_approve(graph, version, current_user));
+  USING (proposed_by = current_user OR governed_ontology.may_approve(graph, version, current_user)
+         OR governed_ontology.has_voted(graph, version, current_user));
 DROP POLICY IF EXISTS approval_insert ON governed_ontology.ontology_approval;
 CREATE POLICY approval_insert ON governed_ontology.ontology_approval FOR INSERT WITH CHECK (true);
 DROP POLICY IF EXISTS approval_read ON governed_ontology.ontology_approval;
@@ -265,9 +273,9 @@ def approve(conn: psycopg.Connection, graph: str, version: int, comment: str | N
 
 
 def status(conn: psycopg.Connection, graph: str, version: int) -> str:
-    row = conn.execute(
-        "SELECT status FROM governed_ontology.ontology_version WHERE graph = %s AND version = %s", (graph, version)
-    ).fetchone()
+    # through version_state: status is not secret, and the approver of a version that just
+    # changed the approvers may no longer be one of them
+    row = conn.execute("SELECT status FROM governed_ontology.version_state(%s, %s)", (graph, version)).fetchone()
     if not row:
         raise GovernanceError(f"no version {version} of {graph}")
     return row[0]
@@ -303,6 +311,21 @@ def label_shapes(conn: psycopg.Connection, graph: str) -> dict[str, dict]:
     except psycopg.errors.UndefinedFunction as e:
         raise GovernanceError("governance tables are not installed") from e
     return row[0] or {}
+
+
+def readable_spec(conn: psycopg.Connection, graph: str) -> Spec:
+    """The applied spec, or for a role that may not read it, the shapes of the labels it may read."""
+    try:
+        return applied_spec(conn, graph)
+    except GovernanceError:
+        v = applied_version(conn, graph)
+        if v is None:
+            raise
+    from .spec import _label_from_dict
+    spec = Spec(graph=graph, version=v, schema="")
+    for name, d in label_shapes(conn, graph).items():
+        spec.labels[name] = _label_from_dict(name, d)
+    return spec
 
 
 def lock(conn: psycopg.Connection, graph: str) -> None:

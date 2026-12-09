@@ -42,7 +42,9 @@ def test_a_reader_login_cannot_view_as_other_roles(served):  # noqa: F811
     m = d.matrix(roles=["sales", "finance"])
     rows = {r["role"]: r for r in m["rows"]}
     assert rows["sales"]["can_view_as"] and not rows["finance"]["can_view_as"]
-    assert rows["finance"]["cells"]["Payments"] == "n/a"
+    # a reader login gets the shapes of the labels it may read, not the whole spec
+    assert "Payments" not in m["labels"] and "Customers" in m["labels"]
+    assert rows["finance"]["cells"]["Customers"] == "n/a"
     with pytest.raises(DashboardError, match="permission denied"):
         d.query("MATCH (p:Payments) RETURN p", None, "finance", None)
 
