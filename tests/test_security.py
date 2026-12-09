@@ -334,3 +334,66 @@ def test_audit_reports_rows_it_cannot_verify(database):
         loader.load(conn, conn, spec, T1)
         res = [r for r in audit.run(conn, spec, ["sales_north"]) if r.probe == "label:Customers"][0]
         assert res.ok and res.unverifiable == 2 and "unverifiable=2" in str(res)
+
+
+def test_governance_tables_are_readable_only_by_proposer_and_approvers(database):
+    """A stored spec can carry an LLM's reason that repeats a comment or a sample value (#9)."""
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        spec, _ = drafted(conn)
+        spec.labels["Orders"].inferred = {"method": "llm_judged", "reason": "secret sample 4111"}
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, spec)
+
+        def visible(role):
+            with conn.transaction(), db.as_role(conn, role):
+                return conn.execute(
+                    "SELECT count(*) FROM governed_ontology.ontology_version WHERE spec::text LIKE '%%4111%%'"
+                ).fetchone()[0]
+
+        assert visible("editor") == 1    # its proposer
+        assert visible("reviewer") == 1  # an approver
+        assert visible("sales") == 0     # anyone else
+        for fn in ("governing('shopgraph')", "valid_votes('shopgraph', 1, '{}')"):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with conn.transaction(), db.as_role(conn, "sales"):
+                    conn.execute(f"SELECT * FROM governed_ontology.{fn}")
+
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            assert governance.approve(conn, "shopgraph", 1) == "certified"
+        with conn.transaction(), db.as_role(conn, "sales"):
+            assert conn.execute("SELECT count(*) FROM governed_ontology.ontology_approval").fetchone()[0] == 0
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+        # applying must not hand the spec-returning functions back to PUBLIC
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            with conn.transaction(), db.as_role(conn, "sales"):
+                conn.execute("SELECT * FROM governed_ontology.governing('shopgraph')")
+
+        # a reader still learns the shape of the labels it may read, and nothing else
+        with conn.transaction(), db.as_role(conn, "sales"):
+            shapes = governance.label_shapes(conn, "shopgraph")
+        assert "Customers" in shapes and "Payments" not in shapes
+        assert all("readers" not in d and "inferred" not in d for d in shapes.values())
+
+
+def test_label_shapes_need_a_role_the_session_can_use(database):
+    """Membership granted WITH INHERIT FALSE, SET FALSE gives no access, so it gives no shapes either."""
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        spec, _ = drafted(conn)
+        governance.propose(conn, spec)
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            governance.approve(conn, "shopgraph", 1)
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'lena') THEN "
+                     "CREATE ROLE lena LOGIN PASSWORD 'lena'; END IF; END $$")
+        conn.execute("GRANT finance TO lena WITH INHERIT FALSE, SET FALSE")
+    lena = "postgresql://lena:lena@" + database.split("@", 1)[1]
+    with psycopg.connect(lena, autocommit=True) as c:
+        with pytest.raises(psycopg.errors.RaiseException, match="cannot act as"):
+            c.execute("SELECT governed_ontology.label_shapes_for('shopgraph', 'finance')")
+        assert "Payments" not in (c.execute("SELECT governed_ontology.label_shapes('shopgraph')").fetchone()[0] or {})

@@ -81,6 +81,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f
   WHERE graph = g AND status = 'certified' ORDER BY version DESC LIMIT 1
 $f$;
 
+CREATE OR REPLACE FUNCTION governed_ontology.governing_version(g text) RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT version FROM governed_ontology.governing(g)
+$f$;
+
 -- votes that count: approvers who belong, now, to an approver role of the given policy
 CREATE OR REPLACE FUNCTION governed_ontology.valid_votes(g text, ver int, policy jsonb) RETURNS int
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
@@ -92,13 +97,28 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f
                 WHERE pg_has_role(who.oid, r.oid, 'MEMBER'))
 $f$;
 
+-- an approver role of the policy in force (or, before the first certification, of the
+-- version itself) that the given role belongs to. Takes the role as an argument because
+-- inside SECURITY DEFINER current_user is the owner; membership is public in pg_roles anyway.
+CREATE OR REPLACE FUNCTION governed_ontology.may_approve(g text, ver int, who name) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT EXISTS (
+    SELECT 1 FROM jsonb_array_elements_text(coalesce(
+             coalesce((SELECT spec FROM governed_ontology.governing(g)),
+                      (SELECT spec FROM governed_ontology.ontology_version WHERE graph = g AND version = ver))
+             ->'governance'->'approvers', '[]')) a(role)
+    JOIN pg_roles r ON r.rolname = a.role
+    JOIN pg_roles w ON w.rolname = who
+    WHERE pg_has_role(w.oid, r.oid, 'MEMBER'))
+$f$;
+
 CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
-DECLARE v record; gov record;
+DECLARE v record; gov int;
 BEGIN
   NEW.approver := current_user;
   NEW.decided_at := now();
-  SELECT * INTO v FROM governed_ontology.version_info(NEW.graph, NEW.version);
+  SELECT * INTO v FROM governed_ontology.version_state(NEW.graph, NEW.version);
   IF v.status IS NULL THEN
     RAISE EXCEPTION 'no version % of %', NEW.version, NEW.graph;
   END IF;
@@ -111,25 +131,22 @@ BEGIN
   -- who may approve comes from the policy in force (the certified version), not from
   -- the proposal: a proposal cannot name its own approvers. Only before a graph's
   -- first certification is a version approved under its own policy.
-  SELECT * INTO gov FROM governed_ontology.governing(NEW.graph);
-  IF gov.version IS NOT NULL AND gov.version >= NEW.version THEN
-    RAISE EXCEPTION 'version % of % is older than certified version %', NEW.version, NEW.graph, gov.version;
+  gov := governed_ontology.governing_version(NEW.graph);
+  IF gov IS NOT NULL AND gov >= NEW.version THEN
+    RAISE EXCEPTION 'version % of % is older than certified version %', NEW.version, NEW.graph, gov;
   END IF;
-  IF NOT EXISTS (
-      SELECT 1 FROM jsonb_array_elements_text(
-               coalesce(coalesce(gov.spec, v.spec)->'governance'->'approvers', '[]')
-             ) a(role)
-      JOIN pg_roles r ON r.rolname = a.role
-      WHERE pg_has_role(current_user, r.oid, 'MEMBER')) THEN
+  IF NOT governed_ontology.may_approve(NEW.graph, NEW.version, current_user) THEN
     RAISE EXCEPTION 'role % is not an approver of %', current_user, NEW.graph;
   END IF;
   RETURN NEW;
 END $f$;
 
-CREATE OR REPLACE FUNCTION governed_ontology.version_info(g text, ver int)
-RETURNS TABLE (status text, proposed_by text, spec jsonb)
+-- status and proposer only: a spec is readable only through the table and its policy
+DROP FUNCTION IF EXISTS governed_ontology.version_info(text, int);
+CREATE OR REPLACE FUNCTION governed_ontology.version_state(g text, ver int)
+RETURNS TABLE (status text, proposed_by text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT status, proposed_by, spec FROM governed_ontology.ontology_version WHERE graph = g AND version = ver
+  SELECT status, proposed_by FROM governed_ontology.ontology_version WHERE graph = g AND version = ver
 $f$;
 
 CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_certify() RETURNS trigger
@@ -168,6 +185,59 @@ REVOKE ALL ON governed_ontology.ontology_version, governed_ontology.ontology_app
 GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
 GRANT SELECT, INSERT ON governed_ontology.ontology_version, governed_ontology.ontology_approval TO PUBLIC;
 GRANT SELECT ON governed_ontology.apply_log TO PUBLIC;
+-- these return specs; only the owner's SECURITY DEFINER functions call them
+REVOKE EXECUTE ON FUNCTION governed_ontology.governing(text), governed_ontology.valid_votes(text, int, jsonb) FROM PUBLIC;
+
+-- A stored spec can carry an LLM's reason that repeats a column comment or a sample
+-- value, so a spec is readable only by its proposer and by approvers (the owner, who
+-- applies, bypasses row security). Status, proposer and approvers stay countable
+-- through versions() for those who can read the version.
+-- whoever approved a version may still read it after the approvers change
+CREATE OR REPLACE FUNCTION governed_ontology.has_voted(g text, ver int, who name) RETURNS boolean
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT EXISTS (SELECT 1 FROM governed_ontology.ontology_approval
+                 WHERE graph = g AND version = ver AND approver = who)
+$f$;
+
+ALTER TABLE governed_ontology.ontology_version ENABLE ROW LEVEL SECURITY;
+ALTER TABLE governed_ontology.ontology_approval ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS version_insert ON governed_ontology.ontology_version;
+CREATE POLICY version_insert ON governed_ontology.ontology_version FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS version_read ON governed_ontology.ontology_version;
+CREATE POLICY version_read ON governed_ontology.ontology_version FOR SELECT
+  USING (proposed_by = current_user OR governed_ontology.may_approve(graph, version, current_user)
+         OR governed_ontology.has_voted(graph, version, current_user));
+DROP POLICY IF EXISTS approval_insert ON governed_ontology.ontology_approval;
+CREATE POLICY approval_insert ON governed_ontology.ontology_approval FOR INSERT WITH CHECK (true);
+DROP POLICY IF EXISTS approval_read ON governed_ontology.ontology_approval;
+CREATE POLICY approval_read ON governed_ontology.ontology_approval FOR SELECT
+  USING (EXISTS (SELECT 1 FROM governed_ontology.ontology_version v
+                 WHERE v.graph = ontology_approval.graph AND v.version = ontology_approval.version));
+
+-- what a reader needs from the applied spec: the shape of the labels it may read,
+-- without readers lists or inference evidence. Callable for a role the session can act as.
+CREATE OR REPLACE FUNCTION governed_ontology.label_shapes_for(g text, who name) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE s jsonb;
+BEGIN
+  -- the session must be able to use or become the role, not merely be a member:
+  -- a membership granted WITH INHERIT FALSE, SET FALSE gives neither
+  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+    RAISE EXCEPTION 'session cannot act as %', who;
+  END IF;
+  SELECT v.spec INTO s FROM governed_ontology.ontology_version v
+    WHERE v.graph = g AND v.version = (SELECT max(version) FROM governed_ontology.apply_log WHERE graph = g);
+  IF s IS NULL THEN RETURN NULL; END IF;
+  RETURN coalesce((
+    SELECT jsonb_object_agg(e.key, e.value - 'inferred' - 'readers')
+    FROM jsonb_each(s->'labels') e
+    WHERE to_regclass(format('%I.%I', g, e.key)) IS NOT NULL
+      AND has_table_privilege(who, to_regclass(format('%I.%I', g, e.key)), 'SELECT')), '{}'::jsonb);
+END $f$;
+CREATE OR REPLACE FUNCTION governed_ontology.label_shapes(g text) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT governed_ontology.label_shapes_for(g, current_user)
+$f$;
 """
 
 
@@ -205,9 +275,9 @@ def approve(conn: psycopg.Connection, graph: str, version: int, comment: str | N
 
 
 def status(conn: psycopg.Connection, graph: str, version: int) -> str:
-    row = conn.execute(
-        "SELECT status FROM governed_ontology.ontology_version WHERE graph = %s AND version = %s", (graph, version)
-    ).fetchone()
+    # through version_state: status is not secret, and the approver of a version that just
+    # changed the approvers may no longer be one of them
+    row = conn.execute("SELECT status FROM governed_ontology.version_state(%s, %s)", (graph, version)).fetchone()
     if not row:
         raise GovernanceError(f"no version {version} of {graph}")
     return row[0]
@@ -232,8 +302,32 @@ def get_spec(conn: psycopg.Connection, graph: str, version: int) -> Spec:
         "SELECT spec FROM governed_ontology.ontology_version WHERE graph = %s AND version = %s", (graph, version)
     ).fetchone()
     if not row:
-        raise GovernanceError(f"no version {version} of {graph}")
+        raise GovernanceError(f"no version {version} of {graph} that this role may read")
     return Spec.from_dict(row[0])
+
+
+def label_shapes(conn: psycopg.Connection, graph: str) -> dict[str, dict]:
+    """Shapes of the applied labels the current role may read: what a reader may see of the spec."""
+    try:
+        row = conn.execute("SELECT governed_ontology.label_shapes(%s)", (graph,)).fetchone()
+    except psycopg.errors.UndefinedFunction as e:
+        raise GovernanceError("governance tables are not installed") from e
+    return row[0] or {}
+
+
+def readable_spec(conn: psycopg.Connection, graph: str) -> Spec:
+    """The applied spec, or for a role that may not read it, the shapes of the labels it may read."""
+    try:
+        return applied_spec(conn, graph)
+    except GovernanceError:
+        v = applied_version(conn, graph)
+        if v is None:
+            raise
+    from .spec import _label_from_dict
+    spec = Spec(graph=graph, version=v, schema="")
+    for name, d in label_shapes(conn, graph).items():
+        spec.labels[name] = _label_from_dict(name, d)
+    return spec
 
 
 def lock(conn: psycopg.Connection, graph: str) -> None:

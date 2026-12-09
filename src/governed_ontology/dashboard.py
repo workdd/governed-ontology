@@ -28,7 +28,7 @@ from . import audit as audit_mod
 from . import db, governance
 from .mcp_server import Tools, ToolError, _json
 from .policy import qi
-from .spec import Spec, diff as spec_diff
+from .spec import SpecError, Spec, diff as spec_diff
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = "X-Governed-Ontology"
@@ -63,8 +63,8 @@ class Data:
 
     def _spec(self, conn) -> Spec | None:
         try:
-            return governance.applied_spec(conn, self.graph)
-        except (governance.GovernanceError, psycopg.Error):
+            return governance.readable_spec(conn, self.graph)
+        except (governance.GovernanceError, psycopg.Error, SpecError):
             return None
 
     def _count(self, conn, label: str, edge: bool, role: str | None, at: datetime | None) -> int | None:
@@ -118,6 +118,9 @@ class Data:
         with db.connect(self.dsn) as conn:
             spec = self._spec(conn)
         names = {r for l in (spec.labels.values() if spec else []) for r in l.readers}
+        if not names:  # a plain reader gets no reader lists: offer the roles it can act as
+            who = self.tools.whoami()
+            names = {who["user"], *who["member_of"]}
         return sorted(names)
 
     def matrix(self, roles: list[str] | None = None, as_of: str | None = None,

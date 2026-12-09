@@ -20,7 +20,7 @@ import psycopg
 
 from . import db, governance
 from .policy import qi
-from .spec import Spec, SpecError, diff as spec_diff
+from .spec import Spec, SpecError, _label_from_dict, diff as spec_diff
 
 # Cypher clauses that write. The transaction is READ ONLY as well; this check
 # gives a clear message before the query reaches the database.
@@ -89,13 +89,14 @@ class Tools:
                 (self.graph,),
             ).fetchall()
             try:
-                spec = governance.applied_spec(conn, self.graph)
-            except (governance.GovernanceError, psycopg.Error):
-                spec = None
+                # only the shapes of labels this role may read: a reader cannot read the spec itself
+                shapes = {n: _label_from_dict(n, d) for n, d in governance.label_shapes(conn, self.graph).items()}
+            except (governance.GovernanceError, psycopg.Error, SpecError):
+                shapes = {}
         out = []
         for name, kind in rows:
             item: dict[str, Any] = {"label": name, "kind": "edge" if kind == "e" else "vertex"}
-            l = spec.labels.get(name) if spec else None
+            l = shapes.get(name)
             if l is not None:
                 item["properties"] = list(l.properties) or None
                 if l.is_edge:
