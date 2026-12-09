@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://storage.googleapis.com/coderabbit_public_assets/schema.v2.json
+# CodeRabbit reviews every pull request. CI already runs the test suite against
+# a real PostgreSQL + AGE container, so the review is pointed at what tests do
+# not catch: access-control holes, governance bypasses and data correctness.
+language: en-US
+tone_instructions: >-
+  Be concise and technical. Rank security and correctness above style.
+  Say which Cypher path or role could see a row it should not, if any.
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  collapse_walkthrough: true
+  assess_linked_issues: true
+  related_issues: true
+  related_prs: true
+  poem: false
+  in_progress_fortune: false
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    auto_pause_after_reviewed_commits: 0
+    drafts: false
+    ignore_title_keywords: ["wip", "do not merge"]
+  # Review everything. "**" keeps this from acting as an include-list; the lock
+  # pattern overrides the default that skips lock files.
+  path_filters:
+    - "**"
+    - "**/*.lock"
+  path_instructions:
+    - path: "src/governed_ontology/policy.py"
+      instructions: >-
+        This file generates the row-level security for AGE graphs. Check every
+        change against the leak paths in README "Why the access policy is
+        generated": unlabeled MATCH via the parent tables, edges with a hidden
+        endpoint, variable-length paths and graph stats through the global graph
+        cache. Helper functions must keep a pinned search_path. Access decisions
+        must use role membership, never a session setting.
+    - path: "src/governed_ontology/governance.py"
+      instructions: >-
+        Approval rules are enforced by triggers. Look for any way a client could
+        forge the proposer or approver, approve its own version, update the
+        version table directly, or shadow catalog functions via search_path.
+    - path: "src/governed_ontology/loader.py"
+      instructions: >-
+        Valid-time history: at any instant there must be exactly one version per
+        key, and edges must connect versions valid at the same instant. Check
+        closing, re-pointing of edges and the forward-only load rule.
+    - path: "src/governed_ontology/{infer,judge}.py"
+      instructions: >-
+        Inferred relations must never be accepted on missing evidence: errors,
+        refusals or unreadable judge answers reject. Source values must not be
+        sent to an LLM unless send_samples is set.
+    - path: "tests/**"
+      instructions: >-
+        Integration tests run against a real AGE container. Prefer a test that
+        reproduces an attack or leak over one that only checks the happy path.
+
+chat:
+  auto_reply: true
