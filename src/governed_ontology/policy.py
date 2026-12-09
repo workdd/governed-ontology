@@ -100,7 +100,10 @@ def _revoke_all_grantees(schema: str, table: str) -> str:
              AND grantee <> (SELECT pg_get_userbyid(c.relowner) FROM pg_class c
                              JOIN pg_namespace n ON n.oid = c.relnamespace
                              WHERE n.nspname = {ql(schema)} AND c.relname = {ql(table)})
-  LOOP EXECUTE format('REVOKE SELECT ON %I.%I FROM %I', {ql(schema)}, {ql(table)}, g); END LOOP;
+  LOOP
+    IF g = 'PUBLIC' THEN EXECUTE format('REVOKE SELECT ON %I.%I FROM PUBLIC', {ql(schema)}, {ql(table)});
+    ELSE EXECUTE format('REVOKE SELECT ON %I.%I FROM %I', {ql(schema)}, {ql(table)}, g); END IF;
+  END LOOP;
 END $r$;"""
 
 
@@ -152,18 +155,22 @@ def render(spec: Spec, transaction: bool = True) -> str:
     )
 
     out.append("-- labels of this graph that the spec no longer lists: retire them")
-    listed = ", ".join(ql(n) for n in sorted(spec.labels)) or "NULL"
+    listed = ", ".join(ql(n) for n in sorted(spec.labels))
+    unlisted = f"AND lb.name NOT IN ({listed})" if listed else ""  # no labels: retire them all
     out.append(f"""DO $r$ DECLARE l text; who text; BEGIN
   FOR l IN SELECT lb.name FROM ag_catalog.ag_label lb JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph
            WHERE gr.name = {ql(g)} AND lb.name NOT IN ('_ag_label_vertex', '_ag_label_edge')
-             AND lb.name NOT IN ({listed})
+             {unlisted}
   LOOP
     FOR who IN SELECT DISTINCT grantee FROM information_schema.role_table_grants
              WHERE table_schema = {ql(g)} AND table_name = l AND privilege_type = 'SELECT'
                AND grantee <> (SELECT pg_get_userbyid(c.relowner) FROM pg_class c
                                JOIN pg_namespace n ON n.oid = c.relnamespace
                                WHERE n.nspname = {ql(g)} AND c.relname = l)
-    LOOP EXECUTE format('REVOKE SELECT ON %I.%I FROM %I', {ql(g)}, l, who); END LOOP;
+    LOOP
+      IF who = 'PUBLIC' THEN EXECUTE format('REVOKE SELECT ON %I.%I FROM PUBLIC', {ql(g)}, l);
+      ELSE EXECUTE format('REVOKE SELECT ON %I.%I FROM %I', {ql(g)}, l, who); END IF;
+    END LOOP;
     EXECUTE format('ALTER TABLE %I.%I ENABLE ROW LEVEL SECURITY', {ql(g)}, l);
     EXECUTE format('DROP POLICY IF EXISTS governed_ontology_read ON %I.%I', {ql(g)}, l);
     EXECUTE format('CREATE POLICY governed_ontology_read ON %I.%I FOR SELECT USING (false)', {ql(g)}, l);
@@ -174,8 +181,22 @@ END $r$;""")
         "-- variable-length paths and graph stats read the global graph cache, which ignores RLS:\n"
         "-- only roles some graph trusts may run them (database-wide); everyone else loses EXECUTE"
     )
-    roles_sql = ", ".join(f"({ql(g)}, {ql(r)})" for r in spec.vle_roles)
+    roles_sql = ", ".join(f"({ql(g)}, {ql(r)})" for r in sorted(set(spec.vle_roles)))
     out.append(f"DELETE FROM governed_ontology.vle_grant WHERE graph = {ql(g)};")
+    # other graphs keep their trust: register what their applied specs say before revoking
+    # anything (the registry starts empty on upgrade), and forget graphs that no longer exist
+    out.append(f"""DO $r$ BEGIN
+  IF to_regclass('governed_ontology.apply_log') IS NOT NULL THEN
+    INSERT INTO governed_ontology.vle_grant (graph, role)
+    SELECT v.graph, r FROM governed_ontology.ontology_version v
+    JOIN (SELECT graph, max(version) AS version FROM governed_ontology.apply_log GROUP BY graph) a USING (graph, version)
+    CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(v.spec->'policy'->'vle_roles', '[]')) r
+    WHERE v.graph <> {ql(g)}
+    ON CONFLICT DO NOTHING;
+  END IF;
+  DELETE FROM governed_ontology.vle_grant
+  WHERE graph <> {ql(g)} AND graph NOT IN (SELECT name FROM ag_catalog.ag_graph);
+END $r$;""")
     if roles_sql:
         out.append(f"INSERT INTO governed_ontology.vle_grant (graph, role) VALUES {roles_sql};")
     out.append(
@@ -188,7 +209,7 @@ END $r$;""")
                JOIN pg_roles r ON r.oid = a.grantee
                WHERE p.oid = f AND a.privilege_type = 'EXECUTE' AND a.grantee <> o
                  AND r.rolname NOT IN (SELECT role FROM governed_ontology.vle_grant)
-    LOOP EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', f, who); END LOOP;
+    LOOP EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', f, who); END LOOP;  -- PUBLIC was revoked above
     FOR who IN SELECT DISTINCT role FROM governed_ontology.vle_grant
     LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, who); END LOOP;
   END LOOP;

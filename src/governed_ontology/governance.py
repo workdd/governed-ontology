@@ -74,16 +74,27 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f
   SELECT coalesce(max(version), 0) FROM governed_ontology.ontology_version WHERE graph = g
 $f$;
 
-CREATE OR REPLACE FUNCTION governed_ontology.governing_spec(g text, ver int) RETURNS jsonb
+-- the policy in force: the certified version (there is at most one); NULL before the first certification
+CREATE OR REPLACE FUNCTION governed_ontology.governing(g text) RETURNS TABLE (version int, spec jsonb)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT spec FROM governed_ontology.ontology_version
-  WHERE graph = g AND version < ver AND status IN ('certified', 'superseded')
-  ORDER BY version DESC LIMIT 1
+  SELECT version, spec FROM governed_ontology.ontology_version
+  WHERE graph = g AND status = 'certified' ORDER BY version DESC LIMIT 1
+$f$;
+
+-- votes that count: approvers who belong, now, to an approver role of the given policy
+CREATE OR REPLACE FUNCTION governed_ontology.valid_votes(g text, ver int, policy jsonb) RETURNS int
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT count(*)::int FROM governed_ontology.ontology_approval a
+  JOIN pg_roles who ON who.rolname = a.approver
+  WHERE a.graph = g AND a.version = ver
+    AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(coalesce(policy->'governance'->'approvers', '[]')) x(role)
+                JOIN pg_roles r ON r.rolname = x.role
+                WHERE pg_has_role(who.oid, r.oid, 'MEMBER'))
 $f$;
 
 CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_check() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
-DECLARE v record;
+DECLARE v record; gov record;
 BEGIN
   NEW.approver := current_user;
   NEW.decided_at := now();
@@ -97,12 +108,16 @@ BEGIN
   IF v.proposed_by = current_user THEN
     RAISE EXCEPTION 'the proposer cannot approve their own version';
   END IF;
-  -- who may approve comes from the policy already in force (the newest version
-  -- ever certified), not from the proposal: a proposal cannot name its own approvers.
-  -- Only the first version of a graph is approved under its own policy.
+  -- who may approve comes from the policy in force (the certified version), not from
+  -- the proposal: a proposal cannot name its own approvers. Only before a graph's
+  -- first certification is a version approved under its own policy.
+  SELECT * INTO gov FROM governed_ontology.governing(NEW.graph);
+  IF gov.version IS NOT NULL AND gov.version >= NEW.version THEN
+    RAISE EXCEPTION 'version % of % is older than certified version %', NEW.version, NEW.graph, gov.version;
+  END IF;
   IF NOT EXISTS (
       SELECT 1 FROM jsonb_array_elements_text(
-               coalesce(governed_ontology.governing_spec(NEW.graph, NEW.version), v.spec)->'governance'->'approvers'
+               coalesce(coalesce(gov.spec, v.spec)->'governance'->'approvers', '[]')
              ) a(role)
       JOIN pg_roles r ON r.rolname = a.role
       WHERE pg_has_role(current_user, r.oid, 'MEMBER')) THEN
@@ -119,14 +134,17 @@ $f$;
 
 CREATE OR REPLACE FUNCTION governed_ontology.tg_approval_certify() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
-DECLARE need int; have int;
+DECLARE need int; have int; proposed jsonb; policy jsonb;
 BEGIN
+  SELECT spec INTO proposed FROM governed_ontology.ontology_version WHERE graph = NEW.graph AND version = NEW.version;
+  SELECT g.spec INTO policy FROM governed_ontology.governing(NEW.graph) g;
+  policy := coalesce(policy, proposed);
   -- the stricter of the policy in force and the proposed one
-  SELECT greatest(coalesce((spec->'governance'->>'min_approvals')::int, 1),
-                  coalesce((governed_ontology.governing_spec(NEW.graph, NEW.version)->'governance'->>'min_approvals')::int, 1))
-    INTO need
-    FROM governed_ontology.ontology_version WHERE graph = NEW.graph AND version = NEW.version;
-  SELECT count(*) INTO have FROM governed_ontology.ontology_approval WHERE graph = NEW.graph AND version = NEW.version;
+  need := greatest(coalesce((proposed->'governance'->>'min_approvals')::int, 1),
+                   coalesce((policy->'governance'->>'min_approvals')::int, 1));
+  -- count only votes the policy in force still accepts: a vote cast under an older
+  -- policy by someone it no longer names does not count
+  have := governed_ontology.valid_votes(NEW.graph, NEW.version, policy);
   IF have >= need THEN
     UPDATE governed_ontology.ontology_version SET status = 'superseded'
       WHERE graph = NEW.graph AND status = 'certified' AND version < NEW.version;

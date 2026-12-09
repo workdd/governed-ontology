@@ -214,6 +214,18 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     _close(graph_conn, g, label.name, gid, props, at)
                     stats.bump("closed", label.name)
 
+        # labels the spec no longer lists: their open versions end at this load; history stays
+        for name, kind in graph_conn.execute(
+            """SELECT lb.name, lb.kind FROM ag_catalog.ag_label lb JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph
+               WHERE gr.name = %s AND lb.name NOT IN ('_ag_label_vertex', '_ag_label_edge')""", (g,)
+        ).fetchall():
+            if name in spec.labels:
+                continue
+            gone = Label(name=name, kind="edge" if kind == "e" else "vertex", table="")
+            for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
+                _close(graph_conn, g, name, gid, props, at)
+                stats.bump("retired", name)
+
         graph_conn.execute(
             "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",
             (g, as_of, ontology_version, json.dumps(stats.as_dict())),

@@ -197,3 +197,140 @@ def test_audit_expects_from_the_spec_not_from_the_database(database):
                         WHERE ag_catalog.agtype_access_operator(properties, '"name"') = '"Brook"'""")
         leaks = [r for r in audit.run(conn, spec, ["sales_north"]) if not r.ok]
         assert any(r.probe == "label:Customers" for r in leaks)
+
+
+def test_empty_spec_retires_every_label(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        empty = Spec.from_dict(spec.to_dict())
+        empty.version, empty.labels = 2, {}
+        apply_spec(conn, empty)
+        assert ids(conn, "graph_admin", "shopgraph", "MATCH (n) RETURN n") == []
+
+
+def test_public_grant_on_a_retired_label_is_revoked(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        conn.execute('GRANT SELECT ON shopgraph."Reviews" TO PUBLIC')
+        v2 = Spec.from_dict(spec.to_dict())
+        v2.version = 2
+        del v2.labels["Reviews"]
+        apply_spec(conn, v2)  # must not fail on the PUBLIC pseudo-role
+        assert not conn.execute("SELECT has_table_privilege('public', 'shopgraph.\"Reviews\"', 'SELECT')").fetchone()[0]
+
+
+def test_duplicate_vle_roles_apply(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        spec.vle_roles = ["graph_admin", "graph_admin"]
+        apply_spec(conn, spec)
+        assert can_run_vle(conn, "graph_admin")
+
+
+def test_applying_one_graph_keeps_another_graphs_trusted_roles(database):
+    """Upgrade path: the registry starts empty, other graphs' applied specs fill it."""
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        other, _ = drafted(conn)
+        other.graph, other.vle_roles = "othergraph", ["support"]
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, other)
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            governance.approve(conn, "othergraph", 1)
+        apply_spec(conn, other)
+        governance.record_apply(conn, other)
+        conn.execute("DELETE FROM governed_ontology.vle_grant")  # as after an upgrade
+        assert can_run_vle(conn, "support")
+
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        assert can_run_vle(conn, "support")  # othergraph still trusts it
+
+        # a graph that no longer exists stops vouching for its roles
+        conn.execute("SELECT ag_catalog.drop_graph('othergraph', true)")
+        apply_spec(conn, spec)
+        assert not can_run_vle(conn, "support")
+
+
+def test_retired_label_rows_end_at_the_next_load(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        v2 = Spec.from_dict(spec.to_dict())
+        v2.version = 2
+        del v2.labels["Reviews"]
+        stats = loader.load(conn, conn, v2, T2)
+        assert stats.as_dict()["retired"] == {"Reviews": 4}
+        open_rows = conn.execute(
+            """SELECT count(*) FROM shopgraph."Reviews"
+               WHERE ag_catalog.agtype_access_operator(properties, '"_valid_to"') IS NULL""").fetchone()[0]
+        assert open_rows == 0
+
+
+def test_stale_proposal_cannot_be_certified_after_a_newer_one(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        spec, _ = drafted(conn)
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, spec)
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            governance.approve(conn, "shopgraph", 1)
+        v2, v3 = Spec.from_dict(spec.to_dict()), Spec.from_dict(spec.to_dict())
+        v2.version, v3.version = 2, 3
+        for v in (v2, v3):
+            with conn.transaction(), db.as_role(conn, "editor"):
+                governance.propose(conn, v)
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            assert governance.approve(conn, "shopgraph", 3) == "certified"
+        with pytest.raises(governance.GovernanceError, match="older than certified version 3"):
+            with conn.transaction(), db.as_role(conn, "reviewer"):
+                governance.approve(conn, "shopgraph", 2)
+
+
+def test_votes_from_a_removed_approver_do_not_count(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        governance.install(conn)
+        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer2') THEN "
+                     "CREATE ROLE reviewer2 NOLOGIN; END IF; "
+                     "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'second_owner') THEN "
+                     "CREATE ROLE second_owner NOLOGIN; END IF; END $$")
+        conn.execute("GRANT second_owner TO reviewer2")
+        spec, _ = drafted(conn)
+        spec.approvers, spec.min_approvals = ["ontology_owner", "second_owner"], 2
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, spec)
+        for r in ("reviewer", "reviewer2"):
+            with conn.transaction(), db.as_role(conn, r):
+                governance.approve(conn, "shopgraph", 1)
+        v2 = Spec.from_dict(spec.to_dict())
+        v2.version = 2
+        with conn.transaction(), db.as_role(conn, "editor"):
+            governance.propose(conn, v2)
+        with conn.transaction(), db.as_role(conn, "reviewer2"):
+            assert governance.approve(conn, "shopgraph", 2) == "review"
+        conn.execute("REVOKE second_owner FROM reviewer2")  # reviewer2 leaves the approver role
+        with conn.transaction(), db.as_role(conn, "reviewer"):
+            assert governance.approve(conn, "shopgraph", 2) == "review"  # one valid vote of two
+
+
+def test_audit_reports_rows_it_cannot_verify(database):
+    from governed_ontology import audit
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        spec.labels["Customers"].properties = [p for p in spec.labels["Customers"].properties if p != "region"]
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        res = [r for r in audit.run(conn, spec, ["sales_north"]) if r.probe == "label:Customers"][0]
+        assert res.ok and res.unverifiable == 2 and "unverifiable=2" in str(res)
