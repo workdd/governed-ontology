@@ -242,8 +242,29 @@ def test_key_less_table_references_become_one_edge():
     assert (e.from_label, e.to_label, e.from_columns, e.to_columns) == ("Hero", "Power", ["hero_id"], ["power_id"])
     assert e.properties == ["level"] and e.inferred["junction"]
     assert not any(w.startswith("hero_power:") for w in warnings)
-    assert any(w.startswith("log: no primary key and 1 inferred") for w in warnings)
+    assert any(w.startswith("log: no primary key and 1 reference") for w in warnings)
 
+
+def test_key_less_table_counts_declared_and_inferred_references():
+    from governed_ontology.introspect import ForeignKey
+    from governed_ontology.spec import _evidence_str
+    tables = {
+        "hero": _t("hero", {"id": "integer"}, ["id"]),
+        "power": _t("power", {"id": "integer"}, ["id"]),
+        "hero_power": Table("hero_power", ["hero_id", "power_id"], [],
+                            [ForeignKey("f", ["hero_id"], "hero", ["id"])],
+                            column_types={"hero_id": ("integer", "N"), "power_id": ("integer", "N")}),
+    }
+    spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
+    got = infer.find_candidates(tables, value_only=False)
+    assert {(c.child, c.column) for c in got} == {("hero_power", "power_id")}  # the declared one is not guessed
+    for c in got:
+        c.accepted = True
+    assert infer.add_to_spec(spec, tables, got, warnings) == ["HEROPOWER"]
+    e = spec.labels["HEROPOWER"]
+    assert (e.from_label, e.from_columns, e.to_label, e.to_columns) == ("Hero", ["hero_id"], "Power", ["power_id"])
+    assert e.properties == [] and e.inferred["from"] == {"method": "declared"}
+    assert _evidence_str(e.inferred).startswith("junction (from: method=declared; to: method=name_rule")
 
 def test_declared_junction_table_is_drafted_as_an_edge():
     from governed_ontology.introspect import ForeignKey

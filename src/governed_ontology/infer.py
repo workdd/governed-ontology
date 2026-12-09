@@ -382,34 +382,51 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
     for c in cands:
         if c.accepted and c.child not in by_table:
             junction.setdefault(c.child, []).append(c)
-    for table, refs in junction.items():
+    drafted = {l.table for l in spec.edges()}
+    for table, inferred in junction.items():
         t = tables.get(table)
-        ends = [(by_table.get(r.parent), r) for r in refs]
-        if t is None or len(refs) != 2 or any(v is None for v, _ in ends):
+        if t is None:
+            continue
+        if table in drafted:  # already an edge from its two declared foreign keys
             if warnings is not None:
-                warnings.append(f"{table}: no primary key and {len(refs)} inferred reference(s) to vertices; "
+                warnings.append(f"{table}: already an edge from its declared foreign keys; "
+                                f"{len(inferred)} inferred reference(s) not added")
+            continue
+        # declared and inferred references together: (columns, parent label, parent columns, evidence)
+        refs = []
+        for fk in t.foreign_keys:
+            v = by_table.get(fk.ref_table)
+            if v is not None and set(fk.ref_columns) == set(v.key):
+                cols = dict(zip(fk.ref_columns, fk.columns))
+                refs.append(([cols[k] for k in v.key], v, list(v.key), None))
+            else:
+                refs.append((list(fk.columns), None, list(fk.ref_columns), None))
+        for r in inferred:
+            refs.append((list(r.columns), by_table.get(r.parent), list(r.parent_columns), r.evidence()))
+        if len(refs) != 2 or any(v is None for _, v, _, _ in refs):
+            if warnings is not None:
+                warnings.append(f"{table}: no primary key and {len(refs)} reference(s) to vertices; "
                                 "only a table that references exactly two becomes an edge, skipped")
             continue
-        (a, ra), (b, rb) = ends
-        if list(ra.parent_columns) != list(a.key) or list(rb.parent_columns) != list(b.key):
+        (ca, a, pa, ea), (cb, b, pb, eb) = refs
+        if pa != list(a.key) or pb != list(b.key):
             if warnings is not None:
                 warnings.append(f"{table}: references a unique key, not a primary key; skipped")
             continue
         name = label_name(table).upper()
         while name in spec.labels:
             name += "_"
-        used = set(ra.columns) | set(rb.columns)
         spec.labels[name] = Label(
             name=name,
             kind="edge",
             table=table,
             readers=sorted(t.readers),
-            properties=[c for c in t.columns if c not in used],
+            properties=[c for c in t.columns if c not in set(ca) | set(cb)],
             from_label=a.name,
             to_label=b.name,
-            from_columns=list(ra.columns),
-            to_columns=list(rb.columns),
-            inferred={"junction": True, "from": ra.evidence(), "to": rb.evidence()},
+            from_columns=ca,
+            to_columns=cb,
+            inferred={"junction": True, "from": ea or {"method": "declared"}, "to": eb or {"method": "declared"}},
         )
         added.append(name)
         if warnings is not None:  # the draft skipped it for lacking a primary key; it is an edge now
