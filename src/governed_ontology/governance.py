@@ -220,7 +220,9 @@ CREATE OR REPLACE FUNCTION governed_ontology.label_shapes_for(g text, who name) 
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE s jsonb;
 BEGIN
-  IF NOT pg_has_role(session_user, who, 'MEMBER') THEN
+  -- the session must be able to use or become the role, not merely be a member:
+  -- a membership granted WITH INHERIT FALSE, SET FALSE gives neither
+  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   SELECT v.spec INTO s FROM governed_ontology.ontology_version v

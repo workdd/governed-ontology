@@ -118,6 +118,9 @@ class Data:
         with db.connect(self.dsn) as conn:
             spec = self._spec(conn)
         names = {r for l in (spec.labels.values() if spec else []) for r in l.readers}
+        if not names:  # a plain reader gets no reader lists: offer the roles it can act as
+            who = self.tools.whoami()
+            names = {who["user"], *who["member_of"]}
         return sorted(names)
 
     def matrix(self, roles: list[str] | None = None, as_of: str | None = None,

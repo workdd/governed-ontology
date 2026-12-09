@@ -72,7 +72,11 @@ CREATE TABLE IF NOT EXISTS governed_ontology.vle_grant (
 REVOKE ALL ON governed_ontology.vle_grant FROM PUBLIC;
 
 GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA governed_ontology TO PUBLIC;
+-- only the policy helpers: a blanket grant on the schema would also reopen the governance
+-- functions that return specs (governing, valid_votes), which governance.install revokes
+GRANT EXECUTE ON FUNCTION governed_ontology.prop(ag_catalog.agtype, text), governed_ontology.as_of(),
+  governed_ontology.acl_ok(ag_catalog.agtype), governed_ontology.valid_at(ag_catalog.agtype, timestamptz),
+  governed_ontology.row_ok(ag_catalog.agtype) TO PUBLIC;
 """
 
 
