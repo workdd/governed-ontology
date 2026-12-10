@@ -245,6 +245,43 @@ To see all of this on the synthetic shop in one command, on a fresh database: `e
 
 **View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
+### Demo scenarios
+
+The demo loads the synthetic shop four times, one change each month:
+
+| Load | Change in the source |
+| --- | --- |
+| 2026-01-01 | first load |
+| 2026-02-01 | customer Cyd moves from north to south; Ada places order 103 |
+| 2026-03-01 | Brook's order 101 is cancelled: it and its payment are deleted |
+| 2026-04-01 | Ada is renamed "Ada L." |
+
+Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live.
+
+**Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
+
+**Valid time (`as_of`): a customer changes region.** In January Cyd is in sales_north's view; from February in sales_south's. The row ACL is checked against the version of that time.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></a></p>
+
+**Valid time: one role, four months.** sales_south's orders in the middle of each month: Brook's order 101 in January, Cyd's order 102 joins in February, order 101 is gone from March.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="Four columns, January to April, for sales_south: order 101 and then 102, then only 102" width="100%"></a></p>
+
+**Valid time: a deleted row stays in the past.** Deleting order 101 and its payment from the source closes their versions instead of erasing them: as of February finance still sees both, as of March they are gone.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="Two columns for finance: in February payments 1000 and 1001 point to orders 100 and 101; in March only 1000 and 100 remain" width="100%"></a></p>
+
+**Valid time: a property changes.** The April load writes a new version of the same customer: as of March the old name answers, as of April the new one.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="Two columns for sales_north: Ada in March, Ada L. in April, with the same orders" width="100%"></a></p>
+
+**Transaction time (`known_at`).** The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Each column reproduces what a report run at that moment showed.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada and Cyd's order 102; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
+
 ## Use it from an agent (MCP)
 
 `governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
