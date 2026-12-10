@@ -18,36 +18,15 @@
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
 
-## 与 NVIDIA Auto Ontology 的对比
+## 为什么需要
 
-两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
+只在 AGE 的标签表上开启行级安全是不够的。在 PostgreSQL 16 和 AGE 1.6.0 上实测，无权查看某行的角色仍可以通过以下路径访问到它：
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 上每个声明的外键按哪个工具找到着色" width="100%"></p>
+- **不带标签的 `MATCH (n)`。** 它读取父表 `_ag_label_vertex`，标签表上的策略在这里不生效。
+- **`MATCH ()-[e]->()`。** 它读取父边表，一端被隐藏的边仍会返回该顶点的 id。
+- **变长路径和图统计**（`[*2]`、`vertex_stats`、`age_graph_stats`）。它们读取 AGE 的全局图缓存，该缓存忽略行级安全，因此路径会穿过隐藏的顶点。
 
-- 在 73 个声明的键中，两个工具都找到 50 个。只有 governed-ontology 找到的 14 个，只有 Auto Ontology 找到的 4 个（都在 card_games），两者都漏掉 5 个。合计 64 对 54。
-- 错误的边：governed-ontology 5 条，Auto Ontology 7 条。governed-ontology 的 5 条全部也是 Auto Ontology 提出的边，例如 `tags.wikipostid -> posts.id`：实际存在引用但 BIRD 没有声明，所以两者都算错。
-- LLM 调用：10 次对 388 次。不过 Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
-
-把同一比较画成 codebase_community 的图（所有数据库：[bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)）：
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 表图，每个键按哪个工具找到着色" width="100%"></p>
-
-- 指向 `users` 的键两个工具都找到了。指向 `posts` 的键中，Auto Ontology 漏掉了包括自引用 `posts.parentid` 在内的 4 个；governed-ontology 找到全部 13 个。
-- 其他方法：每张表调用一次的 `--llm-propose`（68 次）多找到一个键，recall 0.89；加上 LLM 判定（`--llm`）多调用 367 次，找到的仍是同样的 64 个。各方法的 precision、recall、F1：[bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
-- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后测量，代码中没有命名规则。Auto Ontology 结果是之前的运行，没有重新运行。
-
-方法、注意事项和复现命令：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
-
-| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
-| --- | --- | --- |
-| 用途 | 为 text-to-SQL 智能体提供上下文：术语、映射、指标、血缘 | 由 PostgreSQL 强制执行访问权限和历史的图谱 |
-| 关系 | 模型提出外键候选，经数据确认后保留 | 由 LLM 读取一次的模式命名约定，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
-| 访问权限 | MCP 调用以应用中已登录用户的权限运行 | 每个标签上的 GRANT、行级安全和行 ACL，由 `audit` 按角色检查 |
-| 时间 | README 中未说明 | 每一行都有有效时间版本；`as_of` 可读取任意过去时刻 |
-| 变更审核 | 专家在 UI 或 API 中认证术语 | 规格版本由不同的数据库角色提出和批准，由触发器强制执行 |
-| 运行形态 | Web 应用、后端、采集和 MCP 服务 | 连接到你的数据库的一个 Python 包 |
-
-当智能体需要通过 SQL 回答业务问题时，请使用 Auto Ontology。当图谱必须只向每个用户展示其有权查看的内容，并且按其询问的时间点展示时，请使用 governed-ontology。
+governed-ontology 生成策略封住前两条路径，收回第三条路径背后函数的执行权限，并由 `audit` 以已批准规格中的每个读者角色查询图谱，与规格允许的范围比对（其他角色用 `--role` 添加）。测量结果：[为什么要生成访问策略](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)。
 
 ## 功能
 
@@ -55,10 +34,14 @@
 | --- | --- |
 | **从源数据生成本体** | 表成为顶点标签，外键成为边标签，源数据库的 `SELECT` 授权成为每个标签的读者。 |
 | **无人声明的关系** | 没有外键却引用另一张表的列，按模式自身的命名约定（由 Claude 读取一次或由你编写）找出并用数据确认；名称看不出含义的列可以交给 Claude 判定。每条推断出的边都带着证据进入审核。 |
-| **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 |
+| **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 建立索引后，在 2,000 个客户和 10,000 个订单上，读者查询单个客户只需 5 ms（[限制](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)）。 |
 | **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
 | **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
 | **泄露审计** | `audit` 以每个角色的身份查询图谱，与已批准规格允许的范围比较，并报告规格中未列出的授权。 |
+
+## 在 LLM 智能体中使用
+
+`governed-ontology mcp` 为 Claude Code、Claude Desktop、Cursor 或任何 MCP 客户端提供图谱。它以一个数据库用户登录且从不切换角色，因此限制在 PostgreSQL 中，而不在提示词里：即使智能体被诱导去查询隐藏的行，也会和该用户一样得到权限错误或空结果。查询是只读 Cypher，`as_of` 让智能体可以回答过去的问题。配置方法：[在智能体中使用](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp)。
 
 ## 快速开始
 
@@ -80,46 +63,44 @@ governed-ontology audit --graph shopgraph                                       
 
 使用合成商店数据库的五分钟演练见[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)。
 
-## 在仪表盘中查看
+## 在线演示
 
-**在线演示：[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**。这是 CI 在全新的 PostgreSQL 和 AGE 上运行 `examples/shop/demo.sh` 后重新生成的静态副本。页面上的每个答案都来自数据库；角色和时间按场景固定。想改动就自己运行脚本。
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `examples/shop/demo.sh` 重新生成。
 
-演示每月加载一次合成商店，共四次：
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
 
-| 加载 | 源数据的变化 |
-| --- | --- |
-| 2026-01-01 | 首次加载 |
-| 2026-02-01 | 客户 Cyd 从 north 移到 south；Ada 下了订单 103 |
-| 2026-03-01 | Brook 的订单 101 被取消：订单和付款从源数据中删除 |
-| 2026-04-01 | Ada 改名为 "Ada L." |
+每个场景展示什么，以及如何在自己的图谱上运行仪表盘：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
 
-每个场景把同一条查询并排运行；每一栏画出该角色在该时间能看到的图，淡色节点是它看不到的部分。点击图片打开在线演示中的对应场景。
+## 与 NVIDIA Auto Ontology 的对比
 
-**访问权限。** sales_north 和 sales_south 只看到本地区的客户；Orders 没有行 ACL，所以两者都能看到所有订单，但只看到指向自己可见客户的边。finance 有 Orders 和 Customers 的授权，但行 ACL 隐藏了所有客户以及指向他们的边。support 没有 Orders 的授权，被拒绝。
+两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="四栏：sales_north 看到 Ada L.，sales_south 看到 Cyd，finance 只看到订单，support 被拒绝访问 Orders" width="100%"></a></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 上每个声明的外键按哪个工具找到着色" width="100%"></p>
 
-**有效时间（`as_of`）：客户换了地区。** 一月时 Cyd 在 sales_north 的视图中；从二月起在 sales_south 的视图中。行 ACL 也按那个时间的版本检查。
+- 在 73 个声明的键中，两个工具都找到 50 个。只有 governed-ontology 找到的 14 个，只有 Auto Ontology 找到的 4 个（都在 card_games），两者都漏掉 5 个。合计 64 对 54。
+- 错误的边：governed-ontology 5 条，Auto Ontology 7 条。governed-ontology 的 5 条全部也是 Auto Ontology 提出的边，例如 `tags.wikipostid -> posts.id`：实际存在引用但 BIRD 没有声明，所以两者都算错。
+- LLM 调用：10 次对 388 次。不过 Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="四栏：sales_north 和 sales_south 的一月与二月，Cyd 从 north 栏移到 south 栏" width="100%"></a></p>
+把同一比较画成 codebase_community 的图（所有数据库：[bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)）：
 
-**有效时间：一个角色的四个月。** 每月月中 sales_south 看到的订单：一月是 Brook 的订单 101，二月加入 Cyd 的订单 102，从三月起订单 101 消失。
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 表图，每个键按哪个工具找到着色" width="100%"></p>
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="sales_south 从一月到四月的四栏：订单 101，然后 102，之后只有 102" width="100%"></a></p>
+- 指向 `users` 的键两个工具都找到了。指向 `posts` 的键中，Auto Ontology 漏掉了包括自引用 `posts.parentid` 在内的 4 个；governed-ontology 找到全部 13 个。
+- 其他方法：每张表调用一次的 `--llm-propose`（68 次）多找到一个键，recall 0.89；加上 LLM 判定（`--llm`）多调用 367 次，找到的仍是同样的 64 个。各方法的 precision、recall、F1：[bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
+- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后测量，代码中没有命名规则。Auto Ontology 结果是之前的运行，没有重新运行。 请把 recall 视为偏乐观的数值：BIRD 的列名比大多数遗留模式更规整，而命名约定步骤是在这些数据库上的早期测量之后设计的。
 
-**有效时间：删除的行仍留在过去。** 从源数据删除订单 101 及其付款后，加载会关闭它们的版本而不是抹掉：按二月查询 finance 仍能看到两者，按三月查询它们已消失。
+方法、注意事项和复现命令：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="finance 的两栏：二月付款 1000、1001 指向订单 100、101；三月只剩 1000 和 100" width="100%"></a></p>
+| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
+| --- | --- | --- |
+| 用途 | 为 text-to-SQL 智能体提供上下文：术语、映射、指标、血缘 | 由 PostgreSQL 强制执行访问权限和历史的图谱 |
+| 关系 | 模型提出外键候选，经数据确认后保留 | 由 LLM 读取一次的模式命名约定，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
+| 访问权限 | MCP 调用以应用中已登录用户的权限运行 | 每个标签上的 GRANT、行级安全和行 ACL，由 `audit` 按角色检查 |
+| 时间 | README 中未说明 | 每一行都有有效时间版本；`as_of` 可读取任意过去时刻 |
+| 变更审核 | 专家在 UI 或 API 中认证术语 | 规格版本由不同的数据库角色提出和批准，由触发器强制执行 |
+| 运行形态 | Web 应用、后端、采集和 MCP 服务 | 连接到你的数据库的一个 Python 包 |
 
-**有效时间：属性变化。** 四月的加载为同一客户写入新版本：按三月查询返回旧名字，按四月查询返回新名字。
-
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="sales_north 的两栏：订单相同，三月是 Ada，四月是 Ada L." width="100%"></a></p>
-
-**事务时间（`known_at`）。** 同一个问题，sales_north 现在的订单，分别按二月加载之前、四月加载之前和现在的图谱提问。每一栏都重现了当时运行的报告所显示的结果。
-
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="三栏：二月之前看到 Ada 和 Cyd 的订单 102；四月之前看到 Ada 的订单 100 和 103；现在同样的订单显示为 Ada L." width="100%"></a></p>
-
-仪表盘、场景文件、本体结构图和静态导出：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
+当智能体需要通过 SQL 回答业务问题时，请使用 Auto Ontology。当图谱必须只向每个用户展示其有权查看的内容，并且按其询问的时间点展示时，请使用 governed-ontology。
 
 ## 访问权限与版本一览
 

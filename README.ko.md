@@ -18,36 +18,15 @@
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
 
-## NVIDIA Auto Ontology 와 비교
+## 필요한 이유
 
-두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) dev 데이터베이스 10개에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 73개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
+AGE 라벨 테이블에 행 수준 보안을 켜는 것만으로는 부족합니다. PostgreSQL 16, AGE 1.6.0 에서 측정해 보면, 볼 권한이 없는 행에 다음 경로로 닿을 수 있습니다.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 의 선언된 외래 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
+- **라벨 없는 `MATCH (n)`.** 부모 테이블 `_ag_label_vertex` 를 읽는데, 여기에는 라벨 테이블의 정책이 적용되지 않습니다.
+- **`MATCH ()-[e]->()`.** 부모 엣지 테이블을 읽고, 한쪽 끝이 숨겨진 엣지도 그 버텍스의 id 를 돌려줍니다.
+- **가변 길이 경로와 그래프 통계** (`[*2]`, `vertex_stats`, `age_graph_stats`). AGE 의 전역 그래프 캐시를 읽는데, 이 캐시는 행 수준 보안을 무시하므로 경로가 숨은 버텍스를 지나갑니다.
 
-- 선언된 키 73개 중 두 도구가 함께 찾은 것이 50개입니다. governed-ontology 만 찾은 것이 14개, Auto Ontology 만 찾은 것이 4개(모두 card_games), 둘 다 놓친 것이 5개입니다. 합하면 64개 대 54개입니다.
-- 틀린 엣지는 governed-ontology 5개, Auto Ontology 7개입니다. governed-ontology 의 5개는 모두 Auto Ontology 도 제안한 엣지입니다. `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계라 두 도구 모두 틀린 것으로 셉니다.
-- LLM 호출은 10번 대 388번입니다. 다만 Auto Ontology 의 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
-
-같은 비교를 codebase_community 그래프로 그리면 다음과 같습니다(전체 DB: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)).
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 테이블 그래프, 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
-
-- `users` 로 가는 키는 두 도구 모두 찾았습니다. `posts` 로 가는 키 중 자기 참조 `posts.parentid` 를 포함한 4개를 Auto Ontology 가 놓쳤고, governed-ontology 는 13개를 모두 찾았습니다.
-- 다른 방식: 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾아 recall 0.89 입니다. LLM 판정(`--llm`)을 더하면 호출만 367번 늘고 찾은 키는 같은 64개입니다. 방식별 precision, recall, F1: [bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
-- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다.
-
-방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
-
-| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
-| --- | --- | --- |
-| 목적 | text-to-SQL 에이전트를 위한 맥락: 용어, 매핑, 지표, 계보 | 접근 권한과 이력을 PostgreSQL 이 강제하는 그래프 |
-| 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | LLM 이 한 번 읽은 스키마의 명명 관례, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
-| 접근 권한 | 앱에서 로그인한 사용자 권한으로 MCP 호출 실행 | 모든 라벨에 GRANT, 행 수준 보안, 행 ACL. `audit` 가 역할별로 검사 |
-| 시점 | README 에 설명 없음 | 모든 행에 유효 시점 버전. `as_of` 로 과거 어느 시점이든 조회 |
-| 변경 검토 | 전문가가 UI 나 API 로 용어를 인증 | 서로 다른 DB 역할이 스펙 버전을 제안하고 승인. 트리거가 강제 |
-| 실행 형태 | 웹 앱, 백엔드, 수집, MCP 서비스 | 데이터베이스에 붙는 Python 패키지 하나 |
-
-에이전트가 SQL 로 비즈니스 질문에 답해야 하면 Auto Ontology 를 쓰세요. 그래프가 사용자마다 볼 수 있는 것만, 묻는 시점 기준으로 보여 줘야 하면 governed-ontology 를 쓰세요.
+governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 번째 경로의 함수는 실행 권한을 회수합니다. `audit` 는 승인된 스펙의 읽기 역할마다 그래프를 조회해 스펙이 허용하는 범위와 비교합니다. 다른 역할은 `--role` 로 추가합니다. 측정 결과: [접근 정책을 생성하는 이유](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)
 
 ## 하는 일
 
@@ -55,10 +34,14 @@
 | --- | --- |
 | **원본에서 온톨로지 생성** | 테이블은 버텍스 라벨, 외래 키는 엣지 라벨이 되고, 원본의 `SELECT` 권한이 각 라벨의 읽기 권한자가 됩니다. |
 | **선언되지 않은 관계** | 외래 키 없이 다른 테이블을 참조하는 컬럼을 스키마의 명명 관례(Claude 가 한 번 읽거나 사람이 씀)로 찾고 데이터로 확인합니다. 이름만으로 알 수 없는 컬럼은 Claude 가 판정할 수 있습니다. 추론한 엣지마다 근거가 검토 단계까지 따라갑니다. |
-| **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. |
+| **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. 인덱스를 만들면 고객 2,000명, 주문 10,000건에서 읽기 역할의 고객 한 명 조회가 5 ms 입니다([한계](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
 | **유출 감사** | `audit` 가 역할마다 그래프를 조회해 승인된 스펙이 허용하는 범위와 비교하고, 스펙에 없는 권한도 보고합니다. |
+
+## LLM 에이전트에서 쓰기
+
+`governed-ontology mcp` 는 Claude Code, Claude Desktop, Cursor 같은 MCP 클라이언트에 그래프를 제공합니다. 데이터베이스 사용자 하나로 로그인하고 역할을 바꾸지 않으므로, 제한은 프롬프트가 아니라 PostgreSQL 에 있습니다. 에이전트가 숨은 행을 조회하도록 유도되더라도 그 사용자와 똑같이 권한 에러를 받거나 빈 결과를 받습니다. 쿼리는 읽기 전용 Cypher 이고, `as_of` 로 과거 시점도 조회합니다. 설정 방법: [에이전트에서 쓰기](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp)
 
 ## 빠른 시작
 
@@ -80,46 +63,44 @@ governed-ontology audit --graph shopgraph                                       
 
 합성 쇼핑몰 데이터베이스로 5분 안에 따라 하는 과정은 [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)에 있습니다.
 
-## 대시보드로 보기
+## 라이브 데모
 
-**라이브 데모: [workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**. CI 가 빈 PostgreSQL 과 AGE 에서 `examples/shop/demo.sh` 를 실행해 다시 만드는 정적 사본입니다. 화면의 답은 모두 데이터베이스가 낸 것이고, 역할과 시점은 시나리오마다 고정돼 있습니다. 바꿔 보려면 스크립트를 직접 실행하세요.
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 에서는 네 번 적재한 합성 쇼핑몰에 같은 Cypher 쿼리를 역할, `as_of`, `known_at` 별로 나란히 실행한 결과를 봅니다. main 에 푸시할 때마다 CI 가 빈 PostgreSQL 과 AGE 에서 `examples/shop/demo.sh` 를 실행해 다시 만듭니다.
 
-데모는 합성 쇼핑몰을 한 달에 한 번씩, 네 번 적재합니다.
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north, sales_south, finance, support 네 칸이 같은 쇼핑몰 그래프에서 서로 다른 부분을 봄" width="100%"></a></p>
 
-| 적재 | 원본의 변경 |
-| --- | --- |
-| 2026-01-01 | 첫 적재 |
-| 2026-02-01 | 고객 Cyd 가 north 에서 south 로 옮기고, Ada 가 주문 103 을 넣음 |
-| 2026-03-01 | Brook 의 주문 101 취소: 주문과 결제를 원본에서 삭제 |
-| 2026-04-01 | Ada 의 이름을 "Ada L." 로 변경 |
+시나리오별 설명과 내 그래프에서 대시보드를 띄우는 방법: [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)
 
-시나리오마다 같은 쿼리를 칸별로 나란히 실행합니다. 칸마다 그 역할이 그 시점에 볼 수 있는 그래프를 그리고, 흐린 노드는 볼 수 없는 것입니다. 그림을 누르면 라이브 데모의 해당 시나리오가 열립니다.
+## NVIDIA Auto Ontology 와 비교
 
-**권한.** sales_north 와 sales_south 는 자기 지역 고객만 봅니다. Orders 에는 행 ACL 이 없어 주문은 모두 보이지만, 엣지는 볼 수 있는 고객으로 가는 것만 보입니다. finance 는 Orders 와 Customers 권한이 있지만 행 ACL 이 고객과 그 고객으로 가는 엣지를 모두 숨깁니다. support 는 Orders 권한이 없어 거부됩니다.
+두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) dev 데이터베이스 10개에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 73개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="네 칸: sales_north 는 Ada L., sales_south 는 Cyd 를 보고, finance 는 주문만 보며, support 는 Orders 가 거부된다" width="100%"></a></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 의 선언된 외래 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
 
-**유효 시점 (`as_of`): 고객의 지역이 바뀜.** 1월에는 Cyd 가 sales_north 에게 보이고, 2월부터는 sales_south 에게 보입니다. 행 ACL 도 그 시점의 버전으로 검사합니다.
+- 선언된 키 73개 중 두 도구가 함께 찾은 것이 50개입니다. governed-ontology 만 찾은 것이 14개, Auto Ontology 만 찾은 것이 4개(모두 card_games), 둘 다 놓친 것이 5개입니다. 합하면 64개 대 54개입니다.
+- 틀린 엣지는 governed-ontology 5개, Auto Ontology 7개입니다. governed-ontology 의 5개는 모두 Auto Ontology 도 제안한 엣지입니다. `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계라 두 도구 모두 틀린 것으로 셉니다.
+- LLM 호출은 10번 대 388번입니다. 다만 Auto Ontology 의 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="네 칸: sales_north 와 sales_south 의 1월과 2월, Cyd 가 north 칸에서 south 칸으로 옮겨 간다" width="100%"></a></p>
+같은 비교를 codebase_community 그래프로 그리면 다음과 같습니다(전체 DB: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)).
 
-**유효 시점: 한 역할의 넉 달.** 매달 중순 sales_south 가 보는 주문입니다. 1월에는 Brook 의 주문 101, 2월에는 Cyd 의 주문 102 가 더해지고, 3월부터 주문 101 이 사라집니다.
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 테이블 그래프, 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="sales_south 의 1월부터 4월까지 네 칸: 주문 101, 이어서 102, 그 뒤로는 102 만" width="100%"></a></p>
+- `users` 로 가는 키는 두 도구 모두 찾았습니다. `posts` 로 가는 키 중 자기 참조 `posts.parentid` 를 포함한 4개를 Auto Ontology 가 놓쳤고, governed-ontology 는 13개를 모두 찾았습니다.
+- 다른 방식: 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾아 recall 0.89 입니다. LLM 판정(`--llm`)을 더하면 호출만 367번 늘고 찾은 키는 같은 64개입니다. 방식별 precision, recall, F1: [bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
+- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다. recall 은 낙관적인 값으로 보세요. BIRD 의 컬럼 이름은 대부분의 레거시 스키마보다 깔끔하고, 명명 관례 단계는 같은 데이터베이스로 이전에 측정한 뒤 설계했습니다.
 
-**유효 시점: 삭제한 행도 과거에는 남음.** 원본에서 주문 101 과 결제를 지우면 적재가 그 버전을 지우지 않고 닫습니다. 2월 기준으로는 finance 가 둘 다 보고, 3월 기준으로는 사라집니다.
+방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="finance 의 두 칸: 2월에는 결제 1000, 1001 이 주문 100, 101 로 연결되고, 3월에는 1000 과 100 만 남는다" width="100%"></a></p>
+| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
+| --- | --- | --- |
+| 목적 | text-to-SQL 에이전트를 위한 맥락: 용어, 매핑, 지표, 계보 | 접근 권한과 이력을 PostgreSQL 이 강제하는 그래프 |
+| 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | LLM 이 한 번 읽은 스키마의 명명 관례, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
+| 접근 권한 | 앱에서 로그인한 사용자 권한으로 MCP 호출 실행 | 모든 라벨에 GRANT, 행 수준 보안, 행 ACL. `audit` 가 역할별로 검사 |
+| 시점 | README 에 설명 없음 | 모든 행에 유효 시점 버전. `as_of` 로 과거 어느 시점이든 조회 |
+| 변경 검토 | 전문가가 UI 나 API 로 용어를 인증 | 서로 다른 DB 역할이 스펙 버전을 제안하고 승인. 트리거가 강제 |
+| 실행 형태 | 웹 앱, 백엔드, 수집, MCP 서비스 | 데이터베이스에 붙는 Python 패키지 하나 |
 
-**유효 시점: 속성이 바뀜.** 4월 적재가 같은 고객의 새 버전을 씁니다. 3월 기준으로는 옛 이름이, 4월 기준으로는 새 이름이 나옵니다.
-
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="sales_north 의 두 칸: 주문은 같고, 3월에는 Ada, 4월에는 Ada L." width="100%"></a></p>
-
-**적재 시점 (`known_at`).** sales_north 의 현재 주문이라는 같은 질문을, 2월 적재 전 그래프, 4월 적재 전 그래프, 지금 그래프에 묻습니다. 칸마다 그때 실행한 보고서가 보여 준 결과를 그대로 재현합니다.
-
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="세 칸: 2월 전에는 Ada 와 Cyd 의 주문 102, 4월 전에는 Ada 의 주문 100 과 103, 지금은 같은 주문이 Ada L. 이름으로 보인다" width="100%"></a></p>
-
-대시보드, 시나리오 파일, 온톨로지 구조도, 정적 사본 만들기: [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)
+에이전트가 SQL 로 비즈니스 질문에 답해야 하면 Auto Ontology 를 쓰세요. 그래프가 사용자마다 볼 수 있는 것만, 묻는 시점 기준으로 보여 줘야 하면 governed-ontology 를 쓰세요.
 
 ## 접근 권한과 버전 한눈에 보기
 
