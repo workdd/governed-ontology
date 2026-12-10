@@ -18,41 +18,15 @@
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
 
-## Compared with NVIDIA Auto Ontology
+## Why
 
-Both tools find relations that a schema does not declare, so that is where we measured them: 70 public [BIRD](https://bird-bench.github.io/) databases (10 dev, 60 train) with their foreign keys removed and used as the answer key (637 column pairs), the same Claude model behind every LLM call.
+Turning on row-level security for AGE's label tables is not enough. Measured on PostgreSQL 16 with AGE 1.6.0, a role that may not see a row can still reach it through:
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="637 declared keys in 70 BIRD databases: governed-ontology found 418, Auto Ontology 303; LLM calls 70 against 2,770" width="100%"></p>
+- **`MATCH (n)` without a label.** It reads the parent table `_ag_label_vertex`, where the label tables' policies do not apply.
+- **`MATCH ()-[e]->()`.** It reads the parent edge table, and an edge whose endpoint is hidden still returns that vertex's id.
+- **Variable-length paths and graph stats** (`[*2]`, `vertex_stats`, `age_graph_stats`). They read AGE's global graph cache, which ignores row-level security, so a path walks through hidden vertices.
 
-- Of the 637 declared keys, governed-ontology found 418 (66%) and Auto Ontology 303 (48%). Both found 249, governed-ontology alone 169, Auto Ontology alone 54, and both missed 165.
-- Precision: 93% against 89% (31 and 37 wrong edges). Some wrong edges are real references that BIRD does not declare, such as `tags.wikipostid -> posts.id`.
-- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="Recall per database: governed-ontology higher on 31, equal on 30, Auto Ontology higher on 9" width="100%"></p>
-
-- Per database, governed-ontology found more of the keys in 31, Auto Ontology in 9, and they tied in 30.
-- Where governed-ontology falls behind, the key points at a column that is not a primary or unique key (it links only to those), is composite, or is named after its own table, such as `c_nationkey -> n_nationkey`. Cases and every database: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
-
-The same comparison as a graph, on codebase_community (every database: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)):
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community table graph, each key coloured by which tool found it" width="100%"></p>
-
-- Both tools found the keys into `users`. Auto Ontology missed four keys into `posts`, among them the self-reference `posts.parentid`; governed-ontology found all 13.
-- Other arms, on the 10 dev databases: `--llm-propose` (one call per table, 68) finds one more key; adding the LLM judge (`--llm`) found the same keys with 367 more calls ([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
-- The dev results for Auto Ontology are the earlier run; the train databases ran with the same Auto Ontology commit.
-
-Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
-
-| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
-| --- | --- | --- |
-| Built for | Context for text-to-SQL agents: terms, mappings, metrics, lineage | A graph whose access and history PostgreSQL enforces |
-| Relations | A model proposes foreign key candidates, kept when the data confirms them | The schema's naming conventions read by an LLM once, or an LLM that judges or proposes; every candidate must pass a value inclusion check |
-| Access | MCP calls run with the signed-in user's permissions in the app | GRANT, row-level security and row ACLs on every label, checked per role by `audit` |
-| Time | Not described in its README | Valid-time versions on every row; `as_of` reads any past instant |
-| Change review | Experts certify terms in the UI or API | Spec versions proposed and approved by different database roles, enforced by triggers |
-| Runs as | Web app, backend, ingestion and MCP services | One Python package against your database |
-
-Use Auto Ontology when agents must answer business questions over SQL. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about.
+governed-ontology generates the policies that close the first two, revokes the functions behind the third, and `audit` queries the graph as each reader in the approved spec (`--role` adds others) and compares what it sees with what the spec allows. The measurements: [why the access policy is generated](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated).
 
 ## What it does
 
@@ -60,10 +34,14 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 | --- | --- |
 | **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
 | **Relations nobody declared** | Columns that reference another table without a foreign key are found by the schema's own naming conventions, which Claude reads once or you write, and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
-| **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. |
+| **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. With indexes, a reader's one-customer query on 2,000 customers and 10,000 orders takes 5 ms ([limits](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
 | **Leak audit** | `audit` queries the graph as each role and compares the result with what the approved spec allows, and reports grants the spec does not list. |
+
+## For LLM agents
+
+`governed-ontology mcp` serves the graph to Claude Code, Claude Desktop, Cursor or any MCP client. It logs in as one database user and never changes role, so the limit lives in PostgreSQL, not in the prompt: an agent talked into asking for hidden rows gets a permission error or no rows, exactly as that user would. Queries are read-only Cypher, and `as_of` lets the agent answer about the past. Setup: [use it from an agent](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp).
 
 ## Quick start
 
@@ -85,46 +63,49 @@ governed-ontology audit --graph shopgraph                                       
 
 The five-minute walkthrough with a synthetic shop database is in the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes).
 
-## See it in the dashboard
+## Live demo
 
-**Live demo: [workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**, a static copy that CI rebuilds from `examples/shop/demo.sh` on a fresh PostgreSQL with AGE. Every answer on it came from the database; roles and times are fixed per scenario. Run the script yourself to change them.
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** runs one Cypher query side by side under different roles, `as_of` and `known_at`, on a synthetic shop loaded four times. CI rebuilds it from `examples/shop/demo.sh` on a fresh PostgreSQL with AGE on every push to main.
 
-The demo loads the synthetic shop four times, one change each month:
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north, sales_south, finance and support each see a different part of the same shop graph" width="100%"></a></p>
 
-| Load | Change in the source |
-| --- | --- |
-| 2026-01-01 | first load |
-| 2026-02-01 | customer Cyd moves from north to south; Ada places order 103 |
-| 2026-03-01 | Brook's order 101 is cancelled: it and its payment are deleted |
-| 2026-04-01 | Ada is renamed "Ada L." |
+What each scenario shows, and how to run the dashboard on your own graph: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
 
-Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live.
+## Compared with NVIDIA Auto Ontology
 
-**Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
+Both tools find relations that a schema does not declare, so that is where we measured them: 70 public [BIRD](https://bird-bench.github.io/) databases (10 dev, 60 train) with their foreign keys removed and used as the answer key (637 column pairs), the same Claude model behind every LLM call.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="637 declared keys in 70 BIRD databases: governed-ontology found 418, Auto Ontology 303; LLM calls 70 against 2,770" width="100%"></p>
 
-**Valid time (`as_of`): a customer changes region.** In January Cyd is in sales_north's view; from February in sales_south's. The row ACL is checked against the version of that time.
+- Of the 637 declared keys, governed-ontology found 418 (66%) and Auto Ontology 303 (48%). Both found 249, governed-ontology alone 169, Auto Ontology alone 54, and both missed 165.
+- Precision: 93% against 89% (31 and 37 wrong edges). Some wrong edges are real references that BIRD does not declare, such as `tags.wikipostid -> posts.id`.
+- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></a></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="Recall per database: governed-ontology higher on 31, equal on 30, Auto Ontology higher on 9" width="100%"></p>
 
-**Valid time: one role, four months.** sales_south's orders in the middle of each month: Brook's order 101 in January, Cyd's order 102 joins in February, order 101 is gone from March.
+- Per database, governed-ontology found more of the keys in 31, Auto Ontology in 9, and they tied in 30.
+- Where governed-ontology falls behind, the key points at a column that is not a primary or unique key (it links only to those), is composite, or is named after its own table, such as `c_nationkey -> n_nationkey`. Cases and every database: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="Four columns, January to April, for sales_south: order 101 and then 102, then only 102" width="100%"></a></p>
+The same comparison as a graph, on codebase_community (every database: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)):
 
-**Valid time: a deleted row stays in the past.** Deleting order 101 and its payment from the source closes their versions instead of erasing them: as of February finance still sees both, as of March they are gone.
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community table graph, each key coloured by which tool found it" width="100%"></p>
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="Two columns for finance: in February payments 1000 and 1001 point to orders 100 and 101; in March only 1000 and 100 remain" width="100%"></a></p>
+- Both tools found the keys into `users`. Auto Ontology missed four keys into `posts`, among them the self-reference `posts.parentid`; governed-ontology found all 13.
+- Other arms, on the 10 dev databases: `--llm-propose` (one call per table, 68) finds one more key; adding the LLM judge (`--llm`) found the same keys with 367 more calls ([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
+- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The dev results for Auto Ontology are the earlier run; the train databases ran with the same Auto Ontology commit. Read the recall as optimistic: BIRD's column names are cleaner than most legacy schemas. The naming step was designed after earlier runs on the 10 dev databases; the 60 train databases were not used before this run.
 
-**Valid time: a property changes.** The April load writes a new version of the same customer: as of March the old name answers, as of April the new one.
+Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="Two columns for sales_north: Ada in March, Ada L. in April, with the same orders" width="100%"></a></p>
+| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
+| --- | --- | --- |
+| Built for | Context for text-to-SQL agents: terms, mappings, metrics, lineage | A graph whose access and history PostgreSQL enforces |
+| Relations | A model proposes foreign key candidates, kept when the data confirms them | The schema's naming conventions read by an LLM once, or an LLM that judges or proposes; every candidate must pass a value inclusion check |
+| Access | MCP calls run with the signed-in user's permissions in the app | GRANT, row-level security and row ACLs on every label, checked per role by `audit` |
+| Time | Not described in its README | Valid-time versions on every row; `as_of` reads any past instant |
+| Change review | Experts certify terms in the UI or API | Spec versions proposed and approved by different database roles, enforced by triggers |
+| Runs as | Web app, backend, ingestion and MCP services | One Python package against your database |
 
-**Transaction time (`known_at`).** The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Each column reproduces what a report run at that moment showed.
-
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada and Cyd's order 102; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
-
-The dashboard, its scenario file, the ontology diagram and the static export: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
+Use Auto Ontology when agents must answer business questions over SQL. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about.
 
 ## Access and versions at a glance
 
