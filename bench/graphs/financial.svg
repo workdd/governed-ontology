@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="688" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="688" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">financial: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 8, Auto Ontology 8, of 8. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 758.1 380.3 Q 615.7 358.9 486.2 339.4" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>disp.account_id -&gt; account.account_id: found by both</title></path>
+<path d="M 314.9 518.8 Q 376.2 434.9 436.1 353.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>loan.account_id -&gt; account.account_id: found by both</title></path>
+<path d="M 145.5 379.8 Q 284.3 358.9 413.8 339.4" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>order.account_id -&gt; account.account_id: found by both</title></path>
+<path d="M 211.2 208.5 Q 317.1 264.2 413.8 315.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>trans.account_id -&gt; account.account_id: found by both</title></path>
+<path d="M 462.4 351.0 Q 523.8 434.9 583.6 516.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>account.district_id -&gt; district.district_id: found by both</title></path>
+<path d="M 470.6 127.0 Q 615.7 246.9 758.5 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>card.disp_id -&gt; disp.disp_id: found by both</title></path>
+<path d="M 775.6 366.8 Q 748.6 289.1 722.4 213.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>disp.client_id -&gt; client.client_id: found by both</title></path>
+<path d="M 709.9 211.3 Q 656.7 365.1 604.1 516.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>client.district_id -&gt; district.district_id: found by both</title></path>
+<text x="618.9" y="363.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">account_id<title>disp.account_id -&gt; account.account_id: found by both</title></text>
+<text x="375.9" y="439.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">account_id<title>loan.account_id -&gt; account.account_id: found by both</title></text>
+<text x="282.0" y="363.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">account_id<title>order.account_id -&gt; account.account_id: found by both</title></text>
+<text x="314.8" y="267.0" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">account_id<title>trans.account_id -&gt; account.account_id: found by both</title></text>
+<text x="523.4" y="438.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">district_id<title>account.district_id -&gt; district.district_id: found by both</title></text>
+<text x="615.1" y="250.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">disp_id<title>card.disp_id -&gt; disp.disp_id: found by both</title></text>
+<text x="748.8" y="293.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">client_id<title>disp.client_id -&gt; client.client_id: found by both</title></text>
+<text x="656.8" y="368.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">district_id<title>client.district_id -&gt; district.district_id: found by both</title></text>
+<rect x="428.6" y="95.0" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">card</text>
+<rect x="687.2" y="179.3" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">client</text>
+<rect x="760.1" y="368.8" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">disp</text>
+<rect x="561.7" y="520.8" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">district</text>
+<rect x="281.1" y="520.8" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">loan</text>
+<rect x="93.5" y="368.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">order</text>
+<rect x="159.2" y="179.3" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">trans</text>
+<rect x="417.8" y="319.0" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="338.0" text-anchor="middle" font-size="12" font-weight="bold">account</text>
+<line x1="20" y1="648" x2="46" y2="648" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="652">found by both (8)</text>
+<line x1="148" y1="648" x2="174" y2="648" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="652">governed-ontology only (0)</text>
+<line x1="330" y1="648" x2="356" y2="648" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="652">Auto Ontology only (0)</text>
+<line x1="488" y1="648" x2="514" y2="648" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="652">missed by both (0)</text>
+<line x1="622" y1="648" x2="648" y2="648" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="652">not a declared key (wrong) (0)</text>
+<text x="20" y="672" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="682" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

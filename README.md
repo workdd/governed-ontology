@@ -17,11 +17,18 @@
 
 Both tools find relations that a schema does not declare, so that is where we measured them: 10 public [BIRD](https://bird-bench.github.io/) dev databases with their foreign keys removed and used as the answer key (73 column pairs), the same Claude model behind every LLM call.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="Precision, recall and F1 per arm on BIRD dev" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="Each declared foreign key on BIRD dev, coloured by which tool found it" width="100%"></p>
 
-- Reading the schema's naming conventions once per database (`--llm-naming`, 10 LLM calls in all) finds 88% of the declared keys at precision 0.93. Auto Ontology finds 74% at precision 0.89 with 388 calls, though its calls also build terms, metrics and descriptions that governed-ontology does not make.
-- `--llm-propose`, one call per table (68), finds one more key: recall 0.89.
-- Adding the LLM judge (`--llm`) to naming changed nothing here: 367 more calls, the same 64 keys found.
+- Of the 73 declared keys, both tools found 50. governed-ontology alone found 14 more, Auto Ontology alone found 4 (all in card_games), and both missed 5: 64 against 54.
+- Wrong edges: governed-ontology 5, Auto Ontology 7. All 5 of governed-ontology's are edges Auto Ontology also proposed, such as `tags.wikipostid -> posts.id`: real references that BIRD does not declare, so they count against both.
+- LLM calls: 10 against 388, though Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
+
+The same comparison as a graph, on codebase_community (every database: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)):
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community table graph, each key coloured by which tool found it" width="100%"></p>
+
+- Both tools found the keys into `users`. Auto Ontology missed four keys into `posts`, among them the self-reference `posts.parentid`; governed-ontology found all 13.
+- Other arms: `--llm-propose` (one call per table, 68) finds one more key, recall 0.89; adding the LLM judge (`--llm`) found the same 64 with 367 more calls. Precision, recall and F1 per arm: [bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg).
 - Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The Auto Ontology run is the earlier one; it was not run again.
 
 Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).

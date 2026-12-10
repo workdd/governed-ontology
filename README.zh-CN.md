@@ -17,12 +17,19 @@
 
 两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="BIRD dev 上各方法的 precision、recall 和 F1" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 上每个声明的外键按哪个工具找到着色" width="100%"></p>
 
-- 每个数据库读取一次命名约定（`--llm-naming`，共 10 次 LLM 调用）即可以 precision 0.93 找到 88% 的已声明键。Auto Ontology 用 388 次调用以 precision 0.89 找到 74%，但其调用还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
-- 每张表调用一次的 `--llm-propose`（68 次）多找到一个键：recall 0.89。
-- 在命名约定之上加 LLM 判定（`--llm`）结果不变：多 367 次调用，找到的仍是同样的 64 个键。
-- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后、代码中没有任何名称规则的状态下测量。Auto Ontology 结果沿用之前的运行，未重新运行。
+- 在 73 个声明的键中，两个工具都找到 50 个。只有 governed-ontology 找到的 14 个，只有 Auto Ontology 找到的 4 个（都在 card_games），两者都漏掉 5 个。合计 64 对 54。
+- 错误的边：governed-ontology 5 条，Auto Ontology 7 条。governed-ontology 的 5 条全部也是 Auto Ontology 提出的边，例如 `tags.wikipostid -> posts.id`：实际存在引用但 BIRD 没有声明，所以两者都算错。
+- LLM 调用：10 次对 388 次。不过 Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
+
+把同一比较画成 codebase_community 的图（所有数据库：[bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)）：
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 表图，每个键按哪个工具找到着色" width="100%"></p>
+
+- 指向 `users` 的键两个工具都找到了。指向 `posts` 的键中，Auto Ontology 漏掉了包括自引用 `posts.parentid` 在内的 4 个；governed-ontology 找到全部 13 个。
+- 其他方法：每张表调用一次的 `--llm-propose`（68 次）多找到一个键，recall 0.89；加上 LLM 判定（`--llm`）多调用 367 次，找到的仍是同样的 64 个。各方法的 precision、recall、F1：[bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
+- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后测量，代码中没有命名规则。Auto Ontology 结果是之前的运行，没有重新运行。
 
 方法、注意事项和复现命令：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
 

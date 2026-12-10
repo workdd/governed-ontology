@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="470" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="900" height="470" fill="#fff"/>
+<text x="20" y="24" font-size="15" font-weight="bold">Which declared foreign keys each tool found (73 keys in 10 BIRD dev databases)</text>
+<text x="180" y="62" text-anchor="end" font-weight="bold">all databases</text>
+<rect x="190.0" y="46" width="321.9" height="24" fill="#2e7d32"/>
+<text x="351.0" y="63" text-anchor="middle" fill="#fff" font-weight="bold">50</text>
+<rect x="511.9" y="46" width="90.1" height="24" fill="#1f6feb"/>
+<text x="557.0" y="63" text-anchor="middle" fill="#fff" font-weight="bold">14</text>
+<rect x="602.1" y="46" width="25.8" height="24" fill="#8e44ad"/>
+<text x="614.9" y="63" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="627.8" y="46" width="32.2" height="24" fill="#9e9e9e" opacity="0.45"/>
+<text x="643.9" y="63" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="672" y="56" fill="#1f6feb">governed: 64/73 found, 5 wrong</text>
+<text x="672" y="72" fill="#8e44ad">Auto Ontology: 54/73 found, 7 wrong</text>
+<text x="190" y="92" fill="#555">LLM calls: governed 10, Auto Ontology 388 (Auto Ontology also writes terms, metrics and descriptions with them)</text>
+<text x="190" y="136" font-weight="bold">per database (one square per key)</text><text x="672" y="136" font-weight="bold">wrong edges</text>
+<text x="180" y="160" text-anchor="end">california_schools</text>
+<rect x="190" y="150" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/>
+<rect x="205" y="150" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/>
+<text x="672" y="160"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="186" text-anchor="end">card_games</text>
+<rect x="190" y="176" width="12" height="12" rx="2" fill="#8e44ad"/>
+<rect x="205" y="176" width="12" height="12" rx="2" fill="#8e44ad"/>
+<rect x="220" y="176" width="12" height="12" rx="2" fill="#8e44ad"/>
+<rect x="235" y="176" width="12" height="12" rx="2" fill="#8e44ad"/>
+<text x="672" y="186"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 2</tspan></text>
+<text x="180" y="212" text-anchor="end">codebase_community</text>
+<rect x="190" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="220" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="235" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="250" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="265" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="280" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="295" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="310" y="202" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="325" y="202" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="340" y="202" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="355" y="202" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="370" y="202" width="12" height="12" rx="2" fill="#1f6feb"/>
+<text x="672" y="212"><tspan fill="#1f6feb">governed 2</tspan>, <tspan fill="#8e44ad">Auto Ontology 2</tspan></text>
+<text x="180" y="238" text-anchor="end">debit_card_specializing</text>
+<rect x="190" y="228" width="12" height="12" rx="2" fill="#1f6feb"/>
+<text x="672" y="238"><tspan fill="#1f6feb">governed 3</tspan>, <tspan fill="#8e44ad">Auto Ontology 3</tspan></text>
+<text x="180" y="264" text-anchor="end">financial</text>
+<rect x="190" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="220" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="235" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="250" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="265" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="280" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="295" y="254" width="12" height="12" rx="2" fill="#2e7d32"/>
+<text x="672" y="264"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="290" text-anchor="end">formula_1</text>
+<rect x="190" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="220" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="235" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="250" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="265" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="280" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="295" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="310" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="325" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="340" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="355" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="370" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="385" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="400" y="280" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="415" y="280" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="430" y="280" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="445" y="280" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="460" y="280" width="12" height="12" rx="2" fill="#1f6feb"/>
+<text x="672" y="290"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="316" text-anchor="end">student_club</text>
+<rect x="190" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="220" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="235" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="250" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="265" y="306" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="280" y="306" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="295" y="306" width="12" height="12" rx="2" fill="#1f6feb"/>
+<text x="672" y="316"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="342" text-anchor="end">superhero</text>
+<rect x="190" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="220" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="235" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="250" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="265" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="280" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="295" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="310" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="325" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="340" y="332" width="12" height="12" rx="2" fill="#2e7d32"/>
+<text x="672" y="342"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="368" text-anchor="end">thrombosis_prediction</text>
+<rect x="190" y="358" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="205" y="358" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/>
+<text x="672" y="368"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<text x="180" y="394" text-anchor="end">toxicology</text>
+<rect x="190" y="384" width="12" height="12" rx="2" fill="#2e7d32"/>
+<rect x="205" y="384" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="220" y="384" width="12" height="12" rx="2" fill="#1f6feb"/>
+<rect x="235" y="384" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/>
+<rect x="250" y="384" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/>
+<text x="672" y="394"><tspan fill="#1f6feb">governed 0</tspan>, <tspan fill="#8e44ad">Auto Ontology 0</tspan></text>
+<rect x="20" y="438" width="12" height="12" rx="2" fill="#2e7d32"/><text x="37" y="448">found by both</text>
+<rect x="141" y="438" width="12" height="12" rx="2" fill="#1f6feb"/><text x="158" y="448">governed-ontology only</text>
+<rect x="325" y="438" width="12" height="12" rx="2" fill="#8e44ad"/><text x="342" y="448">Auto Ontology only</text>
+<rect x="481" y="438" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/><text x="498" y="448">missed by both</text>
+<text x="888" y="464" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>
