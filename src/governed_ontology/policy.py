@@ -86,6 +86,12 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
      AND governed_ontology.known_valid_at(p, governed_ontology.as_of(), governed_ontology.known_at())
 $f$;
 
+-- every role the current role belongs to; a policy calls it once per query, as an InitPlan
+CREATE OR REPLACE FUNCTION governed_ontology.member_of() RETURNS text[]
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT coalesce(array_agg(rolname), '{}') FROM pg_roles WHERE pg_has_role(current_user, oid, 'MEMBER')
+$f$;
+
 CREATE TABLE IF NOT EXISTS governed_ontology.vle_grant (
   graph text NOT NULL,
   role text NOT NULL,
@@ -99,7 +105,8 @@ GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
 GRANT EXECUTE ON FUNCTION governed_ontology.prop(ag_catalog.agtype, text), governed_ontology.as_of(),
   governed_ontology.acl_ok(ag_catalog.agtype), governed_ontology.valid_at(ag_catalog.agtype, timestamptz),
   governed_ontology.row_ok(ag_catalog.agtype), governed_ontology.known_at(),
-  governed_ontology.known_valid_at(ag_catalog.agtype, timestamptz, timestamptz) TO PUBLIC;
+  governed_ontology.known_valid_at(ag_catalog.agtype, timestamptz, timestamptz),
+  governed_ontology.member_of() TO PUBLIC;
 """
 
 
@@ -109,6 +116,30 @@ def qi(name: str) -> str:
 
 def ql(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
+
+
+def _prop(key: str) -> str:
+    return (f"nullif(ag_catalog.agtype_access_operator(VARIADIC ARRAY[properties, "
+            f"'\"{key}\"'::ag_catalog.agtype])::text, 'null')")
+
+
+def row_check() -> str:
+    """The row condition of row_ok, written out for a policy.
+
+    row_ok calls SQL functions that pin search_path, which the planner cannot inline, so each
+    row paid about ten function calls (about 290 µs a row, issue #34). Written into the policy,
+    the names are resolved once when the policy is created, so a caller's search_path cannot
+    change them, and the settings and role memberships are read once per query as InitPlans.
+    """
+    acl, vf, vt, la, cl = (_prop(k) for k in ("_acl", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
+    t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
+    return (
+        f"({acl} IS NULL OR {acl} = ANY ((SELECT governed_ontology.member_of())))"
+        f" AND ({vf} IS NULL OR {vf}::timestamptz <= {t})"
+        # a version closed only after known_at still counts as open
+        f" AND ({vt} IS NULL OR {t} < {vt}::timestamptz OR {k} < {cl}::timestamptz)"
+        f" AND ({k} IS NULL OR {la} IS NULL OR {la}::timestamptz <= {k})"
+    )
 
 
 def _ensure_role(role: str) -> str:
@@ -170,15 +201,15 @@ def render(spec: Spec, transaction: bool = True) -> str:
         out.append(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {qi(g)}.{qi(label.name)} FROM PUBLIC;")
         for role in label.readers:
             out.append(f"GRANT SELECT ON {qi(g)}.{qi(label.name)} TO {qi(role)};")
-        using = "governed_ontology.row_ok(properties)"
+        using = row_check()
         if label.is_edge:
             using += f" AND {endpoints}"
         out += _policy(g, label.name, using)
 
     out.append("-- parent tables: re-check the child's privilege, catches MATCH (n) and ()-[e]->()")
-    out += _policy(g, "_ag_label_vertex", "has_table_privilege(tableoid, 'SELECT') AND governed_ontology.row_ok(properties)")
+    out += _policy(g, "_ag_label_vertex", f"has_table_privilege(tableoid, 'SELECT') AND {row_check()}")
     out += _policy(
-        g, "_ag_label_edge", f"has_table_privilege(tableoid, 'SELECT') AND governed_ontology.row_ok(properties) AND {endpoints}"
+        g, "_ag_label_edge", f"has_table_privilege(tableoid, 'SELECT') AND {row_check()} AND {endpoints}"
     )
 
     out.append("-- labels of this graph that the spec no longer lists: retire them")

@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 
 from governed_ontology import db, introspect, loader
 from governed_ontology.cli import apply_spec
+from governed_ontology.policy import row_check
 from governed_ontology.spec import RowAcl
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
@@ -62,12 +63,13 @@ def main() -> None:
             base = time.perf_counter()
             conn.execute(f"SELECT count(*) FROM {t}").fetchone()
             plain = time.perf_counter() - base
-            base = time.perf_counter()
-            conn.execute(f"SELECT count(*) FROM {t} WHERE governed_ontology.row_ok(properties)").fetchone()
-            checked = time.perf_counter() - base
             rows = conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
-            print(f"- {label}: {rows} rows, count {plain * 1000:.0f} ms, with row_ok {checked * 1000:.0f} ms "
-                  f"({(checked - plain) / rows * 1e6:.1f} µs a row)")
+            cost = {}
+            for name, cond in (("row_ok()", "governed_ontology.row_ok(properties)"), ("policy expression", row_check())):
+                base = time.perf_counter()
+                conn.execute(f"SELECT count(*) FROM {t} WHERE {cond}").fetchone()
+                cost[name] = f"{(time.perf_counter() - base - plain) / rows * 1e6:.1f} µs a row"
+            print(f"- {label}: {rows} rows; " + ", ".join(f"{k} {v}" for k, v in cost.items()))
 
         probe = n // 8 * 4
         queries = {
@@ -77,6 +79,12 @@ def main() -> None:
         }
         for name, q in queries.items():
             print(f"\n### {name}\n\n```\n{explain(conn, graph, q)}\n```")
+
+        # graphid equality cannot fail or reveal anything; once LEAKPROOF, the planner may use it
+        # in index scans below the row policy
+        conn.execute("ALTER FUNCTION ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid) LEAKPROOF")
+        for name, q in queries.items():
+            print(f"\n### {name}, graphid_eq LEAKPROOF\n\n```\n{explain(conn, graph, q)}\n```")
 
 
 if __name__ == "__main__":
