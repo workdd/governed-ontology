@@ -134,7 +134,7 @@ def row_check() -> str:
     acl, vf, vt, la, cl = (_prop(k) for k in ("_acl", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
     t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
     return (
-        f"({acl} IS NULL OR {acl} = ANY ((SELECT governed_ontology.member_of())))"
+        f"({acl} IS NULL OR {acl} = ANY ((SELECT governed_ontology.member_of())::text[]))"
         f" AND ({vf} IS NULL OR {vf}::timestamptz <= {t})"
         # a version closed only after known_at still counts as open
         f" AND ({vt} IS NULL OR {t} < {vt}::timestamptz OR {k} < {cl}::timestamptz)"
