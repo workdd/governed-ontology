@@ -11,10 +11,18 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   }
  ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
  "llm_calls": 1,
- "seconds": 4.0,
+ "seconds": 7.3,
  "errors": []
 }

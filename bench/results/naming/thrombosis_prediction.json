@@ -1,0 +1,28 @@
+{
+ "db": "thrombosis_prediction",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "laboratory",
+   "columns": [
+    "id"
+   ],
+   "parent": "patient",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 8.1,
+ "errors": []
+}

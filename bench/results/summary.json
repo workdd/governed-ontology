@@ -15,88 +15,15 @@
   "european_football_2"
  ],
  "arms": {
-  "rules": {
-   "precision": 0.9347826086956522,
-   "recall": 0.589041095890411,
-   "f1": 0.7226890756302522,
-   "tp": 43,
-   "fp": 3,
-   "fn": 30,
-   "llm_calls": 0,
-   "seconds": 13.1,
-   "complete": true,
-   "per_db": {
-    "california_schools": {
-     "tp": 0,
-     "fp": 0,
-     "fn": 2,
-     "recall": 0.0
-    },
-    "card_games": {
-     "tp": 0,
-     "fp": 0,
-     "fn": 4,
-     "recall": 0.0
-    },
-    "codebase_community": {
-     "tp": 8,
-     "fp": 0,
-     "fn": 5,
-     "recall": 0.6153846153846154
-    },
-    "debit_card_specializing": {
-     "tp": 1,
-     "fp": 3,
-     "fn": 0,
-     "recall": 1.0
-    },
-    "financial": {
-     "tp": 8,
-     "fp": 0,
-     "fn": 0,
-     "recall": 1.0
-    },
-    "formula_1": {
-     "tp": 19,
-     "fp": 0,
-     "fn": 0,
-     "recall": 1.0
-    },
-    "student_club": {
-     "tp": 0,
-     "fp": 0,
-     "fn": 8,
-     "recall": 0.0
-    },
-    "superhero": {
-     "tp": 5,
-     "fp": 0,
-     "fn": 6,
-     "recall": 0.45454545454545453
-    },
-    "thrombosis_prediction": {
-     "tp": 0,
-     "fp": 0,
-     "fn": 2,
-     "recall": 0.0
-    },
-    "toxicology": {
-     "tp": 2,
-     "fp": 0,
-     "fn": 3,
-     "recall": 0.4
-    }
-   }
-  },
-  "judge": {
-   "precision": 0.9230769230769231,
-   "recall": 0.821917808219178,
-   "f1": 0.8695652173913043,
-   "tp": 60,
+  "naming": {
+   "precision": 0.927536231884058,
+   "recall": 0.8767123287671232,
+   "f1": 0.9014084507042253,
+   "tp": 64,
    "fp": 5,
-   "fn": 13,
-   "llm_calls": 402,
-   "seconds": 1414.4,
+   "fn": 9,
+   "llm_calls": 10,
+   "seconds": 89.5,
    "complete": true,
    "per_db": {
     "california_schools": {
@@ -142,10 +69,83 @@
      "recall": 1.0
     },
     "superhero": {
-     "tp": 7,
+     "tp": 11,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "thrombosis_prediction": {
+     "tp": 1,
+     "fp": 0,
+     "fn": 1,
+     "recall": 0.5
+    },
+    "toxicology": {
+     "tp": 3,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.6
+    }
+   }
+  },
+  "judge": {
+   "precision": 0.927536231884058,
+   "recall": 0.8767123287671232,
+   "f1": 0.9014084507042253,
+   "tp": 64,
+   "fp": 5,
+   "fn": 9,
+   "llm_calls": 367,
+   "seconds": 1398.5,
+   "complete": true,
+   "per_db": {
+    "california_schools": {
+     "tp": 0,
+     "fp": 0,
+     "fn": 2,
+     "recall": 0.0
+    },
+    "card_games": {
+     "tp": 0,
      "fp": 0,
      "fn": 4,
-     "recall": 0.6363636363636364
+     "recall": 0.0
+    },
+    "codebase_community": {
+     "tp": 13,
+     "fp": 2,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "debit_card_specializing": {
+     "tp": 1,
+     "fp": 3,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "financial": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "formula_1": {
+     "tp": 19,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "student_club": {
+     "tp": 8,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
+    },
+    "superhero": {
+     "tp": 11,
+     "fp": 0,
+     "fn": 0,
+     "recall": 1.0
     },
     "thrombosis_prediction": {
      "tp": 1,
@@ -162,14 +162,14 @@
    }
   },
   "propose": {
-   "precision": 0.8840579710144928,
-   "recall": 0.8356164383561644,
-   "f1": 0.8591549295774648,
-   "tp": 61,
-   "fp": 8,
-   "fn": 12,
-   "llm_calls": 65,
-   "seconds": 267.6,
+   "precision": 0.9285714285714286,
+   "recall": 0.8904109589041096,
+   "f1": 0.9090909090909091,
+   "tp": 65,
+   "fp": 5,
+   "fn": 8,
+   "llm_calls": 68,
+   "seconds": 268.8,
    "complete": true,
    "per_db": {
     "california_schools": {
@@ -204,7 +204,7 @@
     },
     "formula_1": {
      "tp": 19,
-     "fp": 3,
+     "fp": 0,
      "fn": 0,
      "recall": 1.0
     },
@@ -215,10 +215,10 @@
      "recall": 1.0
     },
     "superhero": {
-     "tp": 7,
+     "tp": 11,
      "fp": 0,
-     "fn": 4,
-     "recall": 0.6363636363636364
+     "fn": 0,
+     "recall": 1.0
     },
     "thrombosis_prediction": {
      "tp": 1,

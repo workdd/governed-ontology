@@ -19,9 +19,10 @@ Both tools find relations that a schema does not declare, so that is where we me
 
 <p align="center"><img src="bench/relations.svg" alt="Precision, recall and F1 per arm on BIRD dev" width="100%"></p>
 
-- With an LLM, governed-ontology finds more of the declared keys (recall 0.82 to 0.84 against 0.74) at similar precision.
-- `--llm-propose` gets there with 65 LLM calls, one per table; Auto Ontology used 388, but its calls and time also build terms, metrics and descriptions that governed-ontology does not make.
-- These numbers were measured with name rules built into the code. Since [#38](https://github.com/workdd/governed-ontology/issues/38) there are none: name candidates come from naming conventions an LLM reads from the schema (`--llm-naming`) or that you write. The arms will be measured again.
+- Reading the schema's naming conventions once per database (`--llm-naming`, 10 LLM calls in all) finds 88% of the declared keys at precision 0.93. Auto Ontology finds 74% at precision 0.89 with 388 calls, though its calls also build terms, metrics and descriptions that governed-ontology does not make.
+- `--llm-propose`, one call per table (68), finds one more key: recall 0.89.
+- Adding the LLM judge (`--llm`) to naming changed nothing here: 367 more calls, the same 64 keys found.
+- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The Auto Ontology run is the earlier one; it was not run again.
 
 Method, caveats and the commands to reproduce: [bench/README.md](bench/README.md).
 

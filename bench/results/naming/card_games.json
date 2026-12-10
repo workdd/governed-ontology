@@ -1,0 +1,19 @@
+{
+ "db": "card_games",
+ "arm": "naming",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}{key}",
+   "{key}"
+  ],
+  "aliases": {
+   "set": "sets"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 11.2,
+ "errors": []
+}

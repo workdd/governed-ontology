@@ -113,21 +113,6 @@
    "method": "llm_proposed"
   },
   {
-   "child": "pitstops",
-   "columns": [
-    "raceid",
-    "driverid",
-    "lap"
-   ],
-   "parent": "laptimes",
-   "parent_columns": [
-    "raceid",
-    "driverid",
-    "lap"
-   ],
-   "method": "llm_proposed"
-  },
-  {
    "child": "qualifying",
    "columns": [
     "raceid"
@@ -227,7 +212,8 @@
    "method": "llm_proposed"
   }
  ],
+ "naming": null,
  "llm_calls": 13,
- "seconds": 52.3,
+ "seconds": 43.5,
  "errors": []
 }

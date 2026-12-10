@@ -1,11 +1,22 @@
 {
  "db": "toxicology",
- "arm": "rules",
+ "arm": "naming",
  "relations": [
   {
    "child": "connected",
    "columns": [
     "atom_id"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id2"
    ],
    "parent": "atom",
    "parent_columns": [
@@ -25,7 +36,16 @@
    "method": "name_rule"
   }
  ],
- "llm_calls": 0,
- "seconds": 0.6,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}2"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.8,
  "errors": []
 }

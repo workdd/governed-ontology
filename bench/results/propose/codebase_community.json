@@ -11,7 +11,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "comments",
@@ -22,7 +22,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "comments",
@@ -33,7 +33,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "posthistory",
@@ -44,7 +44,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "posthistory",
@@ -55,7 +55,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "postlinks",
@@ -66,29 +66,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "name_rule"
-  },
-  {
-   "child": "votes",
-   "columns": [
-    "postid"
-   ],
-   "parent": "posts",
-   "parent_columns": [
-    "id"
-   ],
-   "method": "name_rule"
-  },
-  {
-   "child": "votes",
-   "columns": [
-    "userid"
-   ],
-   "parent": "users",
-   "parent_columns": [
-    "id"
-   ],
-   "method": "name_rule"
+   "method": "llm_proposed"
   },
   {
    "child": "postlinks",
@@ -126,7 +104,7 @@
   {
    "child": "posts",
    "columns": [
-    "parentid"
+    "acceptedanswerid"
    ],
    "parent": "posts",
    "parent_columns": [
@@ -137,7 +115,7 @@
   {
    "child": "posts",
    "columns": [
-    "acceptedanswerid"
+    "parentid"
    ],
    "parent": "posts",
    "parent_columns": [
@@ -166,9 +144,32 @@
     "id"
    ],
    "method": "llm_proposed"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "llm_proposed"
   }
  ],
+ "naming": null,
  "llm_calls": 8,
- "seconds": 39.3,
+ "seconds": 36.9,
  "errors": []
 }

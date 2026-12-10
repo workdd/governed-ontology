@@ -19,9 +19,10 @@
 
 <p align="center"><img src="bench/relations.svg" alt="BIRD dev 上各方法的 precision、recall 和 F1" width="100%"></p>
 
-- 使用 LLM 时，governed-ontology 找到更多已声明的键（recall 0.82 至 0.84，Auto Ontology 为 0.74），precision 相近。
-- `--llm-propose` 每张表调用一次 LLM，共 65 次调用；Auto Ontology 用了 388 次，但其调用和耗时还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
-- 以上数字是在代码内置名称规则时测量的。自 [#38](https://github.com/workdd/governed-ontology/issues/38) 起不再有内置规则：名称候选只来自 LLM 从模式中读出的命名约定（`--llm-naming`）或由你编写的约定。各方法将重新测量。
+- 每个数据库读取一次命名约定（`--llm-naming`，共 10 次 LLM 调用）即可以 precision 0.93 找到 88% 的已声明键。Auto Ontology 用 388 次调用以 precision 0.89 找到 74%，但其调用还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
+- 每张表调用一次的 `--llm-propose`（68 次）多找到一个键：recall 0.89。
+- 在命名约定之上加 LLM 判定（`--llm`）结果不变：多 367 次调用，找到的仍是同样的 64 个键。
+- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后、代码中没有任何名称规则的状态下测量。Auto Ontology 结果沿用之前的运行，未重新运行。
 
 方法、注意事项和复现命令：[bench/README.md](bench/README.md)。
 

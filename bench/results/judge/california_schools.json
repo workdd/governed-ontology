@@ -2,7 +2,15 @@
  "db": "california_schools",
  "arm": "judge",
  "relations": [],
- "llm_calls": 0,
- "seconds": 2.8,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.8,
  "errors": []
 }

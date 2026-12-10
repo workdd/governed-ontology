@@ -19,9 +19,10 @@
 
 <p align="center"><img src="bench/relations.svg" alt="BIRD dev 에서 방식별 precision, recall, F1" width="100%"></p>
 
-- LLM 을 쓰면 governed-ontology 가 선언된 키를 더 많이 찾습니다(recall 0.82~0.84, Auto Ontology 0.74). precision 은 비슷합니다.
-- `--llm-propose` 는 테이블당 한 번, LLM 호출 65번으로 이 결과를 냅니다. Auto Ontology 는 388번을 썼지만, 그 호출과 시간에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
-- 위 수치는 코드에 이름 규칙이 내장되어 있을 때 측정했습니다. [#38](https://github.com/workdd/governed-ontology/issues/38) 부터 내장 규칙은 없고, 이름 기반 후보는 LLM 이 스키마에서 읽은 명명 관례(`--llm-naming`)나 사람이 쓴 관례에서만 나옵니다. 다시 측정할 예정입니다.
+- 데이터베이스마다 명명 관례를 한 번 읽으면(`--llm-naming`, 전체 LLM 호출 10번) 선언된 키의 88% 를 precision 0.93 으로 찾습니다. Auto Ontology 는 388번 호출로 74% 를 precision 0.89 로 찾습니다. 다만 그 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
+- 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾습니다. recall 0.89 입니다.
+- 명명 관례에 LLM 판정(`--llm`)을 더해도 결과가 같았습니다. 호출만 367번 늘고 찾은 키는 같은 64개입니다.
+- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다.
 
 방법, 주의할 점, 재현 명령: [bench/README.md](bench/README.md)
 

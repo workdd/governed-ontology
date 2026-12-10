@@ -11,7 +11,7 @@
    "parent_columns": [
     "atom_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "connected",
@@ -22,7 +22,7 @@
    "parent_columns": [
     "atom_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "connected",
@@ -33,10 +33,19 @@
    "parent_columns": [
     "bond_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   }
  ],
- "llm_calls": 3,
- "seconds": 12.1,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_id",
+   "{table}_id2"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.5,
  "errors": []
 }

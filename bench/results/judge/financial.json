@@ -11,7 +11,7 @@
    "parent_columns": [
     "district_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "card",
@@ -22,7 +22,7 @@
    "parent_columns": [
     "disp_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "client",
@@ -33,7 +33,7 @@
    "parent_columns": [
     "district_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "disp",
@@ -44,7 +44,7 @@
    "parent_columns": [
     "client_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "disp",
@@ -55,7 +55,7 @@
    "parent_columns": [
     "account_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "loan",
@@ -66,7 +66,7 @@
    "parent_columns": [
     "account_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "order",
@@ -77,7 +77,7 @@
    "parent_columns": [
     "account_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "trans",
@@ -88,10 +88,18 @@
    "parent_columns": [
     "account_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   }
  ],
- "llm_calls": 20,
- "seconds": 83.6,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 13,
+ "seconds": 55.1,
  "errors": []
 }
