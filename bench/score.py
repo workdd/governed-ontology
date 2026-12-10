@@ -150,7 +150,11 @@ def recall_svg(summary: dict) -> str:
 
 def main() -> None:
     results = Path(sys.argv[1])
-    arms = sys.argv[3].split(",") if sys.argv[2:3] == ["--arms"] else None
+    picked = sys.argv[3].split(",") if sys.argv[2:3] == ["--arms"] else None
+    # in ARMS order, so --arms b,a writes the same file as --arms a,b
+    arms = [k for k, _ in ARMS if k in picked] if picked else None
+    if picked and len(arms) != len(set(picked)):
+        sys.exit(f"unknown arm in {picked}; arms are {[k for k, _ in ARMS]}")
     s = score(results, arms)
     name = "summary.json" if arms is None else f"summary-{'-'.join(arms)}.json"
     (results / name).write_text(json.dumps(s, indent=1))

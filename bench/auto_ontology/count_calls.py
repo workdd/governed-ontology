@@ -22,7 +22,9 @@ def main() -> None:
         if "t0" not in m:
             continue
         m["llm_calls"] = sum(m["t0"] <= t <= m["t1"] for t in chats)
-        meta.write_text(json.dumps(m) + "\n")
+        tmp = meta.with_suffix(".tmp")  # replace in one step: an interrupted run leaves the old file whole
+        tmp.write_text(json.dumps(m) + "\n")
+        tmp.replace(meta)
         print(f"{meta.name.removesuffix('.meta.json')}: {m['llm_calls']} LLM calls, {m['seconds']}s")
 
 
