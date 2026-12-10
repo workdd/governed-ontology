@@ -111,7 +111,12 @@ def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> "i
         data = yaml.safe_load(Path(naming_file).read_text()) or {}
         if not isinstance(data, dict) or not isinstance(data.get("naming"), dict):
             raise click.UsageError(f"{naming_file} has no `naming` section")
-        naming = infer_mod.Naming.from_dict(data["naming"])
+        n = data["naming"]
+        if any(not isinstance(n.get(k) or [], list) for k in ("table_prefixes", "column_patterns")) \
+                or not isinstance(n.get("aliases") or {}, dict):
+            raise click.UsageError(f"{naming_file}: naming.table_prefixes and naming.column_patterns must be lists, "
+                                   "naming.aliases a mapping")
+        naming = infer_mod.Naming.from_dict(n)
         naming.by = naming.by or "file"
     elif llm_naming:
         from .judge import ClaudeNamer

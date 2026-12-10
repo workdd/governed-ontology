@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -106,7 +107,7 @@ class Spec:
             approvers=list(gov.get("approvers") or []),
             min_approvals=int(gov.get("min_approvals", 1)),
             vle_roles=list(pol.get("vle_roles") or []),
-            naming=dict(d.get("naming") or {}),
+            naming=copy.deepcopy(d.get("naming") or {}),
         )
         for name, ld in (d.get("labels") or {}).items():
             spec.labels[name] = _label_from_dict(name, ld)
@@ -130,7 +131,7 @@ class Spec:
             "policy": {"vle_roles": list(self.vle_roles)},
         }
         if self.naming:  # left out when empty, so specs written before it keep their digest
-            d["naming"] = self.naming
+            d["naming"] = copy.deepcopy(self.naming)
         d["labels"] = {n: l.to_dict() for n, l in self.labels.items()}
         return d
 

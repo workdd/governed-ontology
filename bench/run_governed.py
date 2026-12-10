@@ -82,7 +82,11 @@ def run(dsn: str, name: str, arm: str) -> dict:
     with db.connect(f"{dsn}/bird_{name}") as conn:
         tables = introspect.read_tables(conn, "public")
         if arm in ("naming", "judge"):
-            raw = parse_naming(proxy.ask(NAMING_SYSTEM, naming_prompt(tables), NAMING_SCHEMA), "claude-via-proxy")
+            try:
+                raw = parse_naming(proxy.ask(NAMING_SYSTEM, naming_prompt(tables), NAMING_SCHEMA), "claude-via-proxy")
+            except Exception as e:  # noqa: BLE001 - a failed naming call is an error, not empty conventions
+                return {"db": name, "arm": arm, "relations": [], "naming": None, "llm_calls": proxy.calls,
+                        "seconds": round(time.time() - t, 1), "errors": [f"naming failed ({type(e).__name__})"]}
             opts.naming, dropped = raw.cleaned(tables)
             opts.errors += [f"naming: dropped {d}" for d in dropped]
             naming = opts.naming.to_dict()

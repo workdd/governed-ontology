@@ -50,7 +50,8 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 ## Quick start
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+ant auth login                                  # or ANTHROPIC_API_KEY: --llm-naming asks Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
 export ONTOLOGY_DSN=postgresql://...          # PostgreSQL with AGE, where the graph lives
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants

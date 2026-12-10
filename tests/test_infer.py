@@ -385,3 +385,10 @@ def test_spec_keeps_naming_and_diff_reports_it():
     bad = base.to_dict() | {"naming": {"rules": []}}
     with pytest.raises(Exception, match="naming"):
         Spec.from_dict(bad)
+
+
+def test_spec_copies_naming():
+    old = Spec(graph="graph1", version=1, naming={"column_patterns": ["{table}_{key}"], "aliases": {"a": "t"}})
+    new = Spec.from_dict(old.to_dict())
+    new.naming["aliases"]["b"] = "t"
+    assert old.naming["aliases"] == {"a": "t"} and [c.label for c in diff(old, new)] == ["(naming)"]

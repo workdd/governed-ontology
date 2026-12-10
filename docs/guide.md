@@ -5,7 +5,8 @@ The full walkthrough and reference. Back to the [README](../README.md).
 ## Try it in five minutes
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+ant auth login        # or set ANTHROPIC_API_KEY; --llm-naming in step 1 asks Claude
 
 docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
@@ -154,7 +155,7 @@ naming:
 
 ### Schemas that patterns cannot describe
 
-Naming finds `prj_id -> tb_cmp_project.project_id` once `prj` is an alias. It does not find `tb_cmp_vm.prj_id -> tb_cmp_project.project_id`, `owner_no -> tb_user.emp_no` (a unique business key) or `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table). `--llm-propose` asks the LLM for exactly these, then the data decides:
+With the naming above, `prj_id -> tb_cmp_project.project_id` and `owner_no -> tb_user.emp_no` (a unique business key) are found. A pattern cannot describe `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table), nor a column whose name shares nothing with its target. `--llm-propose` asks the LLM for relations like these, then the data decides:
 
 ```bash
 governed-ontology init --schema legacy --graph legacygraph --llm-propose -o ontology.yaml

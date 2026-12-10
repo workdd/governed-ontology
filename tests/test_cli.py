@@ -117,5 +117,8 @@ def test_init_naming_from_a_file(database, tmp_path):
     # the spec just written works as the naming file of the next run
     out = run(*args, "--naming", str(out_file))
     assert "REVIEWS_PRODUCT" in out.output
+    naming_file.write_text(yaml.safe_dump({"naming": {"aliases": ["product"]}}))
+    bad = run(*args, "--naming", str(naming_file), ok=False)
+    assert bad.exit_code != 0 and "must be lists" in bad.output
     bad = run(*args, "--naming", str(naming_file), "--llm-naming", ok=False)
     assert bad.exit_code != 0 and "not both" in bad.output

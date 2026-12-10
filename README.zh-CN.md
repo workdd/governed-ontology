@@ -50,7 +50,8 @@
 ## 快速开始
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+ant auth login                                  # 或设置 ANTHROPIC_API_KEY：--llm-naming 会调用 Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
 export ONTOLOGY_DSN=postgresql://...          # 安装了 AGE 的 PostgreSQL，图谱所在处
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 根据模式和授权生成草稿

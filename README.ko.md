@@ -50,7 +50,8 @@
 ## 빠른 시작
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 이 Claude 를 호출합니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 AGE 설치 PostgreSQL
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성

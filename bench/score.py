@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-ARMS = [("rules", "governed: rules"), ("judge", "governed: rules + LLM judge"),
+ARMS = [("naming", "governed: LLM naming"), ("judge", "governed: LLM naming + LLM judge"),
         ("propose", "governed: --llm-propose"), ("auto_ontology", "NVIDIA Auto Ontology")]
 COLORS = {"precision": "#4C78A8", "recall": "#F58518", "f1": "#54A24B"}
 
