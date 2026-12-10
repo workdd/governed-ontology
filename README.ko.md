@@ -1,15 +1,15 @@
 # governed-ontology
 
-[English](README.md) | **한국어** | [简体中文](README.zh-CN.md)
+[English](https://github.com/workdd/governed-ontology/blob/main/README.md) | **한국어** | [简体中文](https://github.com/workdd/governed-ontology/blob/main/README.zh-CN.md)
 
 [![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/workdd/governed-ontology/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 
 **관계형 데이터베이스로 [Apache AGE](https://age.apache.org/) 위에 온톨로지 그래프를 만들고, 그 그래프를 통제합니다.** 노드마다 누가 볼 수 있는지, 특정 날짜에 그래프가 어떤 모습이었는지, 변경마다 누가 승인했는지를 관리합니다.
 
-<p align="center"><img src="docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
 
@@ -17,14 +17,14 @@
 
 두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) dev 데이터베이스 10개에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 73개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
 
-<p align="center"><img src="bench/relations.svg" alt="BIRD dev 에서 방식별 precision, recall, F1" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="BIRD dev 에서 방식별 precision, recall, F1" width="100%"></p>
 
 - 데이터베이스마다 명명 관례를 한 번 읽으면(`--llm-naming`, 전체 LLM 호출 10번) 선언된 키의 88% 를 precision 0.93 으로 찾습니다. Auto Ontology 는 388번 호출로 74% 를 precision 0.89 로 찾습니다. 다만 그 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
 - 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾습니다. recall 0.89 입니다.
 - 명명 관례에 LLM 판정(`--llm`)을 더해도 결과가 같았습니다. 호출만 367번 늘고 찾은 키는 같은 64개입니다.
 - [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다.
 
-방법, 주의할 점, 재현 명령: [bench/README.md](bench/README.md)
+방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
@@ -51,7 +51,7 @@
 ## 빠른 시작
 
 ```bash
-pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+pip install 'governed-ontology[llm]'          # MCP 서버도 쓰려면 "[mcp]" 추가
 ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 이 Claude 를 호출합니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 AGE 설치 PostgreSQL
@@ -66,7 +66,7 @@ governed-ontology load  --graph shopgraph --as-of 2026-01-01                    
 governed-ontology audit --graph shopgraph                                          # 역할별 유출 검사
 ```
 
-합성 쇼핑몰 데이터베이스로 5분 안에 따라 하는 과정은 [가이드](docs/guide.md#try-it-in-five-minutes)에 있습니다.
+합성 쇼핑몰 데이터베이스로 5분 안에 따라 하는 과정은 [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)에 있습니다.
 
 ## 접근 권한과 버전 한눈에 보기
 
@@ -111,16 +111,16 @@ stateDiagram-v2
   state "인증 후 적용됨" as applied
 ```
 
-권한이 어디서 오는지, 권한을 어떻게 회수하는지, `as_of` 타임라인: [docs/security.md](docs/security.md)
+권한이 어디서 오는지, 권한을 어떻게 회수하는지, `as_of` 타임라인: [docs/security.md](https://github.com/workdd/governed-ontology/blob/main/docs/security.md)
 
 ## 문서
 
 | | |
 | --- | --- |
-| [가이드](docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
-| [접근 제어와 버전 관리](docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
-| [벤치마크](bench/README.md) | BIRD 비교 실행과 채점 방법 |
-| [설계 노트](docs/design.md) | 한국어 |
+| [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
+| [접근 제어와 버전 관리](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
+| [벤치마크](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 비교 실행과 채점 방법 |
+| [설계 노트](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 한국어 |
 
 가이드, 보안 문서, 벤치마크 문서는 영어입니다.
 

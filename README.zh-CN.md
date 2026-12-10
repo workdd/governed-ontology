@@ -1,15 +1,15 @@
 # governed-ontology
 
-[English](README.md) | [한국어](README.ko.md) | **简体中文**
+[English](https://github.com/workdd/governed-ontology/blob/main/README.md) | [한국어](https://github.com/workdd/governed-ontology/blob/main/README.ko.md) | **简体中文**
 
 [![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/workdd/governed-ontology/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 
 **从关系型数据库在 [Apache AGE](https://age.apache.org/) 上构建本体图谱，并对其进行治理：** 每个节点谁可以看到，图谱在任意日期是什么样子，每次变更由谁批准。
 
-<p align="center"><img src="docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
 
@@ -17,14 +17,14 @@
 
 两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
 
-<p align="center"><img src="bench/relations.svg" alt="BIRD dev 上各方法的 precision、recall 和 F1" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="BIRD dev 上各方法的 precision、recall 和 F1" width="100%"></p>
 
 - 每个数据库读取一次命名约定（`--llm-naming`，共 10 次 LLM 调用）即可以 precision 0.93 找到 88% 的已声明键。Auto Ontology 用 388 次调用以 precision 0.89 找到 74%，但其调用还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
 - 每张表调用一次的 `--llm-propose`（68 次）多找到一个键：recall 0.89。
 - 在命名约定之上加 LLM 判定（`--llm`）结果不变：多 367 次调用，找到的仍是同样的 64 个键。
 - 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后、代码中没有任何名称规则的状态下测量。Auto Ontology 结果沿用之前的运行，未重新运行。
 
-方法、注意事项和复现命令：[bench/README.md](bench/README.md)。
+方法、注意事项和复现命令：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
@@ -51,7 +51,7 @@
 ## 快速开始
 
 ```bash
-pip install 'governed-ontology[llm] @ git+https://github.com/workdd/governed-ontology'
+pip install 'governed-ontology[llm]'          # 需要 MCP 服务器时再加 "[mcp]"
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：--llm-naming 会调用 Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
 export ONTOLOGY_DSN=postgresql://...          # 安装了 AGE 的 PostgreSQL，图谱所在处
@@ -66,7 +66,7 @@ governed-ontology load  --graph shopgraph --as-of 2026-01-01                    
 governed-ontology audit --graph shopgraph                                          # 按角色检查泄露
 ```
 
-使用合成商店数据库的五分钟演练见[指南](docs/guide.md#try-it-in-five-minutes)。
+使用合成商店数据库的五分钟演练见[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)。
 
 ## 访问权限与版本一览
 
@@ -111,16 +111,16 @@ stateDiagram-v2
   state "已认证并已应用" as applied
 ```
 
-权限从何而来、如何收回访问权限，以及 `as_of` 时间线：[docs/security.md](docs/security.md)。
+权限从何而来、如何收回访问权限，以及 `as_of` 时间线：[docs/security.md](https://github.com/workdd/governed-ontology/blob/main/docs/security.md)。
 
 ## 文档
 
 | | |
 | --- | --- |
-| [指南](docs/guide.md) | 演练、本体规格、关系推断（`--llm-naming`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
-| [访问控制与版本管理](docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
-| [基准测试](bench/README.md) | BIRD 对比如何运行和评分 |
-| [设计笔记](docs/design.md) | 韩文 |
+| [指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 演练、本体规格、关系推断（`--llm-naming`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
+| [访问控制与版本管理](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
+| [基准测试](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 对比如何运行和评分 |
+| [设计笔记](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 韩文 |
 
 指南、安全文档和基准测试文档为英文。
 

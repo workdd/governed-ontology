@@ -57,6 +57,16 @@
   .chart { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; background: #fff; }
   .charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; margin-top: 12px; }
   .muted { color: var(--muted); }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .tabs button.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .runs { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-top: 12px; }
+  .run { border: 1px solid var(--line); border-radius: 6px; background: #fff; display: flex; flex-direction: column; }
+  .run .head { padding: 10px 12px 6px; font-weight: 600; }
+  .run .set { padding: 0 12px 8px; color: var(--muted); }
+  .run .body { padding: 0 12px 12px; }
+  .run .count { font-size: 12px; margin-bottom: 4px; }
+  .run table { margin-top: 0; }
+  .run td, .run th { padding: 4px 6px; }
 </style>
 </head>
 <body>
@@ -64,6 +74,7 @@
   <div class="brand">governed-ontology</div>
   <div class="graph" id="nav-graph">loading</div>
   <a href="#overview">Overview</a>
+  <a href="#scenarios">Scenarios</a>
   <a href="#access">Access matrix</a>
   <a href="#versions">Versions</a>
   <a href="#time">Time</a>
@@ -73,6 +84,7 @@
   <header class="bar">
     <label>View as <select id="role"></select></label>
     <label>As of <input id="asof" type="datetime-local" step="1"></label>
+    <label title="Transaction time: what the graph held at this moment, before any later load. Used by Query.">Known at <input id="knownat" type="datetime-local" step="1"></label>
     <button id="now">Now</button>
     <button class="primary" id="refresh">Refresh</button>
     <span class="muted" id="who"></span>
@@ -84,6 +96,20 @@
     <div id="rls-warn"></div>
     <div class="cards" id="cards" style="margin-top:8px"></div>
     <table id="labels"></table>
+  </section>
+
+  <section id="scenarios">
+    <h2>Scenarios</h2>
+    <p class="sub">One query, run side by side under different roles and times. PostgreSQL applies the grants, row ACLs and time filters; each column shows the settings it ran with. Edit the query and run again.</p>
+    <div class="tabs" id="sc-tabs"></div>
+    <p class="muted" id="sc-desc"></p>
+    <textarea id="sc-cypher"></textarea>
+    <div class="row" style="margin-top:8px">
+      <label class="muted">Columns <input id="sc-columns" size="28"></label>
+      <button class="primary" id="sc-run">Run side by side</button>
+      <span class="muted" id="sc-note"></span>
+    </div>
+    <div class="runs" id="sc-runs"></div>
   </section>
 
   <section id="access">
@@ -127,7 +153,7 @@
 
   <section id="query">
     <h2>Query</h2>
-    <p class="sub">Read-only Cypher, run as the selected role and time. Name the RETURN items in Columns, comma separated.</p>
+    <p class="sub">Read-only Cypher, run as the selected role, As of and Known at. Name the RETURN items in Columns, comma separated.</p>
     <textarea id="cypher">MATCH (n) RETURN labels(n), count(*)</textarea>
     <div class="row" style="margin-top:8px">
       <label class="muted">Columns <input id="columns" value="label, n" size="28"></label>
@@ -321,7 +347,8 @@ async function query() {
   $("qnote").textContent = "running";
   try {
     const body = { cypher: $("cypher").value, columns: $("columns").value,
-                   as_of: $("asof").value || null, role: $("role").value || null };
+                   as_of: $("asof").value || null, role: $("role").value || null,
+                   known_at: $("knownat").value || null };
     const res = await fetch("/api/query", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
                                             body: JSON.stringify(body) });
     const out = await res.json();
@@ -335,6 +362,57 @@ async function query() {
   } catch (e) { fail($("qresult"), e); $("qnote").textContent = ""; }
 }
 
+function scenarioTabs() {
+  $("sc-tabs").replaceChildren(...state.scenarios.map((sc, i) => {
+    const b = el("button", { class: i === state.sc ? "on" : "" }, sc.title);
+    b.onclick = () => { state.sc = i; showScenario(); runScenario(); };
+    return b;
+  }));
+}
+function showScenario() {
+  const sc = state.scenarios[state.sc];
+  scenarioTabs();
+  $("sc-desc").textContent = sc.description || "";
+  $("sc-cypher").value = sc.cypher;
+  $("sc-columns").value = sc.columns.join(", ");
+}
+function resultTable(rows) {
+  const cols = rows.length ? Object.keys(rows[0]) : [];
+  const t = el("table");
+  table(t, cols, rows.map(r => el("tr", {}, cols.map(c => el("td", {},
+    el("pre", {}, typeof r[c] === "object" ? JSON.stringify(r[c]) : String(r[c])))))));
+  return t;
+}
+async function runScenario() {
+  const sc = state.scenarios[state.sc];
+  if (!sc) return;
+  const gen = state.scGen = (state.scGen || 0) + 1;  // a slower earlier request must not overwrite this one
+  $("sc-note").textContent = "running";
+  try {
+    const res = await fetch("/api/compare", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ cypher: $("sc-cypher").value, columns: $("sc-columns").value, runs: sc.runs }) });
+    const out = await res.json();
+    if (gen !== state.scGen) return;
+    if (!res.ok) throw new Error(out.error || res.statusText);
+    $("sc-runs").replaceChildren(...out.runs.map(r => el("div", { class: "run" },
+      el("div", { class: "head" }, r.label),
+      el("div", { class: "set" }, el("pre", {}, r.settings.join("\n"))),
+      el("div", { class: "body" },
+        r.error ? el("div", { class: "err" }, r.error)
+          : [el("div", { class: "count" }, tag(`${r.rows.length} row(s)${r.truncated ? "+" : ""}`, r.rows.length ? "info" : "off")),
+             r.rows.length ? resultTable(r.rows) : el("div", { class: "muted" }, "No rows visible")]))));
+    $("sc-note").textContent = "";
+  } catch (e) { if (gen === state.scGen) { fail($("sc-runs"), e); $("sc-note").textContent = ""; } }
+}
+async function scenarios() {
+  try {
+    const s = await get("/api/scenarios");
+    state.scenarios = s.scenarios; state.sc = 0;
+    if (!s.scenarios.length) { $("sc-tabs").replaceChildren(el("div", { class: "muted" }, "No applied spec yet")); return; }
+    showScenario(); runScenario();
+  } catch (e) { fail($("sc-runs"), e); }
+}
+
 function refresh() { overview(); versions(); history(); matrix(false); }
 $("refresh").onclick = refresh;
 $("now").onclick = () => { $("asof").value = ""; refresh(); };
@@ -344,7 +422,9 @@ $("run-matrix").onclick = () => matrix(false);
 $("run-audit").onclick = () => matrix(true);
 $("run-diff").onclick = diff;
 $("run-query").onclick = query;
+$("sc-run").onclick = runScenario;
 refresh();
+scenarios();
 </script>
 </body>
 </html>

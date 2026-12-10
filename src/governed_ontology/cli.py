@@ -350,11 +350,18 @@ def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
 @DSN
 @click.option("--graph", required=True)
 @click.option("--port", type=int, default=8765, show_default=True)
-def dashboard(dsn: str, graph: str, port: int) -> None:
+@click.option("--scenarios", type=click.Path(exists=True, dir_okay=False),
+              help="JSON file of side-by-side scenarios; default: derived from the spec and the load log.")
+def dashboard(dsn: str, graph: str, port: int, scenarios: str | None) -> None:
     """Open a read-only dashboard on 127.0.0.1, as the DSN's own role."""
-    from .dashboard import serve
+    from .dashboard import DashboardError, serve
 
-    server = serve(dsn, graph, port)
+    try:
+        server = serve(dsn, graph, port, scenarios)
+    except (DashboardError, ValueError) as e:
+        raise click.ClickException(f"scenarios: {e}") from e
+    except OSError as e:
+        raise click.ClickException(f"cannot listen on 127.0.0.1:{port} ({e.strerror}); pick another --port") from e
     click.echo(f"governed-ontology dashboard for {graph}: http://127.0.0.1:{port}  (Ctrl+C to stop)")
     try:
         server.serve_forever()
