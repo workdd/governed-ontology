@@ -127,10 +127,14 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         now = clock.isoformat()
         # without a given time, valid time is the database's clock too: readers filter on the
         # database's now(), so a client clock ahead of it would put fresh rows in the future
+        given = as_of is not None
         as_of = as_of or clock
         at = as_of.isoformat()
         last = graph_conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s", (g,)).fetchone()[0]
         if last is not None and as_of <= last:
+            if not given:  # an earlier load was stamped ahead of this database's clock, e.g. by a client clock
+                raise ValueError(f"the last load {last.isoformat()} is later than the database clock {at}; "
+                                 "load again after that time, or pass an --as-of later than it")
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
         db.ensure_graph(graph_conn, g)
         for l in spec.labels.values():

@@ -172,6 +172,13 @@ def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):
         assert names(conn, "sales_north") == ["Ada", "Cyd"]
 
 
+def test_load_after_a_load_stamped_ahead_of_the_database_clock_says_so(loaded):
+    conn, spec = loaded
+    loader.load(conn, conn, spec, datetime.now(timezone.utc) + timedelta(hours=1))  # as an old client clock might have
+    with pytest.raises(ValueError, match="later than the database clock"):
+        loader.load(conn, conn, spec)
+
+
 def test_snapshot_for_path_queries(loaded):
     conn, spec = loaded
     conn.execute("DELETE FROM shop.orders WHERE id = 102")
