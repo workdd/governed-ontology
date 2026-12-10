@@ -202,8 +202,10 @@ def test_export_writes_every_answer_the_static_page_reads(served, tmp_path):  # 
     sc.write_text(json.dumps([{"title": "t", "cypher": "MATCH (c:Customers) RETURN c.name", "columns": ["name"],
                                "labels": ["Customers"],
                                "runs": [{"role": "sales_north"}, {"role": "support", "as_of": "2026-01-15"}]}]))
-    files = export(served["admin"], "shopgraph", str(tmp_path / "site"), str(sc))
     site = tmp_path / "site"
+    (site / "data").mkdir(parents=True)
+    (site / "data" / "compare-9.json").write_text("{}")  # left from an earlier export
+    files = export(served["admin"], "shopgraph", str(site), str(sc))
     assert set(files) == {str(p.relative_to(site)) for p in site.rglob("*") if p.is_file()}
     assert 'data-static="1"' in (site / "index.html").read_text()
     data = site / "data"

@@ -400,6 +400,8 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list
         files[f"compare-{i}"] = data.compare(s["cypher"], s["columns"], s["runs"], s["labels"])
     root = Path(out)
     (root / "data").mkdir(parents=True, exist_ok=True)
+    for old in (root / "data").glob("*.json"):  # a reused folder must not keep answers from an earlier export
+        old.unlink()
     for name, obj in files.items():
         (root / "data" / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, default=str))
     html = page().decode()

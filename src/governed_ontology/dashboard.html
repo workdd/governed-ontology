@@ -599,7 +599,9 @@ $("sc-run").onclick = runScenario;
 async function start() {
   if (STATIC) {  // View as offers the exported roles; times are fixed
     const roles = (await (await fetch("data/static.json")).json()).roles;
-    $("role").replaceChildren(...roles.map(r => el("option", { value: r }, r)));
+    // with no exported role, offer only the login, so overview() does not list roles it has no files for
+    $("role").replaceChildren(...(roles.length ? roles.map(r => el("option", { value: r }, r))
+                                                : [el("option", { value: "" }, "login")]));
     for (const id of ["asof", "knownat", "now", "refresh"]) {
       const e = $(id); (e.tagName === "INPUT" ? e.parentElement : e).style.display = "none";
     }
