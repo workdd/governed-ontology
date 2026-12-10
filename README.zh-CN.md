@@ -26,7 +26,7 @@
 - **`MATCH ()-[e]->()`。** 它读取父边表，一端被隐藏的边仍会返回该顶点的 id。
 - **变长路径和图统计**（`[*2]`、`vertex_stats`、`age_graph_stats`）。它们读取 AGE 的全局图缓存，该缓存忽略行级安全，因此路径会穿过隐藏的顶点。
 
-governed-ontology 生成策略封住前两条路径，收回第三条路径背后函数的执行权限，并由 `audit` 按角色与已批准的规格比对。测量结果：[为什么要生成访问策略](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)。
+governed-ontology 生成策略封住前两条路径，收回第三条路径背后函数的执行权限，并由 `audit` 以已批准规格中的每个读者角色查询图谱，与规格允许的范围比对（其他角色用 `--role` 添加）。测量结果：[为什么要生成访问策略](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)。
 
 ## 功能
 
