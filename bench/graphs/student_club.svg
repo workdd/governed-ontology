@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="688" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="688" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">student_club: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 8, Auto Ontology 6, of 8. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 470.6 127.0 Q 615.7 246.9 758.5 364.8" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>attendance.link_to_event -&gt; event.event_id: governed-ontology only</title></path>
+<path d="M 450.0 127.0 Q 450.0 222.0 450.0 315.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>attendance.link_to_member -&gt; member.member_id: governed-ontology only</title></path>
+<path d="M 603.4 518.8 Q 656.7 365.1 709.2 213.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>expense.link_to_budget -&gt; budget.budget_id: found by both</title></path>
+<path d="M 721.7 211.3 Q 748.6 289.1 774.9 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>budget.link_to_event -&gt; event.event_id: found by both</title></path>
+<path d="M 585.1 518.8 Q 523.8 434.9 463.9 353.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>expense.link_to_member -&gt; member.member_id: found by both</title></path>
+<path d="M 314.9 518.8 Q 376.2 434.9 436.1 353.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>income.link_to_member -&gt; member.member_id: found by both</title></path>
+<path d="M 419.4 338.6 Q 284.3 358.9 147.5 379.5" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>member.link_to_major -&gt; major.major_id: found by both</title></path>
+<path d="M 419.4 317.9 Q 317.1 264.2 220.3 213.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>member.zip -&gt; zip_code.zip_code: found by both</title></path>
+<text x="615.1" y="250.4" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_event<title>attendance.link_to_event -&gt; event.event_id: governed-ontology only</title></text>
+<text x="450.0" y="225.5" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_member<title>attendance.link_to_member -&gt; member.member_id: governed-ontology only</title></text>
+<text x="656.5" y="369.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_budget<title>expense.link_to_budget -&gt; budget.budget_id: found by both</title></text>
+<text x="748.5" y="292.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_event<title>budget.link_to_event -&gt; event.event_id: found by both</title></text>
+<text x="524.1" y="439.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_member<title>expense.link_to_member -&gt; member.member_id: found by both</title></text>
+<text x="375.9" y="439.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_member<title>income.link_to_member -&gt; member.member_id: found by both</title></text>
+<text x="283.9" y="363.0" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">link_to_major<title>member.link_to_major -&gt; major.major_id: found by both</title></text>
+<text x="318.5" y="268.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">zip<title>member.zip -&gt; zip_code.zip_code: found by both</title></text>
+<rect x="407.0" y="95.0" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">attendance</text>
+<rect x="687.2" y="179.3" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">budget</text>
+<rect x="756.5" y="368.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">event</text>
+<rect x="565.3" y="520.8" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">expense</text>
+<rect x="273.9" y="520.8" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">income</text>
+<rect x="93.5" y="368.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">major</text>
+<rect x="148.4" y="179.3" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">zip_code</text>
+<rect x="421.4" y="319.0" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="338.0" text-anchor="middle" font-size="12" font-weight="bold">member</text>
+<line x1="20" y1="648" x2="46" y2="648" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="652">found by both (6)</text>
+<line x1="148" y1="648" x2="174" y2="648" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="652">governed-ontology only (2)</text>
+<line x1="330" y1="648" x2="356" y2="648" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="652">Auto Ontology only (0)</text>
+<line x1="488" y1="648" x2="514" y2="648" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="652">missed by both (0)</text>
+<line x1="622" y1="648" x2="648" y2="648" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="652">not a declared key (wrong) (0)</text>
+<text x="20" y="672" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="682" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

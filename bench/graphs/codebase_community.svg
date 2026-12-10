@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="688" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="688" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">codebase_community: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 13, Auto Ontology 9, of 13. Wrong edges: governed 2, Auto Ontology 2. Arrows point from the referencing column to the key.</text>
+<path d="M 429.4 127.0 Q 284.3 246.9 141.5 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>badges.userid -&gt; users.id: found by both</title></path>
+<path d="M 683.5 211.3 Q 582.9 264.2 479.0 318.8" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>comments.postid -&gt; posts.id: governed-ontology only</title></path>
+<path d="M 678.0 206.3 Q 417.2 289.1 147.5 374.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>comments.userid -&gt; users.id: found by both</title></path>
+<path d="M 732.9 376.5 Q 615.7 358.9 479.0 338.4" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>posthistory.postid -&gt; posts.id: governed-ontology only</title></path>
+<path d="M 732.9 383.8 Q 450.0 383.8 147.5 383.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>posthistory.userid -&gt; users.id: found by both</title></path>
+<path d="M 579.5 518.8 Q 505.2 448.5 459.2 353.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>postlinks.postid -&gt; posts.id: found by both</title></path>
+<path d="M 589.3 518.8 Q 542.3 421.3 470.1 353.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>postlinks.relatedpostid -&gt; posts.id: governed-ontology only</title></path>
+<path d="M 434.0 319.0 C 416.0 275.0, 484.0 275.0, 466.0 319.0" fill="none" stroke="#d62728" stroke-width="2.2" marker-end="url(#m-wrong)" stroke-dasharray="6 4"><title>posts.acceptedanswerid -&gt; posts.id: not declared, proposed by governed and Auto Ontology</title></path>
+<path d="M 434.0 319.0 C 416.0 245.0, 484.0 245.0, 466.0 319.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>posts.parentid -&gt; posts.id: governed-ontology only</title></path>
+<path d="M 320.5 518.8 Q 394.8 448.5 440.8 353.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>tags.excerptpostid -&gt; posts.id: found by both</title></path>
+<path d="M 310.7 518.8 Q 357.7 421.3 429.9 353.0" fill="none" stroke="#d62728" stroke-width="2.2" marker-end="url(#m-wrong)" stroke-dasharray="6 4"><title>tags.wikipostid -&gt; posts.id: not declared, proposed by governed and Auto Ontology</title></path>
+<path d="M 211.2 208.5 Q 317.1 264.2 421.0 318.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>votes.postid -&gt; posts.id: found by both</title></path>
+<path d="M 423.0 341.9 Q 287.7 381.7 147.5 383.5" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>posts.lasteditoruserid -&gt; users.id: found by both</title></path>
+<path d="M 423.0 334.3 Q 280.8 336.2 147.5 375.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>posts.owneruserid -&gt; users.id: found by both</title></path>
+<path d="M 178.3 211.3 Q 151.4 289.1 125.1 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>votes.userid -&gt; users.id: found by both</title></path>
+<text x="284.9" y="250.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">userid<title>badges.userid -&gt; users.id: found by both</title></text>
+<text x="582.1" y="268.6" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">postid<title>comments.postid -&gt; posts.id: governed-ontology only</title></text>
+<text x="415.0" y="293.8" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">userid<title>comments.userid -&gt; users.id: found by both</title></text>
+<text x="610.8" y="362.2" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">postid<title>posthistory.postid -&gt; posts.id: governed-ontology only</title></text>
+<text x="445.1" y="387.8" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">userid<title>posthistory.userid -&gt; users.id: found by both</title></text>
+<text x="512.3" y="446.2" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">postid<title>postlinks.postid -&gt; posts.id: found by both</title></text>
+<text x="536.0" y="432.6" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">relatedpostid<title>postlinks.relatedpostid -&gt; posts.id: governed-ontology only</title></text>
+<text x="450.0" y="282.0" text-anchor="middle" fill="#d62728" stroke="#fff" stroke-width="4" paint-order="stroke">acceptedanswerid (G + AO)<title>posts.acceptedanswerid -&gt; posts.id: not declared, proposed by governed and Auto Ontology</title></text>
+<text x="450.0" y="259.5" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">parentid<title>posts.parentid -&gt; posts.id: governed-ontology only</title></text>
+<text x="387.7" y="446.2" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">excerptpostid<title>tags.excerptpostid -&gt; posts.id: found by both</title></text>
+<text x="364.0" y="432.6" text-anchor="middle" fill="#d62728" stroke="#fff" stroke-width="4" paint-order="stroke">wikipostid (G + AO)<title>tags.wikipostid -&gt; posts.id: not declared, proposed by governed and Auto Ontology</title></text>
+<text x="316.6" y="267.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">postid<title>votes.postid -&gt; posts.id: found by both</title></text>
+<text x="286.5" y="376.2" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">lasteditoruserid<title>posts.lasteditoruserid -&gt; users.id: found by both</title></text>
+<text x="283.1" y="349.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">owneruserid<title>posts.owneruserid -&gt; users.id: found by both</title></text>
+<text x="151.5" y="292.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">userid<title>votes.userid -&gt; users.id: found by both</title></text>
+<rect x="421.4" y="95.0" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">badges</text>
+<rect x="680.0" y="179.3" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">comments</text>
+<rect x="734.9" y="368.8" width="93.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">posthistory</text>
+<rect x="558.1" y="520.8" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">postlinks</text>
+<rect x="281.1" y="520.8" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">tags</text>
+<rect x="93.5" y="368.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">users</text>
+<rect x="159.2" y="179.3" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">votes</text>
+<rect x="425.0" y="319.0" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="338.0" text-anchor="middle" font-size="12" font-weight="bold">posts</text>
+<line x1="20" y1="648" x2="46" y2="648" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="652">found by both (9)</text>
+<line x1="148" y1="648" x2="174" y2="648" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="652">governed-ontology only (4)</text>
+<line x1="330" y1="648" x2="356" y2="648" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="652">Auto Ontology only (0)</text>
+<line x1="488" y1="648" x2="514" y2="648" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="652">missed by both (0)</text>
+<line x1="622" y1="648" x2="648" y2="648" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="652">not a declared key (wrong) (2)</text>
+<text x="20" y="672" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="682" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>
