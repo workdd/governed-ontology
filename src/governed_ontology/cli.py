@@ -352,10 +352,19 @@ def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
 @click.option("--port", type=int, default=8765, show_default=True)
 @click.option("--scenarios", type=click.Path(exists=True, dir_okay=False),
               help="JSON file of side-by-side scenarios; default: derived from the spec and the load log.")
-def dashboard(dsn: str, graph: str, port: int, scenarios: str | None) -> None:
+@click.option("--export", "export_dir", type=click.Path(file_okay=False),
+              help="Write a static copy (page and answers as JSON) to this folder instead of serving.")
+def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir: str | None) -> None:
     """Open a read-only dashboard on 127.0.0.1, as the DSN's own role."""
-    from .dashboard import DashboardError, serve
+    from .dashboard import DashboardError, export, serve
 
+    if export_dir:
+        try:
+            files = export(dsn, graph, export_dir, scenarios)
+        except (DashboardError, ValueError) as e:
+            raise click.ClickException(f"scenarios: {e}") from e
+        click.echo(f"wrote {len(files)} files to {export_dir}: open index.html through a web server")
+        return
     try:
         server = serve(dsn, graph, port, scenarios)
     except (DashboardError, ValueError) as e:

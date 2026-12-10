@@ -6,8 +6,12 @@
 #   examples/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
 #
 # Needs a superuser DSN on a database without the shop schema or shopgraph (a fresh container).
-# Loads the shop on 2026-01-01, moves customer Cyd from north to south and adds an order,
-# loads again on 2026-02-01, writes the scenarios to demo-scenarios.json and starts the dashboard.
+# Loads the shop four times, one change each month, writes the scenarios to demo-scenarios.json
+# and starts the dashboard:
+#   2026-01-01  first load
+#   2026-02-01  customer Cyd moves from north to south; Ada places order 103
+#   2026-03-01  order 101 (Brook's) is cancelled: it and its payment are deleted from the source
+#   2026-04-01  customer Ada is renamed "Ada L."
 set -euo pipefail
 : "${ONTOLOGY_DSN:?set ONTOLOGY_DSN to a superuser DSN on PostgreSQL with AGE}"
 export ONTOLOGY_SOURCE_DSN="${ONTOLOGY_SOURCE_DSN:-$ONTOLOGY_DSN}"
@@ -44,9 +48,21 @@ echo "== Cyd moves north -> south, Ada orders again; load 2026-02-01"
 sql -c "UPDATE shop.customers SET region = 'south' WHERE id = 3" \
     -c "INSERT INTO shop.orders VALUES (103, 1, 10, 2)"
 "${go[@]}" load --graph shopgraph --as-of 2026-02-01
+sleep 1
+
+echo "== order 101 cancelled: deleted with its payment; load 2026-03-01"
+sql -c "DELETE FROM shop.payments WHERE order_id = 101" -c "DELETE FROM shop.orders WHERE id = 101"
+"${go[@]}" load --graph shopgraph --as-of 2026-03-01
+before_apr="$(sql -c "SELECT to_json(clock_timestamp()) #>> '{}'")"
+sleep 1
+
+echo "== Ada renamed; load 2026-04-01"
+sql -c "UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1"
+"${go[@]}" load --graph shopgraph --as-of 2026-04-01
 
 orders='MATCH (o:Orders)-[:ORDERS_CUSTOMER]->(c:Customers) RETURN c.name, c.region, o.id ORDER BY o.id'
 customers='MATCH (c:Customers) RETURN c.name, c.region ORDER BY c.name'
+payments='MATCH (p:Payments)-[:PAYMENTS_ORDER]->(o:Orders) RETURN o.id, p.id ORDER BY o.id'
 cat > "$out" <<JSON
 [
   {"title": "Access: who sees which orders",
@@ -54,18 +70,36 @@ cat > "$out" <<JSON
    "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north", "role": "sales_north"}, {"label": "sales_south", "role": "sales_south"},
             {"label": "finance", "role": "finance"}, {"label": "support", "role": "support"}]},
-  {"title": "Valid time: as_of",
-   "description": "Cyd moved from north to south on 2026-02-01. As of January Cyd is in sales_north's view; as of February in sales_south's. One setting, governed_ontology.as_of, reads the past.",
+  {"title": "Valid time: a customer changes region",
+   "description": "Cyd moved from north to south on 2026-02-01. As of January Cyd is in sales_north's view; as of February in sales_south's. One setting, governed_ontology.as_of, reads the past, and the row ACL is checked against the version of that time.",
    "cypher": "$customers", "columns": ["customer", "region"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north, January", "role": "sales_north", "as_of": "2026-01-15"},
             {"label": "sales_north, February", "role": "sales_north", "as_of": "2026-02-15"},
             {"label": "sales_south, January", "role": "sales_south", "as_of": "2026-01-15"},
             {"label": "sales_south, February", "role": "sales_south", "as_of": "2026-02-15"}]},
-  {"title": "Transaction time: known_at",
-   "description": "The same question, sales_north's orders as of 2026-02-15, asked twice: as the graph stood before the February load ran, and now. A report produced before that load showed Cyd and no order 103; known_at reproduces it.",
+  {"title": "Valid time: one role, four months",
+   "description": "sales_south's orders in the middle of each month. January: Brook's order 101. February: Cyd joins the south with order 102. March: order 101 was cancelled and deleted. April: no change for the south.",
    "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
-   "runs": [{"label": "before the February load", "role": "sales_north", "as_of": "2026-02-15", "known_at": "$before_feb"},
-            {"label": "now", "role": "sales_north", "as_of": "2026-02-15"}]}
+   "runs": [{"label": "January", "role": "sales_south", "as_of": "2026-01-15"},
+            {"label": "February", "role": "sales_south", "as_of": "2026-02-15"},
+            {"label": "March", "role": "sales_south", "as_of": "2026-03-15"},
+            {"label": "April", "role": "sales_south", "as_of": "2026-04-15"}]},
+  {"title": "Valid time: a deleted row stays in the past",
+   "description": "Order 101 and its payment were deleted from the source before the March load. The load closes their versions instead of erasing them: as of February finance still sees both, as of March they are gone.",
+   "cypher": "$payments", "columns": ["order_id", "payment_id"], "labels": ["Payments", "Orders"],
+   "runs": [{"label": "finance, February", "role": "finance", "as_of": "2026-02-15"},
+            {"label": "finance, March", "role": "finance", "as_of": "2026-03-15"}]},
+  {"title": "Valid time: a property changes",
+   "description": "Ada was renamed on 2026-04-01. The load writes a new version of the same customer; as of March the old name answers, as of April the new one.",
+   "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
+   "runs": [{"label": "sales_north, March", "role": "sales_north", "as_of": "2026-03-15"},
+            {"label": "sales_north, April", "role": "sales_north", "as_of": "2026-04-15"}]},
+  {"title": "Transaction time: what a report showed",
+   "description": "The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. A report run before February listed Cyd's order 102; one run in March listed Ada's two orders under her old name; known_at reproduces each.",
+   "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
+   "runs": [{"label": "before the February load", "role": "sales_north", "known_at": "$before_feb"},
+            {"label": "before the April load", "role": "sales_north", "known_at": "$before_apr"},
+            {"label": "now", "role": "sales_north"}]}
 ]
 JSON
 echo "== scenarios written to $out"

@@ -11,6 +11,8 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 
+**[在线演示](https://workdd.github.io/governed-ontology/)**：在仪表盘中查看访问权限和时间场景，由 CI 在真实的 PostgreSQL 上生成。
+
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
 
 ## 与 NVIDIA Auto Ontology 的对比
@@ -77,21 +79,44 @@ governed-ontology audit --graph shopgraph                                       
 
 ## 在仪表盘中查看
 
-`examples/shop/demo.sh` 会在一个空数据库中建立合成商店，于 2026-01-01 加载，然后把客户 Cyd 从 north 移到 south 并新增一个订单，于 2026-02-01 再次加载，最后打开仪表盘。每个场景把同一条查询并排运行；每一栏画出该角色在该时间能看到的图，淡色节点是它看不到的部分。
+**在线演示：[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**。这是 CI 在全新的 PostgreSQL 和 AGE 上运行 `examples/shop/demo.sh` 后重新生成的静态副本。页面上的每个答案都来自数据库；角色和时间按场景固定。想改动就自己运行脚本。
+
+演示每月加载一次合成商店，共四次：
+
+| 加载 | 源数据的变化 |
+| --- | --- |
+| 2026-01-01 | 首次加载 |
+| 2026-02-01 | 客户 Cyd 从 north 移到 south；Ada 下了订单 103 |
+| 2026-03-01 | Brook 的订单 101 被取消：订单和付款从源数据中删除 |
+| 2026-04-01 | Ada 改名为 "Ada L." |
+
+每个场景把同一条查询并排运行；每一栏画出该角色在该时间能看到的图，淡色节点是它看不到的部分。点击图片打开在线演示中的对应场景。
 
 **访问权限。** sales_north 和 sales_south 只看到本地区的客户；Orders 没有行 ACL，所以两者都能看到所有订单，但只看到指向自己可见客户的边。finance 有 Orders 和 Customers 的授权，但行 ACL 隐藏了所有客户以及指向他们的边。support 没有 Orders 的授权，被拒绝。
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="四栏：sales_north 看到 Ada，sales_south 看到 Brook 和 Cyd，finance 只看到订单，support 被拒绝访问 Orders" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="四栏：sales_north 看到 Ada L.，sales_south 看到 Cyd，finance 只看到订单，support 被拒绝访问 Orders" width="100%"></a></p>
 
-**有效时间（`as_of`）。** 一月时 Cyd 在 sales_north 的视图中；从二月起在 sales_south 的视图中。
+**有效时间（`as_of`）：客户换了地区。** 一月时 Cyd 在 sales_north 的视图中；从二月起在 sales_south 的视图中。行 ACL 也按那个时间的版本检查。
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="四栏：sales_north 和 sales_south 的一月与二月，Cyd 从 north 栏移到 south 栏" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="四栏：sales_north 和 sales_south 的一月与二月，Cyd 从 north 栏移到 south 栏" width="100%"></a></p>
 
-**事务时间（`known_at`）。** 对 2026-02-15 的同一个问题，分别按二月加载运行之前的图谱和现在的图谱提问：在那次加载之前生成的报告里有 Cyd，没有订单 103。
+**有效时间：一个角色的四个月。** 每月月中 sales_south 看到的订单：一月是 Brook 的订单 101，二月加入 Cyd 的订单 102，从三月起订单 101 消失。
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="两栏：二月加载之前 sales_north 看到 Cyd 和订单 102；现在改为看到 Ada 的订单 103" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="sales_south 从一月到四月的四栏：订单 101，然后 102，之后只有 102" width="100%"></a></p>
 
-仪表盘、场景文件和本体结构图：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
+**有效时间：删除的行仍留在过去。** 从源数据删除订单 101 及其付款后，加载会关闭它们的版本而不是抹掉：按二月查询 finance 仍能看到两者，按三月查询它们已消失。
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="finance 的两栏：二月付款 1000、1001 指向订单 100、101；三月只剩 1000 和 100" width="100%"></a></p>
+
+**有效时间：属性变化。** 四月的加载为同一客户写入新版本：按三月查询返回旧名字，按四月查询返回新名字。
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="sales_north 的两栏：订单相同，三月是 Ada，四月是 Ada L." width="100%"></a></p>
+
+**事务时间（`known_at`）。** 同一个问题，sales_north 现在的订单，分别按二月加载之前、四月加载之前和现在的图谱提问。每一栏都重现了当时运行的报告所显示的结果。
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="三栏：二月之前看到 Ada 和 Cyd 的订单 102；四月之前看到 Ada 的订单 100 和 103；现在同样的订单显示为 Ada L." width="100%"></a></p>
+
+仪表盘、场景文件、本体结构图和静态导出：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
 
 ## 访问权限与版本一览
 
