@@ -96,7 +96,7 @@ def settings(run: dict[str, Any]) -> list[str]:
     """The statements a run executes before its query, as the page shows them."""
     out = ["SET TRANSACTION READ ONLY;"]
     if run.get("role"):
-        out.append(f"SET LOCAL ROLE {run['role']};")
+        out.append(f"SET LOCAL ROLE {qi(run['role'])};")  # as Tools.query runs it
     for k in ("as_of", "known_at"):
         if run.get(k):
             out.append(f"SET LOCAL governed_ontology.{k} = '{run[k]}';")
@@ -278,7 +278,8 @@ class Data:
                 loads = []
         if spec is None:
             return []
-        readers = sorted({r for l in spec.labels.values() for r in l.readers})
+        # a plain reader's spec has no reader lists: the roles it can act as, as Data.roles offers
+        readers = self.roles()
         count = "MATCH (n) RETURN labels(n), count(*)"
         out = [{"title": "Access by role", "cypher": count, "columns": ["label", "n"],
                 "description": "The same query as each reader of the applied spec. Grants decide which labels "

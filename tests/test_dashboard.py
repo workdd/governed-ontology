@@ -111,7 +111,7 @@ def test_compare_runs_one_query_per_role_and_time(served):  # noqa: F811
     assert sorted(x["result"] for x in by["north in January"]["rows"]) == ["Ada", "Cyd"]
     assert by["known before any load"]["rows"] == []
     assert by["finance"]["rows"] == []  # granted Customers, but in no region role
-    assert "SET LOCAL ROLE sales_north;" in by["north in January"]["settings"]
+    assert 'SET LOCAL ROLE "sales_north";' in by["north in January"]["settings"]
     assert "SET LOCAL governed_ontology.as_of = '2026-01-15';" in by["north in January"]["settings"]
     denied = d.compare("MATCH (p:Payments) RETURN p", None, [{"role": "sales_north"}])["runs"][0]
     assert "permission denied" in denied["error"]
@@ -130,6 +130,10 @@ def test_derived_scenarios_follow_the_spec_and_the_load_log(served):  # noqa: F8
     assert [r["as_of"][:10] for r in by["Valid time (as_of)"]["runs"]] == ["2026-01-01", "2026-02-01"]
     known = by["Transaction time (known_at)"]["runs"]
     assert [r["label"] for r in known] == ["known before the 2026-02-01 load", "known now"]
+    # a reader login gets no reader lists: the roles it can act as instead, so every scenario has runs
+    mine = {sc["title"]: sc for sc in Data(served["nina"], "shopgraph").scenarios()["scenarios"]}
+    assert {r["role"] for r in mine["Access by role"]["runs"]} >= {"nina", "sales"}
+    assert "finance" not in {r["role"] for r in mine["Access by role"]["runs"]}
     for sc in s["scenarios"]:  # every derived scenario runs
         assert all("rows" in r or "error" in r for r in d.compare(sc["cypher"], sc["columns"], sc["runs"])["runs"])
 

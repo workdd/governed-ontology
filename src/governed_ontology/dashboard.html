@@ -386,11 +386,13 @@ function resultTable(rows) {
 async function runScenario() {
   const sc = state.scenarios[state.sc];
   if (!sc) return;
+  const gen = state.scGen = (state.scGen || 0) + 1;  // a slower earlier request must not overwrite this one
   $("sc-note").textContent = "running";
   try {
     const res = await fetch("/api/compare", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
       body: JSON.stringify({ cypher: $("sc-cypher").value, columns: $("sc-columns").value, runs: sc.runs }) });
     const out = await res.json();
+    if (gen !== state.scGen) return;
     if (!res.ok) throw new Error(out.error || res.statusText);
     $("sc-runs").replaceChildren(...out.runs.map(r => el("div", { class: "run" },
       el("div", { class: "head" }, r.label),
@@ -400,7 +402,7 @@ async function runScenario() {
           : [el("div", { class: "count" }, tag(`${r.rows.length} row(s)${r.truncated ? "+" : ""}`, r.rows.length ? "info" : "off")),
              r.rows.length ? resultTable(r.rows) : el("div", { class: "muted" }, "No rows visible")]))));
     $("sc-note").textContent = "";
-  } catch (e) { fail($("sc-runs"), e); $("sc-note").textContent = ""; }
+  } catch (e) { if (gen === state.scGen) { fail($("sc-runs"), e); $("sc-note").textContent = ""; } }
 }
 async function scenarios() {
   try {
