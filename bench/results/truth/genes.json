@@ -1,0 +1,32 @@
+[
+ {
+  "child": "genes",
+  "columns": [
+   "geneid"
+  ],
+  "parent": "classification",
+  "parent_columns": [
+   "geneid"
+  ]
+ },
+ {
+  "child": "interactions",
+  "columns": [
+   "geneid2"
+  ],
+  "parent": "classification",
+  "parent_columns": [
+   "geneid"
+  ]
+ },
+ {
+  "child": "interactions",
+  "columns": [
+   "geneid1"
+  ],
+  "parent": "classification",
+  "parent_columns": [
+   "geneid"
+  ]
+ }
+]

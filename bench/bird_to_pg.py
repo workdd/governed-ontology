@@ -10,7 +10,9 @@ both tools may use them.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
+from datetime import date
 import sys
 from pathlib import Path
 
@@ -76,8 +78,9 @@ def load(sqlite_path: Path, dsn: str, db: str) -> list[dict]:
                 raw = [r[1] for r in sorted(info, key=lambda r: r[5]) if r[5]]
                 dup = con.execute(f"SELECT count(*) FROM (SELECT 1 FROM {qi(t)} GROUP BY {', '.join(map(qi, raw))} "
                                   f"HAVING count(*) > 1)").fetchone()[0]
+                # the copy below turns "" into NULL, so an empty key counts as a null key
                 nul = con.execute(f"SELECT count(*) FROM {qi(t)} WHERE " +
-                                  " OR ".join(f"{qi(c)} IS NULL" for c in raw)).fetchone()[0]
+                                  " OR ".join(f"{qi(c)} IS NULL OR {qi(c)} = ''" for c in raw)).fetchone()[0]
                 if dup or nul:
                     print(f"  {db}.{t}: primary key dropped ({dup} duplicate keys, {nul} null keys)")
                     pks = []
@@ -112,6 +115,12 @@ def _cast(v, typ):
             return None
     if typ in ("date", "timestamp"):
         s = str(v).strip()
+        m = re.match(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+        if m:  # SQLite keeps any text: "1960-0-0" looks like a date but is not one
+            try:
+                date(*map(int, m.groups()))
+            except ValueError:
+                return None
         return s if s[:4].isdigit() and len(s) >= 8 else None
     if typ == "bytea":
         return v if isinstance(v, bytes) else str(v).encode()

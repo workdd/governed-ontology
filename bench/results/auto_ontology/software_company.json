@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.customers.geoid",
+   "dst": "public.demog.geoid"
+  },
+  {
+   "src": "public.sales.refid",
+   "dst": "public.customers.id"
+  }
+ ]
+}

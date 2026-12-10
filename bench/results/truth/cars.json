@@ -1,0 +1,42 @@
+[
+ {
+  "child": "data",
+  "columns": [
+   "id"
+  ],
+  "parent": "price",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "production",
+  "columns": [
+   "id"
+  ],
+  "parent": "price",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "production",
+  "columns": [
+   "id"
+  ],
+  "parent": "data",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "production",
+  "columns": [
+   "country"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "origin"
+  ]
+ }
+]

@@ -73,21 +73,26 @@ What each scenario shows, and how to run the dashboard on your own graph: [guide
 
 ## Compared with NVIDIA Auto Ontology
 
-Both tools find relations that a schema does not declare, so that is where we measured them: 10 public [BIRD](https://bird-bench.github.io/) dev databases with their foreign keys removed and used as the answer key (73 column pairs), the same Claude model behind every LLM call.
+Both tools find relations that a schema does not declare, so that is where we measured them: 70 public [BIRD](https://bird-bench.github.io/) databases (10 dev, 60 train) with their foreign keys removed and used as the answer key (637 column pairs), the same Claude model behind every LLM call.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="Each declared foreign key on BIRD dev, coloured by which tool found it" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="637 declared keys in 70 BIRD databases: governed-ontology found 418, Auto Ontology 303; LLM calls 70 against 2,770" width="100%"></p>
 
-- Of the 73 declared keys, both tools found 50. governed-ontology alone found 14 more, Auto Ontology alone found 4 (all in card_games), and both missed 5: 64 against 54.
-- Wrong edges: governed-ontology 5, Auto Ontology 7. All 5 of governed-ontology's are edges Auto Ontology also proposed, such as `tags.wikipostid -> posts.id`: real references that BIRD does not declare, so they count against both.
-- LLM calls: 10 against 388, though Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
+- Of the 637 declared keys, governed-ontology found 418 (66%) and Auto Ontology 303 (48%). Both found 249, governed-ontology alone 169, Auto Ontology alone 54, and both missed 165.
+- Precision: 93% against 89% (31 and 37 wrong edges). Some wrong edges are real references that BIRD does not declare, such as `tags.wikipostid -> posts.id`.
+- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="Recall per database: governed-ontology higher on 31, equal on 30, Auto Ontology higher on 9" width="100%"></p>
+
+- Per database, governed-ontology found more of the keys in 31, Auto Ontology in 9, and they tied in 30.
+- Where governed-ontology falls behind, the key points at a column that is not a primary or unique key (it links only to those), is composite, or is named after its own table, such as `c_nationkey -> n_nationkey`. Cases and every database: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
 The same comparison as a graph, on codebase_community (every database: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)):
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community table graph, each key coloured by which tool found it" width="100%"></p>
 
 - Both tools found the keys into `users`. Auto Ontology missed four keys into `posts`, among them the self-reference `posts.parentid`; governed-ontology found all 13.
-- Other arms: `--llm-propose` (one call per table, 68) finds one more key, recall 0.89; adding the LLM judge (`--llm`) found the same 64 with 367 more calls. Precision, recall and F1 per arm: [bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg).
-- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The Auto Ontology run is the earlier one; it was not run again. Read the recall as optimistic: BIRD's column names are cleaner than most legacy schemas, and the naming step was designed after earlier runs on these same databases.
+- Other arms, on the 10 dev databases: `--llm-propose` (one call per table, 68) finds one more key; adding the LLM judge (`--llm`) found the same keys with 367 more calls ([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
+- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The dev results for Auto Ontology are the earlier run; the train databases ran with the same Auto Ontology commit. Read the recall as optimistic: BIRD's column names are cleaner than most legacy schemas. The naming step was designed after earlier runs on the 10 dev databases; the 60 train databases were not used before this run.
 
 Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 

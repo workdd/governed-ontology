@@ -1,0 +1,97 @@
+{
+ "db": "car_retails",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "customers",
+   "columns": [
+    "salesrepemployeenumber"
+   ],
+   "parent": "employees",
+   "parent_columns": [
+    "employeenumber"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "employees",
+   "columns": [
+    "officecode"
+   ],
+   "parent": "offices",
+   "parent_columns": [
+    "officecode"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "orderdetails",
+   "columns": [
+    "ordernumber"
+   ],
+   "parent": "orders",
+   "parent_columns": [
+    "ordernumber"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "orderdetails",
+   "columns": [
+    "productcode"
+   ],
+   "parent": "products",
+   "parent_columns": [
+    "productcode"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "orders",
+   "columns": [
+    "customernumber"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customernumber"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "payments",
+   "columns": [
+    "customernumber"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customernumber"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "products",
+   "columns": [
+    "productline"
+   ],
+   "parent": "productlines",
+   "parent_columns": [
+    "productline"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}{key}"
+  ],
+  "aliases": {
+   "salesrep": "employees"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 9.3,
+ "errors": []
+}

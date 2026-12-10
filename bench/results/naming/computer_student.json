@@ -1,0 +1,62 @@
+{
+ "db": "computer_student",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "advisedby",
+   "columns": [
+    "p_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "p_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "advisedby",
+   "columns": [
+    "p_id_dummy"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "p_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "taughtby",
+   "columns": [
+    "course_id"
+   ],
+   "parent": "course",
+   "parent_columns": [
+    "course_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "taughtby",
+   "columns": [
+    "p_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "p_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}_dummy"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.1,
+ "errors": []
+}

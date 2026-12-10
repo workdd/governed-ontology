@@ -1,0 +1,102 @@
+[
+ {
+  "child": "games_city",
+  "columns": [
+   "games_id"
+  ],
+  "parent": "games",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "games_city",
+  "columns": [
+   "city_id"
+  ],
+  "parent": "city",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "games_competitor",
+  "columns": [
+   "person_id"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "games_competitor",
+  "columns": [
+   "games_id"
+  ],
+  "parent": "games",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "person_region",
+  "columns": [
+   "region_id"
+  ],
+  "parent": "noc_region",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "person_region",
+  "columns": [
+   "person_id"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "event",
+  "columns": [
+   "sport_id"
+  ],
+  "parent": "sport",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "competitor_event",
+  "columns": [
+   "medal_id"
+  ],
+  "parent": "medal",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "competitor_event",
+  "columns": [
+   "event_id"
+  ],
+  "parent": "event",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "competitor_event",
+  "columns": [
+   "competitor_id"
+  ],
+  "parent": "games_competitor",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

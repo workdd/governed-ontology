@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.cars.train_id",
+   "dst": "public.trains.id"
+  }
+ ]
+}

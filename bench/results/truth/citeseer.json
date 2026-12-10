@@ -1,0 +1,12 @@
+[
+ {
+  "child": "content",
+  "columns": [
+   "paper_id"
+  ],
+  "parent": "paper",
+  "parent_columns": [
+   "paper_id"
+  ]
+ }
+]

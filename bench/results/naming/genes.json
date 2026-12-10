@@ -1,0 +1,52 @@
+{
+ "db": "genes",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "genes",
+   "columns": [
+    "geneid"
+   ],
+   "parent": "classification",
+   "parent_columns": [
+    "geneid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "interactions",
+   "columns": [
+    "geneid1"
+   ],
+   "parent": "classification",
+   "parent_columns": [
+    "geneid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "interactions",
+   "columns": [
+    "geneid2"
+   ],
+   "parent": "classification",
+   "parent_columns": [
+    "geneid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}1",
+   "{key}2"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.1,
+ "errors": []
+}

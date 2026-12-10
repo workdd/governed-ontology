@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="688" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="688" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">retails: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 0, Auto Ontology 4, of 9. Wrong edges: governed 0, Auto Ontology 2. Arrows point from the referencing column to the key.</text>
+<path d="M 760.9 366.8 Q 615.7 246.9 473.0 129.0" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>orders.o_custkey -&gt; customer.c_custkey: Auto Ontology only</title></path>
+<path d="M 487.8 122.0 Q 582.9 152.2 683.2 184.0" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>customer.c_nationkey -&gt; nation.n_nationkey: Auto Ontology only</title></path>
+<path d="M 487.8 339.7 Q 615.7 358.9 748.9 378.9" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>lineitem.l_orderkey -&gt; orders.o_orderkey: missed by both</title></path>
+<path d="M 462.4 351.0 Q 523.8 434.9 583.6 516.8" fill="none" stroke="#d62728" stroke-width="2.2" marker-end="url(#m-wrong)" stroke-dasharray="6 4"><title>lineitem.l_partkey -&gt; part.p_partkey: not declared, proposed by Auto Ontology</title></path>
+<path d="M 441.8 351.0 Q 394.8 448.5 322.6 516.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>lineitem.l_partkey -&gt; partsupp.ps_partkey: missed by both</title></path>
+<path d="M 432.0 351.0 Q 357.7 421.3 311.6 516.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>lineitem.l_suppkey -&gt; partsupp.ps_suppkey: missed by both</title></path>
+<path d="M 417.6 317.0 Q 317.1 264.2 220.3 213.3" fill="none" stroke="#d62728" stroke-width="2.2" marker-end="url(#m-wrong)" stroke-dasharray="6 4"><title>lineitem.l_suppkey -&gt; supplier.s_suppkey: not declared, proposed by Auto Ontology</title></path>
+<path d="M 222.0 194.3 Q 450.0 194.3 683.2 194.3" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>supplier.s_nationkey -&gt; nation.n_nationkey: Auto Ontology only</title></path>
+<path d="M 685.2 204.0 Q 417.2 289.1 151.1 373.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>nation.n_regionkey -&gt; region.r_regionkey: Auto Ontology only</title></path>
+<path d="M 340.3 535.8 Q 450.0 535.8 572.1 535.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>partsupp.ps_partkey -&gt; part.p_partkey: missed by both</title></path>
+<path d="M 296.6 518.8 Q 243.3 365.1 190.8 213.3" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>partsupp.ps_suppkey -&gt; supplier.s_suppkey: missed by both</title></path>
+<text x="616.3" y="251.4" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">o_custkey<title>orders.o_custkey -&gt; customer.c_custkey: Auto Ontology only</title></text>
+<text x="584.2" y="156.6" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">c_nationkey<title>customer.c_nationkey -&gt; nation.n_nationkey: Auto Ontology only</title></text>
+<text x="617.0" y="363.1" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">l_orderkey<title>lineitem.l_orderkey -&gt; orders.o_orderkey: missed by both</title></text>
+<text x="523.4" y="438.4" text-anchor="middle" fill="#d62728" stroke="#fff" stroke-width="4" paint-order="stroke">l_partkey (AO)<title>lineitem.l_partkey -&gt; part.p_partkey: not declared, proposed by Auto Ontology</title></text>
+<text x="388.5" y="445.2" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">l_partkey<title>lineitem.l_partkey -&gt; partsupp.ps_partkey: missed by both</title></text>
+<text x="364.8" y="431.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">l_suppkey<title>lineitem.l_suppkey -&gt; partsupp.ps_suppkey: missed by both</title></text>
+<text x="318.0" y="268.7" text-anchor="middle" fill="#d62728" stroke="#fff" stroke-width="4" paint-order="stroke">l_suppkey (AO)<title>lineitem.l_suppkey -&gt; supplier.s_suppkey: not declared, proposed by Auto Ontology</title></text>
+<text x="451.3" y="198.3" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">s_nationkey<title>supplier.s_nationkey -&gt; nation.n_nationkey: Auto Ontology only</title></text>
+<text x="417.7" y="292.9" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">n_regionkey<title>nation.n_regionkey -&gt; region.r_regionkey: Auto Ontology only</title></text>
+<text x="453.1" y="539.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">ps_partkey<title>partsupp.ps_partkey -&gt; part.p_partkey: missed by both</title></text>
+<text x="243.5" y="369.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">ps_suppkey<title>partsupp.ps_suppkey -&gt; supplier.s_suppkey: missed by both</title></text>
+<rect x="414.2" y="95.0" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">customer</text>
+<rect x="687.2" y="179.3" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">nation</text>
+<rect x="752.9" y="368.8" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">orders</text>
+<rect x="576.1" y="520.8" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">part</text>
+<rect x="266.7" y="520.8" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">partsupp</text>
+<rect x="89.9" y="368.8" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">region</text>
+<rect x="148.4" y="179.3" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">supplier</text>
+<rect x="414.2" y="319.0" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="338.0" text-anchor="middle" font-size="12" font-weight="bold">lineitem</text>
+<line x1="20" y1="648" x2="46" y2="648" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="652">found by both (0)</text>
+<line x1="148" y1="648" x2="174" y2="648" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="652">governed-ontology only (0)</text>
+<line x1="330" y1="648" x2="356" y2="648" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="652">Auto Ontology only (4)</text>
+<line x1="488" y1="648" x2="514" y2="648" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="652">missed by both (5)</text>
+<line x1="622" y1="648" x2="648" y2="648" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="652">not a declared key (wrong) (2)</text>
+<text x="20" y="672" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="682" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

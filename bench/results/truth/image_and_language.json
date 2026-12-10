@@ -1,0 +1,68 @@
+[
+ {
+  "child": "img_obj",
+  "columns": [
+   "obj_class_id"
+  ],
+  "parent": "obj_classes",
+  "parent_columns": [
+   "obj_class_id"
+  ]
+ },
+ {
+  "child": "img_obj_att",
+  "columns": [
+   "img_id",
+   "obj_sample_id"
+  ],
+  "parent": "img_obj",
+  "parent_columns": [
+   "img_id",
+   "obj_sample_id"
+  ]
+ },
+ {
+  "child": "img_obj_att",
+  "columns": [
+   "att_class_id"
+  ],
+  "parent": "att_classes",
+  "parent_columns": [
+   "att_class_id"
+  ]
+ },
+ {
+  "child": "img_rel",
+  "columns": [
+   "img_id",
+   "obj2_sample_id"
+  ],
+  "parent": "img_obj",
+  "parent_columns": [
+   "img_id",
+   "obj_sample_id"
+  ]
+ },
+ {
+  "child": "img_rel",
+  "columns": [
+   "img_id",
+   "obj1_sample_id"
+  ],
+  "parent": "img_obj",
+  "parent_columns": [
+   "img_id",
+   "obj_sample_id"
+  ]
+ },
+ {
+  "child": "img_rel",
+  "columns": [
+   "pred_class_id"
+  ],
+  "parent": "pred_classes",
+  "parent_columns": [
+   "pred_class_id"
+  ]
+ }
+]

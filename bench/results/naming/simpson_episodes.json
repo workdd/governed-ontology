@@ -1,0 +1,40 @@
+{
+ "db": "simpson_episodes",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "award",
+   "columns": [
+    "person"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "credit",
+   "columns": [
+    "person"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}",
+   "{table}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.3,
+ "errors": []
+}

@@ -1,0 +1,62 @@
+[
+ {
+  "child": "callcenterlogs",
+  "columns": [
+   "rand_client"
+  ],
+  "parent": "client",
+  "parent_columns": [
+   "client_id"
+  ]
+ },
+ {
+  "child": "client",
+  "columns": [
+   "district_id"
+  ],
+  "parent": "district",
+  "parent_columns": [
+   "district_id"
+  ]
+ },
+ {
+  "child": "district",
+  "columns": [
+   "state_abbrev"
+  ],
+  "parent": "state",
+  "parent_columns": [
+   "statecode"
+  ]
+ },
+ {
+  "child": "events",
+  "columns": [
+   "client_id"
+  ],
+  "parent": "client",
+  "parent_columns": [
+   "client_id"
+  ]
+ },
+ {
+  "child": "events",
+  "columns": [
+   "complaint_id"
+  ],
+  "parent": "callcenterlogs",
+  "parent_columns": [
+   "complaint_id"
+  ]
+ },
+ {
+  "child": "reviews",
+  "columns": [
+   "district_id"
+  ],
+  "parent": "district",
+  "parent_columns": [
+   "district_id"
+  ]
+ }
+]

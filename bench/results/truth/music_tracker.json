@@ -1,0 +1,12 @@
+[
+ {
+  "child": "tags",
+  "columns": [
+   "id"
+  ],
+  "parent": "torrents",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

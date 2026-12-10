@@ -1,0 +1,50 @@
+{
+ "db": "image_and_language",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "img_obj",
+   "columns": [
+    "obj_class_id"
+   ],
+   "parent": "obj_classes",
+   "parent_columns": [
+    "obj_class_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "img_obj_att",
+   "columns": [
+    "att_class_id"
+   ],
+   "parent": "att_classes",
+   "parent_columns": [
+    "att_class_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "img_rel",
+   "columns": [
+    "pred_class_id"
+   ],
+   "parent": "pred_classes",
+   "parent_columns": [
+    "pred_class_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 9.1,
+ "errors": []
+}

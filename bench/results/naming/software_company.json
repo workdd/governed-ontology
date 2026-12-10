@@ -1,0 +1,28 @@
+{
+ "db": "software_company",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "customers",
+   "columns": [
+    "geoid"
+   ],
+   "parent": "demog",
+   "parent_columns": [
+    "geoid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.8,
+ "errors": []
+}

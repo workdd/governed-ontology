@@ -1,0 +1,25 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.sales_orders.customerid",
+   "dst": "public.customers.customerid"
+  },
+  {
+   "src": "public.sales_orders.productid",
+   "dst": "public.products.productid"
+  },
+  {
+   "src": "public.sales_orders.salesteamid",
+   "dst": "public.sales_team.salesteamid"
+  },
+  {
+   "src": "public.sales_orders.storeid",
+   "dst": "public.store_locations.storeid"
+  },
+  {
+   "src": "public.store_locations.statecode",
+   "dst": "public.regions.statecode"
+  }
+ ]
+}

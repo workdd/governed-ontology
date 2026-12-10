@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1080" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="1080" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">movie_3: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 18, Auto Ontology 17, of 22. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 450.0 933.0 Q 450.0 530.0 450.0 129.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>film_actor.actor_id -&gt; actor.actor_id: governed-ontology only</title></path>
+<path d="M 712.7 774.9 Q 656.7 471.7 601.0 170.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>customer.address_id -&gt; address.address_id: found by both</title></path>
+<path d="M 329.5 151.6 Q 450.0 151.6 561.3 151.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>staff.address_id -&gt; address.address_id: found by both</title></path>
+<path d="M 456.6 513.0 Q 523.8 340.8 590.1 170.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>store.address_id -&gt; address.address_id: found by both</title></path>
+<path d="M 608.5 168.6 Q 689.5 294.1 769.2 417.5" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>address.city_id -&gt; city.city_id: found by both</title></path>
+<path d="M 313.5 891.4 Q 509.2 588.3 703.6 287.1" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>film_category.category_id -&gt; category.category_id: governed-ontology only</title></path>
+<path d="M 781.5 453.5 Q 781.5 530.0 781.5 604.5" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>city.country_id -&gt; country.country_id: found by both</title></path>
+<path d="M 147.1 453.5 Q 417.2 614.2 683.9 772.9" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>payment.customer_id -&gt; customer.customer_id: found by both</title></path>
+<path d="M 201.4 285.1 Q 450.0 530.0 696.5 772.9" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>rental.customer_id -&gt; customer.customer_id: found by both</title></path>
+<path d="M 698.6 774.9 Q 582.9 660.9 469.3 549.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>customer.store_id -&gt; store.store_id: found by both</title></path>
+<path d="M 495.0 937.3 Q 523.8 929.2 572.1 915.6" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>film_actor.film_id -&gt; film.film_id: missed by both</title></path>
+<path d="M 358.3 908.4 Q 450.0 908.4 572.1 908.4" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>film_category.film_id -&gt; film.film_id: missed by both</title></path>
+<path d="M 225.6 803.5 Q 390.8 850.1 572.1 901.2" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>inventory.film_id -&gt; film.film_id: Auto Ontology only</title></path>
+<path d="M 574.1 897.0 Q 346.3 785.7 145.2 642.5" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>film.language_id -&gt; language.language_id: found by both</title></path>
+<path d="M 574.1 891.7 Q 369.8 746.2 157.4 642.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>film.original_language_id -&gt; language.language_id: missed by both</title></path>
+<path d="M 184.2 285.1 Q 184.2 530.0 184.2 772.9" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>rental.inventory_id -&gt; inventory.inventory_id: found by both</title></path>
+<path d="M 201.4 774.9 Q 317.1 660.9 430.7 549.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>inventory.store_id -&gt; store.store_id: found by both</title></path>
+<path d="M 125.2 419.5 Q 151.4 352.3 176.8 287.1" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>payment.rental_id -&gt; rental.rental_id: found by both</title></path>
+<path d="M 129.5 419.5 Q 210.5 294.1 290.2 170.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>payment.staff_id -&gt; staff.staff_id: found by both</title></path>
+<path d="M 201.4 251.1 Q 243.3 209.9 283.2 170.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>rental.staff_id -&gt; staff.staff_id: found by both</title></path>
+<path d="M 445.5 513.0 Q 397.7 332.4 312.5 170.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>store.manager_staff_id -&gt; staff.staff_id: found by both</title></path>
+<path d="M 307.0 168.6 Q 354.8 349.2 440.0 511.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>staff.store_id -&gt; store.store_id: found by both</title></path>
+<text x="450.0" y="534.5" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">actor_id<title>film_actor.actor_id -&gt; actor.actor_id: governed-ontology only</title></text>
+<text x="656.8" y="476.2" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">address_id<title>customer.address_id -&gt; address.address_id: found by both</title></text>
+<text x="447.7" y="155.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">address_id<title>staff.address_id -&gt; address.address_id: found by both</title></text>
+<text x="523.6" y="345.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">address_id<title>store.address_id -&gt; address.address_id: found by both</title></text>
+<text x="689.2" y="297.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">city_id<title>address.city_id -&gt; city.city_id: found by both</title></text>
+<text x="508.8" y="592.8" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">category_id<title>film_category.category_id -&gt; category.category_id: governed-ontology only</title></text>
+<text x="781.5" y="533.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">country_id<title>city.country_id -&gt; country.country_id: found by both</title></text>
+<text x="416.3" y="617.7" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>payment.customer_id -&gt; customer.customer_id: found by both</title></text>
+<text x="449.5" y="533.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>rental.customer_id -&gt; customer.customer_id: found by both</title></text>
+<text x="583.4" y="665.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">store_id<title>customer.store_id -&gt; store.store_id: found by both</title></text>
+<text x="528.7" y="931.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">film_id<title>film_actor.film_id -&gt; film.film_id: missed by both</title></text>
+<text x="457.6" y="912.4" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">film_id<title>film_category.film_id -&gt; film.film_id: missed by both</title></text>
+<text x="394.8" y="855.3" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">film_id<title>inventory.film_id -&gt; film.film_id: Auto Ontology only</title></text>
+<text x="353.0" y="781.7" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">language_id<title>film.language_id -&gt; language.language_id: found by both</title></text>
+<text x="367.8" y="760.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">original_language_id<title>film.original_language_id -&gt; language.language_id: missed by both</title></text>
+<text x="184.2" y="533.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">inventory_id<title>rental.inventory_id -&gt; inventory.inventory_id: found by both</title></text>
+<text x="316.6" y="665.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">store_id<title>inventory.store_id -&gt; store.store_id: found by both</title></text>
+<text x="151.2" y="356.8" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">rental_id<title>payment.rental_id -&gt; rental.rental_id: found by both</title></text>
+<text x="210.2" y="298.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">staff_id<title>payment.staff_id -&gt; staff.staff_id: found by both</title></text>
+<text x="242.8" y="214.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">staff_id<title>rental.staff_id -&gt; staff.staff_id: found by both</title></text>
+<text x="388.3" y="341.1" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">manager_staff_id<title>store.manager_staff_id -&gt; staff.staff_id: found by both</title></text>
+<text x="364.2" y="348.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">store_id<title>staff.store_id -&gt; store.store_id: found by both</title></text>
+<rect x="425.0" y="95.0" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">actor</text>
+<rect x="565.3" y="136.6" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="155.6" text-anchor="middle" font-size="12" font-weight="bold">address</text>
+<rect x="680.0" y="253.1" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="272.1" text-anchor="middle" font-size="12" font-weight="bold">category</text>
+<rect x="760.1" y="421.5" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="440.5" text-anchor="middle" font-size="12" font-weight="bold">city</text>
+<rect x="749.3" y="608.5" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="627.5" text-anchor="middle" font-size="12" font-weight="bold">country</text>
+<rect x="680.0" y="776.9" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="795.9" text-anchor="middle" font-size="12" font-weight="bold">customer</text>
+<rect x="576.1" y="893.4" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="912.4" text-anchor="middle" font-size="12" font-weight="bold">film</text>
+<rect x="407.0" y="935.0" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="954.0" text-anchor="middle" font-size="12" font-weight="bold">film_actor</text>
+<rect x="248.7" y="893.4" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="912.4" text-anchor="middle" font-size="12" font-weight="bold">film_category</text>
+<rect x="144.8" y="776.9" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="795.9" text-anchor="middle" font-size="12" font-weight="bold">inventory</text>
+<rect x="82.7" y="608.5" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="627.5" text-anchor="middle" font-size="12" font-weight="bold">language</text>
+<rect x="86.3" y="421.5" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="440.5" text-anchor="middle" font-size="12" font-weight="bold">payment</text>
+<rect x="155.6" y="253.1" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="272.1" text-anchor="middle" font-size="12" font-weight="bold">rental</text>
+<rect x="277.5" y="136.6" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="155.6" text-anchor="middle" font-size="12" font-weight="bold">staff</text>
+<rect x="425.0" y="515.0" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="534.0" text-anchor="middle" font-size="12" font-weight="bold">store</text>
+<line x1="20" y1="1040" x2="46" y2="1040" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="1044">found by both (16)</text>
+<line x1="148" y1="1040" x2="174" y2="1040" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="1044">governed-ontology only (2)</text>
+<line x1="330" y1="1040" x2="356" y2="1040" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="1044">Auto Ontology only (1)</text>
+<line x1="488" y1="1040" x2="514" y2="1040" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="1044">missed by both (3)</text>
+<line x1="622" y1="1040" x2="648" y2="1040" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="1044">not a declared key (wrong) (0)</text>
+<text x="20" y="1064" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="1074" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

@@ -1,0 +1,54 @@
+{
+ "db": "ice_hockey_draft",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "playerinfo",
+   "columns": [
+    "height"
+   ],
+   "parent": "height_info",
+   "parent_columns": [
+    "height_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "playerinfo",
+   "columns": [
+    "weight"
+   ],
+   "parent": "weight_info",
+   "parent_columns": [
+    "weight_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "seasonstatus",
+   "columns": [
+    "eliteid"
+   ],
+   "parent": "playerinfo",
+   "parent_columns": [
+    "eliteid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}"
+  ],
+  "aliases": {
+   "height": "height_info",
+   "weight": "weight_info"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.8,
+ "errors": []
+}

@@ -1,0 +1,42 @@
+[
+ {
+  "child": "characters",
+  "columns": [
+   "hero"
+  ],
+  "parent": "voice_actors",
+  "parent_columns": [
+   "character"
+  ]
+ },
+ {
+  "child": "director",
+  "columns": [
+   "name"
+  ],
+  "parent": "characters",
+  "parent_columns": [
+   "movie_title"
+  ]
+ },
+ {
+  "child": "movies_total_gross",
+  "columns": [
+   "movie_title"
+  ],
+  "parent": "characters",
+  "parent_columns": [
+   "movie_title"
+  ]
+ },
+ {
+  "child": "voice_actors",
+  "columns": [
+   "movie"
+  ],
+  "parent": "characters",
+  "parent_columns": [
+   "movie_title"
+  ]
+ }
+]

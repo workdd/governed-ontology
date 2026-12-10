@@ -1,0 +1,98 @@
+[
+ {
+  "child": "central_superstore",
+  "columns": [
+   "product_id",
+   "region"
+  ],
+  "parent": "product",
+  "parent_columns": [
+   "product_id",
+   "region"
+  ]
+ },
+ {
+  "child": "central_superstore",
+  "columns": [
+   "customer_id",
+   "region"
+  ],
+  "parent": "people",
+  "parent_columns": [
+   "customer_id",
+   "region"
+  ]
+ },
+ {
+  "child": "east_superstore",
+  "columns": [
+   "product_id",
+   "region"
+  ],
+  "parent": "product",
+  "parent_columns": [
+   "product_id",
+   "region"
+  ]
+ },
+ {
+  "child": "east_superstore",
+  "columns": [
+   "customer_id",
+   "region"
+  ],
+  "parent": "people",
+  "parent_columns": [
+   "customer_id",
+   "region"
+  ]
+ },
+ {
+  "child": "south_superstore",
+  "columns": [
+   "product_id",
+   "region"
+  ],
+  "parent": "product",
+  "parent_columns": [
+   "product_id",
+   "region"
+  ]
+ },
+ {
+  "child": "south_superstore",
+  "columns": [
+   "customer_id",
+   "region"
+  ],
+  "parent": "people",
+  "parent_columns": [
+   "customer_id",
+   "region"
+  ]
+ },
+ {
+  "child": "west_superstore",
+  "columns": [
+   "product_id",
+   "region"
+  ],
+  "parent": "product",
+  "parent_columns": [
+   "product_id",
+   "region"
+  ]
+ },
+ {
+  "child": "west_superstore",
+  "columns": [
+   "customer_id",
+   "region"
+  ],
+  "parent": "people",
+  "parent_columns": [
+   "customer_id",
+   "region"
+  ]
+ }
+]

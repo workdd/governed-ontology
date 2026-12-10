@@ -73,21 +73,26 @@ governed-ontology audit --graph shopgraph                                       
 
 ## NVIDIA Auto Ontology 와 비교
 
-두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) dev 데이터베이스 10개에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 73개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
+두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) 데이터베이스 70개(dev 10개, train 60개)에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 637개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 의 선언된 외래 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD 데이터베이스 70개의 선언된 키 637개: governed-ontology 418개, Auto Ontology 303개 발견, LLM 호출 70번 대 2,770번" width="100%"></p>
 
-- 선언된 키 73개 중 두 도구가 함께 찾은 것이 50개입니다. governed-ontology 만 찾은 것이 14개, Auto Ontology 만 찾은 것이 4개(모두 card_games), 둘 다 놓친 것이 5개입니다. 합하면 64개 대 54개입니다.
-- 틀린 엣지는 governed-ontology 5개, Auto Ontology 7개입니다. governed-ontology 의 5개는 모두 Auto Ontology 도 제안한 엣지입니다. `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계라 두 도구 모두 틀린 것으로 셉니다.
-- LLM 호출은 10번 대 388번입니다. 다만 Auto Ontology 의 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
+- 선언된 키 637개 중 governed-ontology 는 418개(66%), Auto Ontology 는 303개(48%)를 찾았습니다. 함께 찾은 것이 249개, governed-ontology 만 찾은 것이 169개, Auto Ontology 만 찾은 것이 54개, 둘 다 놓친 것이 165개입니다.
+- 정밀도는 93% 대 89% 입니다(틀린 엣지 31개, 37개). 틀린 엣지 중에는 `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계도 있습니다.
+- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="DB 별 재현율: governed-ontology 가 높은 DB 31개, 같은 DB 30개, Auto Ontology 가 높은 DB 9개" width="100%"></p>
+
+- DB 별로 보면 governed-ontology 가 더 많이 찾은 DB 가 31개, Auto Ontology 가 더 많이 찾은 DB 가 9개, 같은 DB 가 30개입니다.
+- governed-ontology 가 뒤처진 키는 대부분 기본키나 유니크 키가 아닌 컬럼을 가리키는 키(governed-ontology 는 이 두 가지로만 연결합니다), 복합키, `c_nationkey -> n_nationkey` 처럼 자기 테이블 이름이 붙은 컬럼입니다. 사례와 DB 별 결과: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 
 같은 비교를 codebase_community 그래프로 그리면 다음과 같습니다(전체 DB: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)).
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 테이블 그래프, 키마다 어느 도구가 찾았는지 색으로 표시" width="100%"></p>
 
 - `users` 로 가는 키는 두 도구 모두 찾았습니다. `posts` 로 가는 키 중 자기 참조 `posts.parentid` 를 포함한 4개를 Auto Ontology 가 놓쳤고, governed-ontology 는 13개를 모두 찾았습니다.
-- 다른 방식: 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾아 recall 0.89 입니다. LLM 판정(`--llm`)을 더하면 호출만 367번 늘고 찾은 키는 같은 64개입니다. 방식별 precision, recall, F1: [bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
-- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다. recall 은 낙관적인 값으로 보세요. BIRD 의 컬럼 이름은 대부분의 레거시 스키마보다 깔끔하고, 명명 관례 단계는 같은 데이터베이스로 이전에 측정한 뒤 설계했습니다.
+- 다른 방식(dev 10개 기준): 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾습니다. LLM 판정(`--llm`)을 더하면 호출만 367번 늘고 찾은 키는 같습니다([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
+- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. dev 의 Auto Ontology 결과는 이전 실행 결과이고, train 은 같은 Auto Ontology 커밋으로 돌렸습니다. recall 은 낙관적인 값으로 보세요. BIRD 의 컬럼 이름은 대부분의 레거시 스키마보다 깔끔합니다. 명명 관례 단계는 dev 10개로 이전에 측정한 뒤 설계했고, train 60개는 이번 측정 전에 쓰지 않았습니다.
 
 방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 

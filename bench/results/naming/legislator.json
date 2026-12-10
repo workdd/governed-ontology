@@ -1,0 +1,30 @@
+{
+ "db": "legislator",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "historical_terms",
+   "columns": [
+    "bioguide"
+   ],
+   "parent": "historical",
+   "parent_columns": [
+    "bioguide_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}"
+  ],
+  "aliases": {
+   "bioguide": "historical"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 12.6,
+ "errors": []
+}

@@ -1,0 +1,165 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.address.stateprovinceid",
+   "dst": "public.stateprovince.stateprovinceid"
+  },
+  {
+   "src": "public.billofmaterials.componentid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.billofmaterials.productassemblyid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.billofmaterials.unitmeasurecode",
+   "dst": "public.unitmeasure.unitmeasurecode"
+  },
+  {
+   "src": "public.currencyrate.fromcurrencycode",
+   "dst": "public.currency.currencycode"
+  },
+  {
+   "src": "public.currencyrate.tocurrencycode",
+   "dst": "public.currency.currencycode"
+  },
+  {
+   "src": "public.product.productmodelid",
+   "dst": "public.productmodel.productmodelid"
+  },
+  {
+   "src": "public.product.productsubcategoryid",
+   "dst": "public.productsubcategory.productsubcategoryid"
+  },
+  {
+   "src": "public.productreview.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.product.sizeunitmeasurecode",
+   "dst": "public.unitmeasure.unitmeasurecode"
+  },
+  {
+   "src": "public.productsubcategory.productcategoryid",
+   "dst": "public.productcategory.productcategoryid"
+  },
+  {
+   "src": "public.productvendor.unitmeasurecode",
+   "dst": "public.unitmeasure.unitmeasurecode"
+  },
+  {
+   "src": "public.product.weightunitmeasurecode",
+   "dst": "public.unitmeasure.unitmeasurecode"
+  },
+  {
+   "src": "public.purchaseorderdetail.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.purchaseorderdetail.purchaseorderid",
+   "dst": "public.purchaseorderheader.purchaseorderid"
+  },
+  {
+   "src": "public.purchaseorderheader.employeeid",
+   "dst": "public.employee.businessentityid"
+  },
+  {
+   "src": "public.purchaseorderheader.shipmethodid",
+   "dst": "public.shipmethod.shipmethodid"
+  },
+  {
+   "src": "public.purchaseorderheader.vendorid",
+   "dst": "public.vendor.businessentityid"
+  },
+  {
+   "src": "public.salesorderdetail.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.salesorderdetail.salesorderid",
+   "dst": "public.salesorderheader.salesorderid"
+  },
+  {
+   "src": "public.salesorderdetail.specialofferid",
+   "dst": "public.specialoffer.specialofferid"
+  },
+  {
+   "src": "public.salesorderheader.billtoaddressid",
+   "dst": "public.address.addressid"
+  },
+  {
+   "src": "public.salesorderheader.creditcardid",
+   "dst": "public.creditcard.creditcardid"
+  },
+  {
+   "src": "public.salesorderheader.currencyrateid",
+   "dst": "public.currencyrate.currencyrateid"
+  },
+  {
+   "src": "public.salesorderheader.salespersonid",
+   "dst": "public.salesperson.businessentityid"
+  },
+  {
+   "src": "public.salesorderheader.shipmethodid",
+   "dst": "public.shipmethod.shipmethodid"
+  },
+  {
+   "src": "public.salesorderheader.shiptoaddressid",
+   "dst": "public.address.addressid"
+  },
+  {
+   "src": "public.salesorderheader.territoryid",
+   "dst": "public.salesterritory.territoryid"
+  },
+  {
+   "src": "public.salesperson.territoryid",
+   "dst": "public.salesterritory.territoryid"
+  },
+  {
+   "src": "public.salestaxrate.stateprovinceid",
+   "dst": "public.stateprovince.stateprovinceid"
+  },
+  {
+   "src": "public.salesterritory.countryregioncode",
+   "dst": "public.countryregion.countryregioncode"
+  },
+  {
+   "src": "public.shoppingcartitem.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.stateprovince.countryregioncode",
+   "dst": "public.countryregion.countryregioncode"
+  },
+  {
+   "src": "public.stateprovince.territoryid",
+   "dst": "public.salesterritory.territoryid"
+  },
+  {
+   "src": "public.store.salespersonid",
+   "dst": "public.salesperson.businessentityid"
+  },
+  {
+   "src": "public.transactionhistoryarchive.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.transactionhistory.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.workorder.productid",
+   "dst": "public.product.productid"
+  },
+  {
+   "src": "public.workorderrouting.locationid",
+   "dst": "public.location.locationid"
+  },
+  {
+   "src": "public.workorder.scrapreasonid",
+   "dst": "public.scrapreason.scrapreasonid"
+  }
+ ]
+}

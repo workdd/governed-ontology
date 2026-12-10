@@ -1,0 +1,39 @@
+{
+ "db": "food_inspection",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "inspections",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "businesses",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "violations",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "businesses",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.4,
+ "errors": []
+}

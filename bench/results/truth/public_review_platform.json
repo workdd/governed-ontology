@@ -1,0 +1,162 @@
+[
+ {
+  "child": "business_attributes",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "business_attributes",
+  "columns": [
+   "attribute_id"
+  ],
+  "parent": "attributes",
+  "parent_columns": [
+   "attribute_id"
+  ]
+ },
+ {
+  "child": "business_categories",
+  "columns": [
+   "category_id"
+  ],
+  "parent": "categories",
+  "parent_columns": [
+   "category_id"
+  ]
+ },
+ {
+  "child": "business_categories",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "business_hours",
+  "columns": [
+   "day_id"
+  ],
+  "parent": "days",
+  "parent_columns": [
+   "day_id"
+  ]
+ },
+ {
+  "child": "business_hours",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "checkins",
+  "columns": [
+   "day_id"
+  ],
+  "parent": "days",
+  "parent_columns": [
+   "day_id"
+  ]
+ },
+ {
+  "child": "checkins",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "elite",
+  "columns": [
+   "year_id"
+  ],
+  "parent": "years",
+  "parent_columns": [
+   "year_id"
+  ]
+ },
+ {
+  "child": "elite",
+  "columns": [
+   "user_id"
+  ],
+  "parent": "users",
+  "parent_columns": [
+   "user_id"
+  ]
+ },
+ {
+  "child": "reviews",
+  "columns": [
+   "user_id"
+  ],
+  "parent": "users",
+  "parent_columns": [
+   "user_id"
+  ]
+ },
+ {
+  "child": "reviews",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "tips",
+  "columns": [
+   "user_id"
+  ],
+  "parent": "users",
+  "parent_columns": [
+   "user_id"
+  ]
+ },
+ {
+  "child": "tips",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "business",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "users_compliments",
+  "columns": [
+   "user_id"
+  ],
+  "parent": "users",
+  "parent_columns": [
+   "user_id"
+  ]
+ },
+ {
+  "child": "users_compliments",
+  "columns": [
+   "compliment_id"
+  ],
+  "parent": "compliments",
+  "parent_columns": [
+   "compliment_id"
+  ]
+ }
+]

@@ -1,0 +1,17 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.chapters.work_id",
+   "dst": "public.works.id"
+  },
+  {
+   "src": "public.paragraphs.chapter_id",
+   "dst": "public.chapters.id"
+  },
+  {
+   "src": "public.paragraphs.character_id",
+   "dst": "public.characters.id"
+  }
+ ]
+}

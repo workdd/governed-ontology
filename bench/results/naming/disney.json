@@ -1,0 +1,19 @@
+{
+ "db": "disney",
+ "arm": "naming",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}"
+  ],
+  "aliases": {
+   "movie": "characters"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.6,
+ "errors": []
+}

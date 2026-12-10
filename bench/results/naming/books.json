@@ -1,0 +1,139 @@
+{
+ "db": "books",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "address",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "country_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "book",
+   "columns": [
+    "language_id"
+   ],
+   "parent": "book_language",
+   "parent_columns": [
+    "language_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "book",
+   "columns": [
+    "publisher_id"
+   ],
+   "parent": "publisher",
+   "parent_columns": [
+    "publisher_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "book_author",
+   "columns": [
+    "book_id"
+   ],
+   "parent": "book",
+   "parent_columns": [
+    "book_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "book_author",
+   "columns": [
+    "author_id"
+   ],
+   "parent": "author",
+   "parent_columns": [
+    "author_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "cust_order",
+   "columns": [
+    "customer_id"
+   ],
+   "parent": "customer",
+   "parent_columns": [
+    "customer_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "customer_address",
+   "columns": [
+    "customer_id"
+   ],
+   "parent": "customer",
+   "parent_columns": [
+    "customer_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "customer_address",
+   "columns": [
+    "address_id"
+   ],
+   "parent": "address",
+   "parent_columns": [
+    "address_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "order_history",
+   "columns": [
+    "order_id"
+   ],
+   "parent": "cust_order",
+   "parent_columns": [
+    "order_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "order_line",
+   "columns": [
+    "order_id"
+   ],
+   "parent": "cust_order",
+   "parent_columns": [
+    "order_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "order_line",
+   "columns": [
+    "book_id"
+   ],
+   "parent": "book",
+   "parent_columns": [
+    "book_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}_{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 12.6,
+ "errors": []
+}

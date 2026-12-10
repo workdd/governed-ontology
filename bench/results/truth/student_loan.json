@@ -1,0 +1,92 @@
+[
+ {
+  "child": "disabled",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "enlist",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "filed_for_bankrupcy",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "longest_absense_from_school",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "male",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "no_payment_due",
+  "columns": [
+   "bool"
+  ],
+  "parent": "bool",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "no_payment_due",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "unemployed",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ },
+ {
+  "child": "enrolled",
+  "columns": [
+   "name"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "name"
+  ]
+ }
+]

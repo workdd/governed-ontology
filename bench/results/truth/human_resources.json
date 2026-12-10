@@ -1,0 +1,22 @@
+[
+ {
+  "child": "employee",
+  "columns": [
+   "positionid"
+  ],
+  "parent": "position",
+  "parent_columns": [
+   "positionid"
+  ]
+ },
+ {
+  "child": "employee",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "location",
+  "parent_columns": [
+   "locationid"
+  ]
+ }
+]

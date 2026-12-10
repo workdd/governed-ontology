@@ -1,0 +1,52 @@
+{
+ "db": "citeseer",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "cites",
+   "columns": [
+    "cited_paper_id"
+   ],
+   "parent": "paper",
+   "parent_columns": [
+    "paper_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "cites",
+   "columns": [
+    "citing_paper_id"
+   ],
+   "parent": "paper",
+   "parent_columns": [
+    "paper_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "content",
+   "columns": [
+    "paper_id"
+   ],
+   "parent": "paper",
+   "parent_columns": [
+    "paper_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "cited_{key}",
+   "citing_{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.2,
+ "errors": []
+}

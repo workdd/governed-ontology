@@ -1,0 +1,42 @@
+[
+ {
+  "child": "nutrition",
+  "columns": [
+   "recipe_id"
+  ],
+  "parent": "recipe",
+  "parent_columns": [
+   "recipe_id"
+  ]
+ },
+ {
+  "child": "quantity",
+  "columns": [
+   "recipe_id"
+  ],
+  "parent": "nutrition",
+  "parent_columns": [
+   "recipe_id"
+  ]
+ },
+ {
+  "child": "quantity",
+  "columns": [
+   "ingredient_id"
+  ],
+  "parent": "ingredient",
+  "parent_columns": [
+   "ingredient_id"
+  ]
+ },
+ {
+  "child": "quantity",
+  "columns": [
+   "recipe_id"
+  ],
+  "parent": "recipe",
+  "parent_columns": [
+   "recipe_id"
+  ]
+ }
+]

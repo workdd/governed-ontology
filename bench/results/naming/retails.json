@@ -1,0 +1,20 @@
+{
+ "db": "retails",
+ "arm": "naming",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}key"
+  ],
+  "aliases": {
+   "cust": "customer",
+   "order": "orders",
+   "supp": "supplier"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 22.6,
+ "errors": []
+}

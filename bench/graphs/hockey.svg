@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1360" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="1360" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">hockey: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 0, Auto Ontology 7, of 40. Wrong edges: governed 1, Auto Ontology 1. Arrows point from the referencing column to the key.</text>
+<path d="M 480.1 127.0 Q 554.4 169.0 625.2 209.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>awardscoaches.coachid -&gt; coaches.coachid: missed by both</title></path>
+<path d="M 561.3 157.3 Q 586.1 651.4 610.9 1143.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>awardsplayers.playerid -&gt; master.playerid: missed by both</title></path>
+<path d="M 612.7 1145.5 Q 635.3 695.3 657.9 247.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>master.coachid -&gt; coaches.coachid: missed by both</title></path>
+<path d="M 652.7 245.1 Q 575.2 458.9 461.3 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>coaches.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 648.8 245.1 Q 533.6 439.2 456.9 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>coaches.year -&gt; teams.year: missed by both</title></path>
+<path d="M 733.0 380.7 Q 696.0 766.6 615.9 1143.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>combinedshutouts.idgoalie1 -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 731.0 380.7 Q 650.5 759.6 613.6 1143.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>combinedshutouts.idgoalie2 -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 775.1 549.5 Q 695.7 847.5 616.9 1143.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goalies.playerid -&gt; master.playerid: missed by both</title></path>
+<path d="M 750.1 549.5 Q 623.7 622.5 479.0 662.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goalies.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 745.4 541.9 Q 605.9 580.0 479.0 653.3" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goalies.year -&gt; teams.year: missed by both</title></path>
+<path d="M 782.1 733.2 Q 700.3 939.4 619.4 1143.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goaliessc.playerid -&gt; master.playerid: missed by both</title></path>
+<path d="M 747.4 716.2 Q 616.3 715.9 479.0 678.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goaliessc.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 747.4 704.8 Q 622.5 670.3 479.0 670.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goaliessc.year -&gt; teams.year: missed by both</title></path>
+<path d="M 751.9 911.9 Q 686.6 1028.7 622.4 1143.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>goaliesshootout.playerid -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 730.7 877.9 Q 592.2 801.1 470.6 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goaliesshootout.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 742.9 877.9 Q 619.2 763.8 479.0 686.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>goaliesshootout.year -&gt; teams.year: missed by both</title></path>
+<path d="M 625.1 1145.5 Q 656.0 1105.9 685.3 1068.3" fill="none" stroke="#d62728" stroke-width="2.2" marker-end="url(#m-wrong)" stroke-dasharray="6 4"><title>master.hofid -&gt; hof.hofid: not declared, proposed by governed and Auto Ontology</title></path>
+<path d="M 536.0 1205.4 Q 558.9 1192.4 579.2 1180.9" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>scoring.playerid -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 435.4 1211.0 Q 502.9 1192.4 579.2 1171.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>scoringsc.playerid -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 351.2 1162.5 Q 450.0 1162.5 579.2 1162.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>scoringshootout.playerid -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 244.9 1061.6 Q 405.8 1105.9 579.2 1153.5" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>scoringsup.playerid -&gt; master.playerid: Auto Ontology only</title></path>
+<path d="M 502.8 1205.4 Q 455.1 948.5 450.3 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoring.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 505.7 1205.4 Q 500.9 943.9 453.5 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoring.year -&gt; teams.year: missed by both</title></path>
+<path d="M 394.3 1205.4 Q 399.1 943.9 446.5 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoringsc.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 397.2 1205.4 Q 444.9 948.5 449.7 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoringsc.year -&gt; teams.year: missed by both</title></path>
+<path d="M 292.1 1145.5 Q 347.2 909.1 441.8 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoringshootout.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 295.5 1145.5 Q 390.9 923.4 445.6 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>scoringshootout.year -&gt; teams.year: missed by both</title></path>
+<path d="M 153.3 877.9 Q 267.4 745.2 421.0 681.9" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>seriespost.tmidloser -&gt; teams.tmid: missed by both</title></path>
+<path d="M 162.2 877.9 Q 294.3 782.5 423.7 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>seriespost.tmidwinner -&gt; teams.tmid: missed by both</title></path>
+<path d="M 179.9 877.9 Q 321.3 819.8 433.7 689.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>seriespost.year -&gt; teams.year: missed by both</title></path>
+<path d="M 152.6 716.2 Q 283.7 715.9 421.0 678.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamshalf.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 152.6 704.8 Q 277.5 670.3 421.0 670.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamshalf.year -&gt; teams.year: missed by both</title></path>
+<path d="M 149.9 549.5 Q 276.3 622.5 421.0 662.1" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamsplits.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 165.4 544.8 Q 294.1 580.0 421.0 653.3" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamsplits.year -&gt; teams.year: missed by both</title></path>
+<path d="M 178.0 380.7 Q 290.8 532.5 428.0 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamspost.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 185.0 380.7 Q 324.5 501.2 435.9 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamspost.year -&gt; teams.year: missed by both</title></path>
+<path d="M 247.3 245.1 Q 324.8 458.9 438.7 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamssc.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 251.2 245.1 Q 366.4 439.2 443.1 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamssc.year -&gt; teams.year: missed by both</title></path>
+<path d="M 340.2 157.3 Q 349.8 414.6 442.5 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamvsteam.oppid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 343.1 157.3 Q 394.8 405.2 446.0 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamvsteam.tmid -&gt; teams.tmid: missed by both</title></path>
+<path d="M 346.3 157.3 Q 439.8 395.8 449.3 651.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>teamvsteam.year -&gt; teams.year: missed by both</title></path>
+<text x="553.5" y="172.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">coachid<title>awardscoaches.coachid -&gt; coaches.coachid: missed by both</title></text>
+<text x="586.1" y="654.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>awardsplayers.playerid -&gt; master.playerid: missed by both</title></text>
+<text x="635.3" y="699.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">coachid<title>master.coachid -&gt; coaches.coachid: missed by both</title></text>
+<text x="566.1" y="457.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>coaches.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="543.2" y="447.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>coaches.year -&gt; teams.year: missed by both</title></text>
+<text x="685.2" y="768.4" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">idgoalie1<title>combinedshutouts.idgoalie1 -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="661.4" y="764.9" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">idgoalie2<title>combinedshutouts.idgoalie2 -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="695.8" y="851.0" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>goalies.playerid -&gt; master.playerid: missed by both</title></text>
+<text x="619.1" y="618.1" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>goalies.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="609.1" y="592.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>goalies.year -&gt; teams.year: missed by both</title></text>
+<text x="700.5" y="942.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>goaliessc.playerid -&gt; master.playerid: missed by both</title></text>
+<text x="614.8" y="710.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>goaliessc.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="617.9" y="682.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>goaliessc.year -&gt; teams.year: missed by both</title></text>
+<text x="686.9" y="1032.2" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>goaliesshootout.playerid -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="596.4" y="796.3" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>goaliesshootout.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="615.1" y="776.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>goaliesshootout.year -&gt; teams.year: missed by both</title></text>
+<text x="655.6" y="1110.4" text-anchor="middle" fill="#d62728" stroke="#fff" stroke-width="4" paint-order="stroke">hofid (G + AO)<title>master.hofid -&gt; hof.hofid: not declared, proposed by governed and Auto Ontology</title></text>
+<text x="558.3" y="1196.8" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>scoring.playerid -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="505.1" y="1195.8" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>scoringsc.playerid -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="457.6" y="1166.5" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>scoringshootout.playerid -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="408.9" y="1110.7" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">playerid<title>scoringsup.playerid -&gt; master.playerid: Auto Ontology only</title></text>
+<text x="465.8" y="951.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>scoring.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="490.2" y="949.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>scoring.year -&gt; teams.year: missed by both</title></text>
+<text x="409.8" y="949.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>scoringsc.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="434.2" y="951.8" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>scoringsc.year -&gt; teams.year: missed by both</title></text>
+<text x="357.1" y="917.2" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>scoringshootout.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="380.7" y="924.3" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>scoringshootout.year -&gt; teams.year: missed by both</title></text>
+<text x="277.3" y="766.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmidloser<title>seriespost.tmidloser -&gt; teams.tmid: missed by both</title></text>
+<text x="293.6" y="787.0" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmidwinner<title>seriespost.tmidwinner -&gt; teams.tmid: missed by both</title></text>
+<text x="314.0" y="805.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>seriespost.year -&gt; teams.year: missed by both</title></text>
+<text x="285.2" y="710.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>teamshalf.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="282.1" y="682.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>teamshalf.year -&gt; teams.year: missed by both</title></text>
+<text x="280.9" y="618.1" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>teamsplits.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="293.6" y="593.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>teamsplits.year -&gt; teams.year: missed by both</title></text>
+<text x="296.9" y="528.2" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>teamspost.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="317.5" y="512.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>teamspost.year -&gt; teams.year: missed by both</title></text>
+<text x="333.9" y="457.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>teamssc.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="356.8" y="447.6" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>teamssc.year -&gt; teams.year: missed by both</title></text>
+<text x="370.6" y="413.4" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">oppid<title>teamvsteam.oppid -&gt; teams.tmid: missed by both</title></text>
+<text x="394.7" y="408.7" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">tmid<title>teamvsteam.tmid -&gt; teams.tmid: missed by both</title></text>
+<text x="418.8" y="404.0" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">year<title>teamvsteam.year -&gt; teams.year: missed by both</title></text>
+<rect x="396.2" y="95.0" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">awardscoaches</text>
+<rect x="506.6" y="125.3" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="560.4" y="144.3" text-anchor="middle" font-size="12" font-weight="bold">awardsplayers</text>
+<rect x="626.6" y="213.1" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="658.8" y="232.1" text-anchor="middle" font-size="12" font-weight="bold">coaches</text>
+<rect x="670.0" y="348.7" width="129.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="734.6" y="367.7" text-anchor="middle" font-size="12" font-weight="bold">combinedshutouts</text>
+<rect x="747.4" y="517.5" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="779.6" y="536.5" text-anchor="middle" font-size="12" font-weight="bold">goalies</text>
+<rect x="749.4" y="701.2" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="788.8" y="720.2" text-anchor="middle" font-size="12" font-weight="bold">goaliessc</text>
+<rect x="700.4" y="879.9" width="122.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="761.4" y="898.9" text-anchor="middle" font-size="12" font-weight="bold">goaliesshootout</text>
+<rect x="682.3" y="1034.3" width="35.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="700.1" y="1053.3" text-anchor="middle" font-size="12" font-weight="bold">hof</text>
+<rect x="583.2" y="1147.5" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="611.8" y="1166.5" text-anchor="middle" font-size="12" font-weight="bold">master</text>
+<rect x="473.8" y="1207.4" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="506.0" y="1226.4" text-anchor="middle" font-size="12" font-weight="bold">scoring</text>
+<rect x="354.6" y="1207.4" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="394.0" y="1226.4" text-anchor="middle" font-size="12" font-weight="bold">scoringsc</text>
+<rect x="227.2" y="1147.5" width="122.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="288.2" y="1166.5" text-anchor="middle" font-size="12" font-weight="bold">scoringshootout</text>
+<rect x="156.9" y="1034.3" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="199.9" y="1053.3" text-anchor="middle" font-size="12" font-weight="bold">scoringsup</text>
+<rect x="95.6" y="879.9" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="138.6" y="898.9" text-anchor="middle" font-size="12" font-weight="bold">seriespost</text>
+<rect x="71.8" y="701.2" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="111.2" y="720.2" text-anchor="middle" font-size="12" font-weight="bold">teamshalf</text>
+<rect x="77.4" y="517.5" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="120.4" y="536.5" text-anchor="middle" font-size="12" font-weight="bold">teamsplits</text>
+<rect x="126.0" y="348.7" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="165.4" y="367.7" text-anchor="middle" font-size="12" font-weight="bold">teamspost</text>
+<rect x="209.0" y="213.1" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="241.2" y="232.1" text-anchor="middle" font-size="12" font-weight="bold">teamssc</text>
+<rect x="296.6" y="125.3" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="339.6" y="144.3" text-anchor="middle" font-size="12" font-weight="bold">teamvsteam</text>
+<rect x="425.0" y="655.0" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="674.0" text-anchor="middle" font-size="12" font-weight="bold">teams</text>
+<line x1="20" y1="1320" x2="46" y2="1320" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="1324">found by both (0)</text>
+<line x1="148" y1="1320" x2="174" y2="1320" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="1324">governed-ontology only (0)</text>
+<line x1="330" y1="1320" x2="356" y2="1320" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="1324">Auto Ontology only (7)</text>
+<line x1="488" y1="1320" x2="514" y2="1320" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="1324">missed by both (33)</text>
+<line x1="622" y1="1320" x2="648" y2="1320" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="1324">not a declared key (wrong) (1)</text>
+<text x="20" y="1344" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="1354" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

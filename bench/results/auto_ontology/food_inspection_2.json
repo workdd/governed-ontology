@@ -1,0 +1,17 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.inspection.employee_id",
+   "dst": "public.employee.employee_id"
+  },
+  {
+   "src": "public.inspection.followup_to",
+   "dst": "public.inspection.inspection_id"
+  },
+  {
+   "src": "public.inspection.license_no",
+   "dst": "public.establishment.license_no"
+  }
+ ]
+}

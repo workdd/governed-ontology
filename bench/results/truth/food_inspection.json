@@ -1,0 +1,22 @@
+[
+ {
+  "child": "inspections",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "businesses",
+  "parent_columns": [
+   "business_id"
+  ]
+ },
+ {
+  "child": "violations",
+  "columns": [
+   "business_id"
+  ],
+  "parent": "businesses",
+  "parent_columns": [
+   "business_id"
+  ]
+ }
+]

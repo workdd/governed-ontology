@@ -9,6 +9,8 @@ store a link from either side. Declared foreign keys are an incomplete ground
 truth: a real but undeclared relation counts against precision for every arm.
 
     python bench/score.py RESULTS_DIR   ->  RESULTS_DIR/summary.json, bench/*.svg
+    python bench/score.py RESULTS_DIR --arms naming,auto_ontology   ->  RESULTS_DIR/summary-naming-auto_ontology.json,
+        for the databases the named arms finished (no charts here: graph_compare.py draws these two arms)
 Generated: do not edit the SVGs by hand.
 """
 
@@ -50,12 +52,13 @@ def _finished(results: Path, arm: str, db: str) -> bool:
     return not json.loads(f.read_text()).get("errors")
 
 
-def score(results: Path) -> dict:
+def score(results: Path, arms: list[str] | None = None) -> dict:
+    arms = arms or [k for k, _ in ARMS]
     all_dbs = sorted(p.stem for p in (results / "truth").glob("*.json"))
     # Score every arm on the same databases: those every arm finished.
-    dbs = [db for db in all_dbs if all(_finished(results, arm, db) for arm, _ in ARMS)]
+    dbs = [db for db in all_dbs if all(_finished(results, arm, db) for arm in arms)]
     summary: dict = {"dbs": dbs, "excluded": [db for db in all_dbs if db not in dbs], "arms": {}}
-    for arm, _ in ARMS:
+    for arm in arms:
         tp = fp = fn = calls = 0
         secs = 0.0
         per_db = {}
@@ -147,11 +150,19 @@ def recall_svg(summary: dict) -> str:
 
 def main() -> None:
     results = Path(sys.argv[1])
-    s = score(results)
-    (results / "summary.json").write_text(json.dumps(s, indent=1))
-    here = Path(__file__).parent
-    (here / "relations.svg").write_text(bars_svg(s))
-    (here / "recall_per_db.svg").write_text(recall_svg(s))
+    picked = sys.argv[3].split(",") if sys.argv[2:3] == ["--arms"] else None
+    # in ARMS order, so --arms b,a writes the same file as --arms a,b
+    arms = [k for k, _ in ARMS if k in picked] if picked else None
+    if picked and len(arms) != len(set(picked)):
+        sys.exit(f"unknown arm in {picked}; arms are {[k for k, _ in ARMS]}")
+    s = score(results, arms)
+    name = "summary.json" if arms is None else f"summary-{'-'.join(arms)}.json"
+    (results / name).write_text(json.dumps(s, indent=1))
+    if arms is None:
+        here = Path(__file__).parent
+        (here / "relations.svg").write_text(bars_svg(s))
+        (here / "recall_per_db.svg").write_text(recall_svg(s))
+    print(f"{len(s['dbs'])} databases scored, {len(s['excluded'])} excluded")
     for k, label in ARMS:
         if k in s["arms"]:
             a = s["arms"][k]

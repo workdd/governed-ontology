@@ -1,0 +1,102 @@
+[
+ {
+  "child": "employee",
+  "columns": [
+   "pub_id"
+  ],
+  "parent": "publishers",
+  "parent_columns": [
+   "pub_id"
+  ]
+ },
+ {
+  "child": "employee",
+  "columns": [
+   "job_id"
+  ],
+  "parent": "jobs",
+  "parent_columns": [
+   "job_id"
+  ]
+ },
+ {
+  "child": "pub_info",
+  "columns": [
+   "pub_id"
+  ],
+  "parent": "publishers",
+  "parent_columns": [
+   "pub_id"
+  ]
+ },
+ {
+  "child": "discounts",
+  "columns": [
+   "stor_id"
+  ],
+  "parent": "stores",
+  "parent_columns": [
+   "stor_id"
+  ]
+ },
+ {
+  "child": "titles",
+  "columns": [
+   "pub_id"
+  ],
+  "parent": "publishers",
+  "parent_columns": [
+   "pub_id"
+  ]
+ },
+ {
+  "child": "roysched",
+  "columns": [
+   "title_id"
+  ],
+  "parent": "titles",
+  "parent_columns": [
+   "title_id"
+  ]
+ },
+ {
+  "child": "sales",
+  "columns": [
+   "title_id"
+  ],
+  "parent": "titles",
+  "parent_columns": [
+   "title_id"
+  ]
+ },
+ {
+  "child": "sales",
+  "columns": [
+   "stor_id"
+  ],
+  "parent": "stores",
+  "parent_columns": [
+   "stor_id"
+  ]
+ },
+ {
+  "child": "titleauthor",
+  "columns": [
+   "title_id"
+  ],
+  "parent": "titles",
+  "parent_columns": [
+   "title_id"
+  ]
+ },
+ {
+  "child": "titleauthor",
+  "columns": [
+   "au_id"
+  ],
+  "parent": "authors",
+  "parent_columns": [
+   "au_id"
+  ]
+ }
+]

@@ -1,0 +1,62 @@
+[
+ {
+  "child": "keyword",
+  "columns": [
+   "episode_id"
+  ],
+  "parent": "episode",
+  "parent_columns": [
+   "episode_id"
+  ]
+ },
+ {
+  "child": "award",
+  "columns": [
+   "person_id"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "person_id"
+  ]
+ },
+ {
+  "child": "award",
+  "columns": [
+   "episode_id"
+  ],
+  "parent": "episode",
+  "parent_columns": [
+   "episode_id"
+  ]
+ },
+ {
+  "child": "credit",
+  "columns": [
+   "person_id"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "person_id"
+  ]
+ },
+ {
+  "child": "credit",
+  "columns": [
+   "episode_id"
+  ],
+  "parent": "episode",
+  "parent_columns": [
+   "episode_id"
+  ]
+ },
+ {
+  "child": "vote",
+  "columns": [
+   "episode_id"
+  ],
+  "parent": "episode",
+  "parent_columns": [
+   "episode_id"
+  ]
+ }
+]

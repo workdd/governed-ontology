@@ -1,0 +1,94 @@
+{
+ "db": "book_publishing_company",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "discounts",
+   "columns": [
+    "stor_id"
+   ],
+   "parent": "stores",
+   "parent_columns": [
+    "stor_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "employee",
+   "columns": [
+    "job_id"
+   ],
+   "parent": "jobs",
+   "parent_columns": [
+    "job_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "roysched",
+   "columns": [
+    "title_id"
+   ],
+   "parent": "titles",
+   "parent_columns": [
+    "title_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "sales",
+   "columns": [
+    "stor_id"
+   ],
+   "parent": "stores",
+   "parent_columns": [
+    "stor_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "sales",
+   "columns": [
+    "title_id"
+   ],
+   "parent": "titles",
+   "parent_columns": [
+    "title_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "titleauthor",
+   "columns": [
+    "au_id"
+   ],
+   "parent": "authors",
+   "parent_columns": [
+    "au_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "titleauthor",
+   "columns": [
+    "title_id"
+   ],
+   "parent": "titles",
+   "parent_columns": [
+    "title_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 10.6,
+ "errors": []
+}

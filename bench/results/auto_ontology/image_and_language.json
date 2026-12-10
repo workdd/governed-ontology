@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.img_obj.obj_class_id",
+   "dst": "public.obj_classes.obj_class_id"
+  }
+ ]
+}

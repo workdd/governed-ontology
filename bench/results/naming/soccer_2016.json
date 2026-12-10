@@ -1,0 +1,161 @@
+{
+ "db": "soccer_2016",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "ball_by_ball",
+   "columns": [
+    "match_id"
+   ],
+   "parent": "match",
+   "parent_columns": [
+    "match_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "batsman_scored",
+   "columns": [
+    "match_id"
+   ],
+   "parent": "match",
+   "parent_columns": [
+    "match_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "city",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "country_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "extra_runs",
+   "columns": [
+    "match_id"
+   ],
+   "parent": "match",
+   "parent_columns": [
+    "match_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "extra_runs",
+   "columns": [
+    "extra_type_id"
+   ],
+   "parent": "extra_type",
+   "parent_columns": [
+    "extra_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "match",
+   "columns": [
+    "season_id"
+   ],
+   "parent": "season",
+   "parent_columns": [
+    "season_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "match",
+   "columns": [
+    "venue_id"
+   ],
+   "parent": "venue",
+   "parent_columns": [
+    "venue_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "player_match",
+   "columns": [
+    "match_id"
+   ],
+   "parent": "match",
+   "parent_columns": [
+    "match_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "player_match",
+   "columns": [
+    "player_id"
+   ],
+   "parent": "player",
+   "parent_columns": [
+    "player_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "player_match",
+   "columns": [
+    "role_id"
+   ],
+   "parent": "rolee",
+   "parent_columns": [
+    "role_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "player_match",
+   "columns": [
+    "team_id"
+   ],
+   "parent": "team",
+   "parent_columns": [
+    "team_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "venue",
+   "columns": [
+    "city_id"
+   ],
+   "parent": "city",
+   "parent_columns": [
+    "city_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "wicket_taken",
+   "columns": [
+    "match_id"
+   ],
+   "parent": "match",
+   "parent_columns": [
+    "match_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}_id"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 27.5,
+ "errors": []
+}

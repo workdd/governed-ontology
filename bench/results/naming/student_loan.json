@@ -1,0 +1,118 @@
+{
+ "db": "student_loan",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "disabled",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "enlist",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "enrolled",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "filed_for_bankrupcy",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "longest_absense_from_school",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "male",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "no_payment_due",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "no_payment_due",
+   "columns": [
+    "bool"
+   ],
+   "parent": "bool",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "unemployed",
+   "columns": [
+    "name"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}"
+  ],
+  "aliases": {
+   "name": "person"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 9.0,
+ "errors": []
+}

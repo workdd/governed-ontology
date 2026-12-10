@@ -1,0 +1,25 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.customers.salesrepemployeenumber",
+   "dst": "public.employees.employeenumber"
+  },
+  {
+   "src": "public.employees.officecode",
+   "dst": "public.offices.officecode"
+  },
+  {
+   "src": "public.employees.reportsto",
+   "dst": "public.employees.employeenumber"
+  },
+  {
+   "src": "public.orders.customernumber",
+   "dst": "public.customers.customernumber"
+  },
+  {
+   "src": "public.products.productline",
+   "dst": "public.productlines.productline"
+  }
+ ]
+}

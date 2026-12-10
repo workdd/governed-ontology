@@ -1,0 +1,42 @@
+[
+ {
+  "child": "institution_grads",
+  "columns": [
+   "unitid"
+  ],
+  "parent": "institution_details",
+  "parent_columns": [
+   "unitid"
+  ]
+ },
+ {
+  "child": "state_sector_grads",
+  "columns": [
+   "stateid"
+  ],
+  "parent": "state_sector_details",
+  "parent_columns": [
+   "stateid"
+  ]
+ },
+ {
+  "child": "state_sector_grads",
+  "columns": [
+   "state"
+  ],
+  "parent": "institution_details",
+  "parent_columns": [
+   "state"
+  ]
+ },
+ {
+  "child": "state_sector_details",
+  "columns": [
+   "state"
+  ],
+  "parent": "institution_details",
+  "parent_columns": [
+   "state"
+  ]
+ }
+]

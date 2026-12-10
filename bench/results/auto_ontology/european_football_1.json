@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.matchs.div",
+   "dst": "public.divisions.division"
+  }
+ ]
+}

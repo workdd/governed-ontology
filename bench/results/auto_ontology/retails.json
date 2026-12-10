@@ -1,0 +1,29 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.customer.c_nationkey",
+   "dst": "public.nation.n_nationkey"
+  },
+  {
+   "src": "public.lineitem.l_partkey",
+   "dst": "public.part.p_partkey"
+  },
+  {
+   "src": "public.lineitem.l_suppkey",
+   "dst": "public.supplier.s_suppkey"
+  },
+  {
+   "src": "public.nation.n_regionkey",
+   "dst": "public.region.r_regionkey"
+  },
+  {
+   "src": "public.orders.o_custkey",
+   "dst": "public.customer.c_custkey"
+  },
+  {
+   "src": "public.supplier.s_nationkey",
+   "dst": "public.nation.n_nationkey"
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "db": "hockey",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "master",
+   "columns": [
+    "hofid"
+   ],
+   "parent": "hof",
+   "parent_columns": [
+    "hofid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}winner",
+   "{key}loser",
+   "{table}id"
+  ],
+  "aliases": {
+   "opp": "teams"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 16.5,
+ "errors": []
+}

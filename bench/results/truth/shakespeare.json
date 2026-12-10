@@ -1,0 +1,32 @@
+[
+ {
+  "child": "chapters",
+  "columns": [
+   "work_id"
+  ],
+  "parent": "works",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "paragraphs",
+  "columns": [
+   "chapter_id"
+  ],
+  "parent": "chapters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "paragraphs",
+  "columns": [
+   "character_id"
+  ],
+  "parent": "characters",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

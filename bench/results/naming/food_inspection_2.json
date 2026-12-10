@@ -1,0 +1,61 @@
+{
+ "db": "food_inspection_2",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "inspection",
+   "columns": [
+    "employee_id"
+   ],
+   "parent": "employee",
+   "parent_columns": [
+    "employee_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "inspection",
+   "columns": [
+    "license_no"
+   ],
+   "parent": "establishment",
+   "parent_columns": [
+    "license_no"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "violation",
+   "columns": [
+    "inspection_id"
+   ],
+   "parent": "inspection",
+   "parent_columns": [
+    "inspection_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "violation",
+   "columns": [
+    "point_id"
+   ],
+   "parent": "inspection_point",
+   "parent_columns": [
+    "point_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 9.3,
+ "errors": []
+}

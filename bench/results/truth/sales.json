@@ -1,0 +1,32 @@
+[
+ {
+  "child": "sales",
+  "columns": [
+   "productid"
+  ],
+  "parent": "products",
+  "parent_columns": [
+   "productid"
+  ]
+ },
+ {
+  "child": "sales",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ },
+ {
+  "child": "sales",
+  "columns": [
+   "salespersonid"
+  ],
+  "parent": "employees",
+  "parent_columns": [
+   "employeeid"
+  ]
+ }
+]

@@ -1,0 +1,84 @@
+[
+ {
+  "child": "customer",
+  "columns": [
+   "c_nationkey"
+  ],
+  "parent": "nation",
+  "parent_columns": [
+   "n_nationkey"
+  ]
+ },
+ {
+  "child": "lineitem",
+  "columns": [
+   "l_partkey",
+   "l_suppkey"
+  ],
+  "parent": "partsupp",
+  "parent_columns": [
+   "ps_partkey",
+   "ps_suppkey"
+  ]
+ },
+ {
+  "child": "lineitem",
+  "columns": [
+   "l_orderkey"
+  ],
+  "parent": "orders",
+  "parent_columns": [
+   "o_orderkey"
+  ]
+ },
+ {
+  "child": "nation",
+  "columns": [
+   "n_regionkey"
+  ],
+  "parent": "region",
+  "parent_columns": [
+   "r_regionkey"
+  ]
+ },
+ {
+  "child": "orders",
+  "columns": [
+   "o_custkey"
+  ],
+  "parent": "customer",
+  "parent_columns": [
+   "c_custkey"
+  ]
+ },
+ {
+  "child": "partsupp",
+  "columns": [
+   "ps_suppkey"
+  ],
+  "parent": "supplier",
+  "parent_columns": [
+   "s_suppkey"
+  ]
+ },
+ {
+  "child": "partsupp",
+  "columns": [
+   "ps_partkey"
+  ],
+  "parent": "part",
+  "parent_columns": [
+   "p_partkey"
+  ]
+ },
+ {
+  "child": "supplier",
+  "columns": [
+   "s_nationkey"
+  ],
+  "parent": "nation",
+  "parent_columns": [
+   "n_nationkey"
+  ]
+ }
+]

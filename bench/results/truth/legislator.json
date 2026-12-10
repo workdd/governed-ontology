@@ -1,0 +1,32 @@
+[
+ {
+  "child": "current_terms",
+  "columns": [
+   "bioguide"
+  ],
+  "parent": "current",
+  "parent_columns": [
+   "bioguide_id"
+  ]
+ },
+ {
+  "child": "historical_terms",
+  "columns": [
+   "bioguide"
+  ],
+  "parent": "historical",
+  "parent_columns": [
+   "bioguide_id"
+  ]
+ },
+ {
+  "child": "social_media",
+  "columns": [
+   "bioguide"
+  ],
+  "parent": "current",
+  "parent_columns": [
+   "bioguide_id"
+  ]
+ }
+]

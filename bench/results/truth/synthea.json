@@ -1,0 +1,182 @@
+[
+ {
+  "child": "encounters",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "allergies",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "allergies",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "careplans",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "careplans",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "conditions",
+  "columns": [
+   "description"
+  ],
+  "parent": "all_prevalences",
+  "parent_columns": [
+   "item"
+  ]
+ },
+ {
+  "child": "conditions",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "conditions",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "immunizations",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "immunizations",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "medications",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "medications",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "observations",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "observations",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "procedures",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ },
+ {
+  "child": "procedures",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "claims",
+  "columns": [
+   "encounter"
+  ],
+  "parent": "encounters",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "claims",
+  "columns": [
+   "patient"
+  ],
+  "parent": "patients",
+  "parent_columns": [
+   "patient"
+  ]
+ }
+]

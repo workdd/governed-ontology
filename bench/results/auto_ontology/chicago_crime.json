@@ -1,0 +1,29 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.crime.community_area_no",
+   "dst": "public.community_area.community_area_no"
+  },
+  {
+   "src": "public.crime.district_no",
+   "dst": "public.district.district_no"
+  },
+  {
+   "src": "public.crime.fbi_code_no",
+   "dst": "public.fbi_code.fbi_code_no"
+  },
+  {
+   "src": "public.crime.iucr_no",
+   "dst": "public.iucr.iucr_no"
+  },
+  {
+   "src": "public.crime.ward_no",
+   "dst": "public.ward.ward_no"
+  },
+  {
+   "src": "public.neighborhood.community_area_no",
+   "dst": "public.community_area.community_area_no"
+  }
+ ]
+}

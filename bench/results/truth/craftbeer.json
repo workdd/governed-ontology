@@ -1,0 +1,12 @@
+[
+ {
+  "child": "beers",
+  "columns": [
+   "brewery_id"
+  ],
+  "parent": "breweries",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

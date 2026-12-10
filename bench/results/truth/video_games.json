@@ -1,0 +1,72 @@
+[
+ {
+  "child": "game",
+  "columns": [
+   "genre_id"
+  ],
+  "parent": "genre",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "game_publisher",
+  "columns": [
+   "publisher_id"
+  ],
+  "parent": "publisher",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "game_publisher",
+  "columns": [
+   "game_id"
+  ],
+  "parent": "game",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "game_platform",
+  "columns": [
+   "platform_id"
+  ],
+  "parent": "platform",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "game_platform",
+  "columns": [
+   "game_publisher_id"
+  ],
+  "parent": "game_publisher",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "region_sales",
+  "columns": [
+   "region_id"
+  ],
+  "parent": "region",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "region_sales",
+  "columns": [
+   "game_platform_id"
+  ],
+  "parent": "game_platform",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

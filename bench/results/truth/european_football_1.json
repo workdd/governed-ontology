@@ -1,0 +1,12 @@
+[
+ {
+  "child": "matchs",
+  "columns": [
+   "div"
+  ],
+  "parent": "divisions",
+  "parent_columns": [
+   "division"
+  ]
+ }
+]

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="580" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="580" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">superstore: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 0, Auto Ontology 4, of 16. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 464.3 127.0 Q 569.2 251.2 640.6 398.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>central_superstore.customer_id -&gt; people.customer_id: missed by both</title></path>
+<path d="M 458.2 127.0 Q 530.6 276.3 633.8 398.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>central_superstore.region -&gt; people.region: missed by both</title></path>
+<path d="M 454.6 127.0 Q 473.0 195.0 455.1 261.0" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>central_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></path>
+<path d="M 445.4 127.0 Q 427.0 195.0 444.9 261.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>central_superstore.region -&gt; product.region: missed by both</title></path>
+<path d="M 766.6 244.5 Q 730.9 335.0 668.5 398.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>east_superstore.customer_id -&gt; people.customer_id: missed by both</title></path>
+<path d="M 756.7 244.5 Q 692.3 310.0 657.3 398.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>east_superstore.region -&gt; people.region: missed by both</title></path>
+<path d="M 718.5 244.5 Q 615.4 276.4 486.2 279.2" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>east_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></path>
+<path d="M 710.4 228.8 Q 608.0 231.0 486.2 268.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>east_superstore.region -&gt; product.region: missed by both</title></path>
+<path d="M 316.8 425.2 Q 450.0 440.5 617.2 421.3" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>south_superstore.customer_id -&gt; people.customer_id: missed by both</title></path>
+<path d="M 316.8 409.9 Q 450.0 394.5 617.2 413.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>south_superstore.region -&gt; people.region: missed by both</title></path>
+<path d="M 163.6 244.5 Q 380.4 344.1 617.2 408.7" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>west_superstore.customer_id -&gt; people.customer_id: missed by both</title></path>
+<path d="M 189.0 244.5 Q 396.1 300.9 617.2 402.5" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>west_superstore.region -&gt; people.region: missed by both</title></path>
+<path d="M 288.7 400.5 Q 363.1 367.7 431.2 299.0" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>south_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></path>
+<path d="M 267.0 400.5 Q 337.0 329.8 413.8 296.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>south_superstore.region -&gt; product.region: missed by both</title></path>
+<path d="M 181.5 244.5 Q 284.6 276.4 413.8 279.2" fill="none" stroke="#8e44ad" stroke-width="2.2" marker-end="url(#m-theirs)"><title>west_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></path>
+<path d="M 189.6 228.8 Q 292.0 231.0 413.8 268.8" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>west_superstore.region -&gt; product.region: missed by both</title></path>
+<text x="560.9" y="261.0" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>central_superstore.customer_id -&gt; people.customer_id: missed by both</title></text>
+<text x="538.3" y="273.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>central_superstore.region -&gt; people.region: missed by both</title></text>
+<text x="463.9" y="198.5" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">product_id<title>central_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></text>
+<text x="436.1" y="198.5" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>central_superstore.region -&gt; product.region: missed by both</title></text>
+<text x="724.2" y="332.3" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>east_superstore.customer_id -&gt; people.customer_id: missed by both</title></text>
+<text x="699.7" y="319.7" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>east_superstore.region -&gt; people.region: missed by both</title></text>
+<text x="608.9" y="273.1" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">product_id<title>east_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></text>
+<text x="603.1" y="243.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>east_superstore.region -&gt; product.region: missed by both</title></text>
+<text x="458.5" y="435.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>south_superstore.customer_id -&gt; people.customer_id: missed by both</title></text>
+<text x="458.5" y="407.2" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>south_superstore.region -&gt; people.region: missed by both</title></text>
+<text x="385.4" y="339.3" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">customer_id<title>west_superstore.customer_id -&gt; people.customer_id: missed by both</title></text>
+<text x="399.6" y="316.2" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>west_superstore.region -&gt; people.region: missed by both</title></text>
+<text x="361.5" y="362.7" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">product_id<title>south_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></text>
+<text x="338.7" y="343.0" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>south_superstore.region -&gt; product.region: missed by both</title></text>
+<text x="291.1" y="273.1" text-anchor="middle" fill="#8e44ad" stroke="#fff" stroke-width="4" paint-order="stroke">product_id<title>west_superstore.product_id -&gt; product.product_id: Auto Ontology only</title></text>
+<text x="296.9" y="243.9" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">region<title>west_superstore.region -&gt; product.region: missed by both</title></text>
+<rect x="378.2" y="95.0" width="143.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">central_superstore</text>
+<rect x="712.4" y="212.5" width="122.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="773.4" y="231.5" text-anchor="middle" font-size="12" font-weight="bold">east_superstore</text>
+<rect x="621.2" y="402.5" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="649.8" y="421.5" text-anchor="middle" font-size="12" font-weight="bold">people</text>
+<rect x="185.6" y="402.5" width="129.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="250.2" y="421.5" text-anchor="middle" font-size="12" font-weight="bold">south_superstore</text>
+<rect x="65.6" y="212.5" width="122.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="126.6" y="231.5" text-anchor="middle" font-size="12" font-weight="bold">west_superstore</text>
+<rect x="417.8" y="265.0" width="64.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="284.0" text-anchor="middle" font-size="12" font-weight="bold">product</text>
+<line x1="20" y1="540" x2="46" y2="540" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="544">found by both (0)</text>
+<line x1="148" y1="540" x2="174" y2="540" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="544">governed-ontology only (0)</text>
+<line x1="330" y1="540" x2="356" y2="540" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="544">Auto Ontology only (4)</text>
+<line x1="488" y1="540" x2="514" y2="540" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="544">missed by both (12)</text>
+<line x1="622" y1="540" x2="648" y2="540" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="544">not a declared key (wrong) (0)</text>
+<text x="20" y="564" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="574" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

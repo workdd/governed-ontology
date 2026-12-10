@@ -1,0 +1,63 @@
+{
+ "db": "professional_basketball",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "awards_players",
+   "columns": [
+    "playerid"
+   ],
+   "parent": "players",
+   "parent_columns": [
+    "playerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "draft",
+   "columns": [
+    "playerid"
+   ],
+   "parent": "players",
+   "parent_columns": [
+    "playerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "player_allstar",
+   "columns": [
+    "playerid"
+   ],
+   "parent": "players",
+   "parent_columns": [
+    "playerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "players_teams",
+   "columns": [
+    "playerid"
+   ],
+   "parent": "players",
+   "parent_columns": [
+    "playerid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}winner",
+   "{key}loser"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 14.2,
+ "errors": []
+}

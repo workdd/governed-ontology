@@ -1,0 +1,17 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.paperauthor.paperid",
+   "dst": "public.paper.id"
+  },
+  {
+   "src": "public.paper.conferenceid",
+   "dst": "public.conference.id"
+  },
+  {
+   "src": "public.paper.journalid",
+   "dst": "public.journal.id"
+  }
+ ]
+}

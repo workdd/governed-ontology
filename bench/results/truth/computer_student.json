@@ -1,0 +1,34 @@
+[
+ {
+  "child": "advisedby",
+  "columns": [
+   "p_id",
+   "p_id_dummy"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "p_id",
+   "p_id"
+  ]
+ },
+ {
+  "child": "taughtby",
+  "columns": [
+   "course_id"
+  ],
+  "parent": "course",
+  "parent_columns": [
+   "course_id"
+  ]
+ },
+ {
+  "child": "taughtby",
+  "columns": [
+   "p_id"
+  ],
+  "parent": "person",
+  "parent_columns": [
+   "p_id"
+  ]
+ }
+]

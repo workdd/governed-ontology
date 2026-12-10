@@ -1,0 +1,28 @@
+{
+ "db": "cookbook",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "quantity",
+   "columns": [
+    "ingredient_id"
+   ],
+   "parent": "ingredient",
+   "parent_columns": [
+    "ingredient_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.1,
+ "errors": []
+}

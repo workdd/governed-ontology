@@ -1,0 +1,89 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.city.country",
+   "dst": "public.encompasses.country"
+  },
+  {
+   "src": "public.country.capital",
+   "dst": "public.city.name"
+  },
+  {
+   "src": "public.country.province",
+   "dst": "public.province.name"
+  },
+  {
+   "src": "public.islandin.island",
+   "dst": "public.island.name"
+  },
+  {
+   "src": "public.islandin.sea",
+   "dst": "public.sea.name"
+  },
+  {
+   "src": "public.lake.river",
+   "dst": "public.river.name"
+  },
+  {
+   "src": "public.located.city",
+   "dst": "public.city.name"
+  },
+  {
+   "src": "public.located.country",
+   "dst": "public.encompasses.country"
+  },
+  {
+   "src": "public.located.lake",
+   "dst": "public.lake.name"
+  },
+  {
+   "src": "public.located.province",
+   "dst": "public.province.name"
+  },
+  {
+   "src": "public.located.river",
+   "dst": "public.river.name"
+  },
+  {
+   "src": "public.located.sea",
+   "dst": "public.sea.name"
+  },
+  {
+   "src": "public.organization.city",
+   "dst": "public.city.name"
+  },
+  {
+   "src": "public.organization.country",
+   "dst": "public.encompasses.country"
+  },
+  {
+   "src": "public.organization.province",
+   "dst": "public.province.name"
+  },
+  {
+   "src": "public.politics.dependent",
+   "dst": "public.population.country"
+  },
+  {
+   "src": "public.province.capital",
+   "dst": "public.city.name"
+  },
+  {
+   "src": "public.province.capprov",
+   "dst": "public.province.name"
+  },
+  {
+   "src": "public.river.lake",
+   "dst": "public.lake.name"
+  },
+  {
+   "src": "public.river.river",
+   "dst": "public.river.name"
+  },
+  {
+   "src": "public.river.sea",
+   "dst": "public.sea.name"
+  }
+ ]
+}

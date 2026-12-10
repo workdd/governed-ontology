@@ -1,0 +1,21 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.central_superstore.product_id",
+   "dst": "public.product.product_id"
+  },
+  {
+   "src": "public.east_superstore.product_id",
+   "dst": "public.product.product_id"
+  },
+  {
+   "src": "public.south_superstore.product_id",
+   "dst": "public.product.product_id"
+  },
+  {
+   "src": "public.west_superstore.product_id",
+   "dst": "public.product.product_id"
+  }
+ ]
+}

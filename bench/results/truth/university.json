@@ -1,0 +1,52 @@
+[
+ {
+  "child": "ranking_criteria",
+  "columns": [
+   "ranking_system_id"
+  ],
+  "parent": "ranking_system",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "university",
+  "columns": [
+   "country_id"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "university_ranking_year",
+  "columns": [
+   "university_id"
+  ],
+  "parent": "university",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "university_ranking_year",
+  "columns": [
+   "ranking_criteria_id"
+  ],
+  "parent": "ranking_criteria",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "university_year",
+  "columns": [
+   "university_id"
+  ],
+  "parent": "university",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

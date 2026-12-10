@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.enlist.name",
+   "dst": "public.person.name"
+  }
+ ]
+}

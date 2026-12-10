@@ -1,0 +1,62 @@
+{
+ "db": "address",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "congress",
+   "columns": [
+    "abbreviation"
+   ],
+   "parent": "state",
+   "parent_columns": [
+    "abbreviation"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "country",
+   "columns": [
+    "state"
+   ],
+   "parent": "state",
+   "parent_columns": [
+    "abbreviation"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "zip_data",
+   "columns": [
+    "state"
+   ],
+   "parent": "state",
+   "parent_columns": [
+    "abbreviation"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "zip_data",
+   "columns": [
+    "cbsa"
+   ],
+   "parent": "cbsa",
+   "parent_columns": [
+    "cbsa"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 13.5,
+ "errors": []
+}

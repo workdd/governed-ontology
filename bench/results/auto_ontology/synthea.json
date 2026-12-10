@@ -1,0 +1,45 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.careplans.encounter",
+   "dst": "public.encounters.id"
+  },
+  {
+   "src": "public.careplans.patient",
+   "dst": "public.patients.patient"
+  },
+  {
+   "src": "public.claims.patient",
+   "dst": "public.patients.patient"
+  },
+  {
+   "src": "public.conditions.encounter",
+   "dst": "public.encounters.id"
+  },
+  {
+   "src": "public.conditions.patient",
+   "dst": "public.patients.patient"
+  },
+  {
+   "src": "public.encounters.patient",
+   "dst": "public.patients.patient"
+  },
+  {
+   "src": "public.observations.encounter",
+   "dst": "public.encounters.id"
+  },
+  {
+   "src": "public.observations.patient",
+   "dst": "public.patients.patient"
+  },
+  {
+   "src": "public.procedures.encounter",
+   "dst": "public.encounters.id"
+  },
+  {
+   "src": "public.procedures.patient",
+   "dst": "public.patients.patient"
+  }
+ ]
+}

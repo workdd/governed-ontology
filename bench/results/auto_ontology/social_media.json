@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.twitter.locationid",
+   "dst": "public.location.locationid"
+  },
+  {
+   "src": "public.twitter.userid",
+   "dst": "public.user.userid"
+  }
+ ]
+}

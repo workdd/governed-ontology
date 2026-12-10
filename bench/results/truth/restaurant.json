@@ -1,0 +1,32 @@
+[
+ {
+  "child": "generalinfo",
+  "columns": [
+   "city"
+  ],
+  "parent": "geographic",
+  "parent_columns": [
+   "city"
+  ]
+ },
+ {
+  "child": "location",
+  "columns": [
+   "id_restaurant"
+  ],
+  "parent": "generalinfo",
+  "parent_columns": [
+   "id_restaurant"
+  ]
+ },
+ {
+  "child": "location",
+  "columns": [
+   "city"
+  ],
+  "parent": "geographic",
+  "parent_columns": [
+   "city"
+  ]
+ }
+]

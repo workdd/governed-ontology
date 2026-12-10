@@ -1,0 +1,32 @@
+[
+ {
+  "child": "airlines",
+  "columns": [
+   "op_carrier_airline_id"
+  ],
+  "parent": "air_carriers",
+  "parent_columns": [
+   "code"
+  ]
+ },
+ {
+  "child": "airlines",
+  "columns": [
+   "dest"
+  ],
+  "parent": "airports",
+  "parent_columns": [
+   "code"
+  ]
+ },
+ {
+  "child": "airlines",
+  "columns": [
+   "origin"
+  ],
+  "parent": "airports",
+  "parent_columns": [
+   "code"
+  ]
+ }
+]

@@ -1,0 +1,104 @@
+[
+ {
+  "child": "awards_players",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "players",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "coaches",
+  "columns": [
+   "tmid",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "draft",
+  "columns": [
+   "tmid",
+   "draftyear"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "player_allstar",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "players",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "awards_coaches",
+  "columns": [
+   "coachid",
+   "year"
+  ],
+  "parent": "coaches",
+  "parent_columns": [
+   "coachid",
+   "year"
+  ]
+ },
+ {
+  "child": "players_teams",
+  "columns": [
+   "tmid",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "players_teams",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "players",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "series_post",
+  "columns": [
+   "tmidloser",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "series_post",
+  "columns": [
+   "tmidwinner",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ }
+]

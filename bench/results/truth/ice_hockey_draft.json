@@ -1,0 +1,32 @@
+[
+ {
+  "child": "playerinfo",
+  "columns": [
+   "weight"
+  ],
+  "parent": "weight_info",
+  "parent_columns": [
+   "weight_id"
+  ]
+ },
+ {
+  "child": "playerinfo",
+  "columns": [
+   "height"
+  ],
+  "parent": "height_info",
+  "parent_columns": [
+   "height_id"
+  ]
+ },
+ {
+  "child": "seasonstatus",
+  "columns": [
+   "eliteid"
+  ],
+  "parent": "playerinfo",
+  "parent_columns": [
+   "eliteid"
+  ]
+ }
+]

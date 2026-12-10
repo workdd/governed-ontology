@@ -1,0 +1,21 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.callcenterlogs.rand_client",
+   "dst": "public.client.client_id"
+  },
+  {
+   "src": "public.client.district_id",
+   "dst": "public.district.district_id"
+  },
+  {
+   "src": "public.district.state_abbrev",
+   "dst": "public.state.statecode"
+  },
+  {
+   "src": "public.reviews.district_id",
+   "dst": "public.district.district_id"
+  }
+ ]
+}
