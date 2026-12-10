@@ -1,0 +1,22 @@
+[
+ {
+  "child": "officers",
+  "columns": [
+   "case_number"
+  ],
+  "parent": "incidents",
+  "parent_columns": [
+   "case_number"
+  ]
+ },
+ {
+  "child": "subjects",
+  "columns": [
+   "case_number"
+  ],
+  "parent": "incidents",
+  "parent_columns": [
+   "case_number"
+  ]
+ }
+]

@@ -1,0 +1,30 @@
+{
+ "db": "craftbeer",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "beers",
+   "columns": [
+    "brewery_id"
+   ],
+   "parent": "breweries",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {
+   "brewery": "breweries"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 2.6,
+ "errors": []
+}

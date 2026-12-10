@@ -1,0 +1,62 @@
+[
+ {
+  "child": "neighborhood",
+  "columns": [
+   "community_area_no"
+  ],
+  "parent": "community_area",
+  "parent_columns": [
+   "community_area_no"
+  ]
+ },
+ {
+  "child": "crime",
+  "columns": [
+   "fbi_code_no"
+  ],
+  "parent": "fbi_code",
+  "parent_columns": [
+   "fbi_code_no"
+  ]
+ },
+ {
+  "child": "crime",
+  "columns": [
+   "community_area_no"
+  ],
+  "parent": "community_area",
+  "parent_columns": [
+   "community_area_no"
+  ]
+ },
+ {
+  "child": "crime",
+  "columns": [
+   "district_no"
+  ],
+  "parent": "district",
+  "parent_columns": [
+   "district_no"
+  ]
+ },
+ {
+  "child": "crime",
+  "columns": [
+   "iucr_no"
+  ],
+  "parent": "iucr",
+  "parent_columns": [
+   "iucr_no"
+  ]
+ },
+ {
+  "child": "crime",
+  "columns": [
+   "ward_no"
+  ],
+  "parent": "ward",
+  "parent_columns": [
+   "ward_no"
+  ]
+ }
+]

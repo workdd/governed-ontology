@@ -1,0 +1,142 @@
+[
+ {
+  "child": "address",
+  "columns": [
+   "country_id"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "country_id"
+  ]
+ },
+ {
+  "child": "customer_address",
+  "columns": [
+   "customer_id"
+  ],
+  "parent": "customer",
+  "parent_columns": [
+   "customer_id"
+  ]
+ },
+ {
+  "child": "customer_address",
+  "columns": [
+   "address_id"
+  ],
+  "parent": "address",
+  "parent_columns": [
+   "address_id"
+  ]
+ },
+ {
+  "child": "book",
+  "columns": [
+   "publisher_id"
+  ],
+  "parent": "publisher",
+  "parent_columns": [
+   "publisher_id"
+  ]
+ },
+ {
+  "child": "book",
+  "columns": [
+   "language_id"
+  ],
+  "parent": "book_language",
+  "parent_columns": [
+   "language_id"
+  ]
+ },
+ {
+  "child": "book_author",
+  "columns": [
+   "book_id"
+  ],
+  "parent": "book",
+  "parent_columns": [
+   "book_id"
+  ]
+ },
+ {
+  "child": "book_author",
+  "columns": [
+   "author_id"
+  ],
+  "parent": "author",
+  "parent_columns": [
+   "author_id"
+  ]
+ },
+ {
+  "child": "cust_order",
+  "columns": [
+   "dest_address_id"
+  ],
+  "parent": "address",
+  "parent_columns": [
+   "address_id"
+  ]
+ },
+ {
+  "child": "cust_order",
+  "columns": [
+   "shipping_method_id"
+  ],
+  "parent": "shipping_method",
+  "parent_columns": [
+   "method_id"
+  ]
+ },
+ {
+  "child": "cust_order",
+  "columns": [
+   "customer_id"
+  ],
+  "parent": "customer",
+  "parent_columns": [
+   "customer_id"
+  ]
+ },
+ {
+  "child": "order_history",
+  "columns": [
+   "status_id"
+  ],
+  "parent": "order_status",
+  "parent_columns": [
+   "status_id"
+  ]
+ },
+ {
+  "child": "order_history",
+  "columns": [
+   "order_id"
+  ],
+  "parent": "cust_order",
+  "parent_columns": [
+   "order_id"
+  ]
+ },
+ {
+  "child": "order_line",
+  "columns": [
+   "book_id"
+  ],
+  "parent": "book",
+  "parent_columns": [
+   "book_id"
+  ]
+ },
+ {
+  "child": "order_line",
+  "columns": [
+   "order_id"
+  ],
+  "parent": "cust_order",
+  "parent_columns": [
+   "order_id"
+  ]
+ }
+]

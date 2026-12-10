@@ -1,0 +1,17 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.sales.customerid",
+   "dst": "public.customers.customerid"
+  },
+  {
+   "src": "public.sales.productid",
+   "dst": "public.products.productid"
+  },
+  {
+   "src": "public.sales.salespersonid",
+   "dst": "public.employees.employeeid"
+  }
+ ]
+}

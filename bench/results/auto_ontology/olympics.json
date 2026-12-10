@@ -1,0 +1,45 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.competitor_event.competitor_id",
+   "dst": "public.games_competitor.id"
+  },
+  {
+   "src": "public.competitor_event.event_id",
+   "dst": "public.event.id"
+  },
+  {
+   "src": "public.competitor_event.medal_id",
+   "dst": "public.medal.id"
+  },
+  {
+   "src": "public.event.sport_id",
+   "dst": "public.sport.id"
+  },
+  {
+   "src": "public.games_city.city_id",
+   "dst": "public.city.id"
+  },
+  {
+   "src": "public.games_city.games_id",
+   "dst": "public.games.id"
+  },
+  {
+   "src": "public.games_competitor.games_id",
+   "dst": "public.games.id"
+  },
+  {
+   "src": "public.games_competitor.person_id",
+   "dst": "public.person.id"
+  },
+  {
+   "src": "public.person_region.person_id",
+   "dst": "public.person.id"
+  },
+  {
+   "src": "public.person_region.region_id",
+   "dst": "public.noc_region.id"
+  }
+ ]
+}

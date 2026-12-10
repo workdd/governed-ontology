@@ -23,7 +23,7 @@ cli = httpx.Client(timeout=180)
 
 def log(**kw):
     with lock, LOG.open("a") as f:
-        f.write(json.dumps(kw, ensure_ascii=False) + "\n")
+        f.write(json.dumps(dict(kw, t=round(time.time(), 1)), ensure_ascii=False) + "\n")
 
 
 def embed(texts):

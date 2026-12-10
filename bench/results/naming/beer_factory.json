@@ -1,0 +1,72 @@
+{
+ "db": "beer_factory",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "rootbeer",
+   "columns": [
+    "brandid"
+   ],
+   "parent": "rootbeerbrand",
+   "parent_columns": [
+    "brandid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "rootbeerreview",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "rootbeerreview",
+   "columns": [
+    "brandid"
+   ],
+   "parent": "rootbeerbrand",
+   "parent_columns": [
+    "brandid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "transaction",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "transaction",
+   "columns": [
+    "rootbeerid"
+   ],
+   "parent": "rootbeer",
+   "parent_columns": [
+    "rootbeerid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.5,
+ "errors": []
+}

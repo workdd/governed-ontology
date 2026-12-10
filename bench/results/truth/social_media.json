@@ -1,0 +1,22 @@
+[
+ {
+  "child": "twitter",
+  "columns": [
+   "userid"
+  ],
+  "parent": "user",
+  "parent_columns": [
+   "userid"
+  ]
+ },
+ {
+  "child": "twitter",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "location",
+  "parent_columns": [
+   "locationid"
+  ]
+ }
+]

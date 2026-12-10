@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.tags.id",
+   "dst": "public.torrents.id"
+  }
+ ]
+}

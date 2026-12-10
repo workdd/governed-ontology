@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.generalinfo.city",
+   "dst": "public.geographic.city"
+  }
+ ]
+}

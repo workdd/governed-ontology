@@ -1,0 +1,102 @@
+[
+ {
+  "child": "geolocation",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "location",
+  "parent_columns": [
+   "locationid"
+  ]
+ },
+ {
+  "child": "location",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "geolocation",
+  "parent_columns": [
+   "locationid"
+  ]
+ },
+ {
+  "child": "rootbeer",
+  "columns": [
+   "brandid"
+  ],
+  "parent": "rootbeerbrand",
+  "parent_columns": [
+   "brandid"
+  ]
+ },
+ {
+  "child": "rootbeer",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "location",
+  "parent_columns": [
+   "locationid"
+  ]
+ },
+ {
+  "child": "rootbeer",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "geolocation",
+  "parent_columns": [
+   "locationid"
+  ]
+ },
+ {
+  "child": "rootbeerreview",
+  "columns": [
+   "brandid"
+  ],
+  "parent": "rootbeerbrand",
+  "parent_columns": [
+   "brandid"
+  ]
+ },
+ {
+  "child": "rootbeerreview",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ },
+ {
+  "child": "transaction",
+  "columns": [
+   "rootbeerid"
+  ],
+  "parent": "rootbeer",
+  "parent_columns": [
+   "rootbeerid"
+  ]
+ },
+ {
+  "child": "transaction",
+  "columns": [
+   "locationid"
+  ],
+  "parent": "location",
+  "parent_columns": [
+   "locationid"
+  ]
+ },
+ {
+  "child": "transaction",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ }
+]

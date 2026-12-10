@@ -1,0 +1,25 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.rootbeer.brandid",
+   "dst": "public.rootbeerbrand.brandid"
+  },
+  {
+   "src": "public.rootbeer.locationid",
+   "dst": "public.location.locationid"
+  },
+  {
+   "src": "public.transaction.customerid",
+   "dst": "public.customers.customerid"
+  },
+  {
+   "src": "public.transaction.locationid",
+   "dst": "public.location.locationid"
+  },
+  {
+   "src": "public.transaction.rootbeerid",
+   "dst": "public.rootbeer.rootbeerid"
+  }
+ ]
+}

@@ -1,0 +1,21 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.congress.abbreviation",
+   "dst": "public.state.abbreviation"
+  },
+  {
+   "src": "public.country.state",
+   "dst": "public.state.abbreviation"
+  },
+  {
+   "src": "public.zip_data.cbsa",
+   "dst": "public.cbsa.cbsa"
+  },
+  {
+   "src": "public.zip_data.state",
+   "dst": "public.state.abbreviation"
+  }
+ ]
+}

@@ -1,0 +1,39 @@
+{
+ "db": "restaurant",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "generalinfo",
+   "columns": [
+    "city"
+   ],
+   "parent": "geographic",
+   "parent_columns": [
+    "city"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "location",
+   "columns": [
+    "city"
+   ],
+   "parent": "geographic",
+   "parent_columns": [
+    "city"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 4.8,
+ "errors": []
+}

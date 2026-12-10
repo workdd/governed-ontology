@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.beers.brewery_id",
+   "dst": "public.breweries.id"
+  }
+ ]
+}

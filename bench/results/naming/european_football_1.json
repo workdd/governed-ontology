@@ -1,0 +1,30 @@
+{
+ "db": "european_football_1",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "matchs",
+   "columns": [
+    "div"
+   ],
+   "parent": "divisions",
+   "parent_columns": [
+    "division"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}"
+  ],
+  "aliases": {
+   "div": "divisions"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 4.8,
+ "errors": []
+}

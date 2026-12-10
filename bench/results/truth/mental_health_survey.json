@@ -1,0 +1,22 @@
+[
+ {
+  "child": "answer",
+  "columns": [
+   "questionid"
+  ],
+  "parent": "question",
+  "parent_columns": [
+   "questionid"
+  ]
+ },
+ {
+  "child": "answer",
+  "columns": [
+   "surveyid"
+  ],
+  "parent": "survey",
+  "parent_columns": [
+   "surveyid"
+  ]
+ }
+]

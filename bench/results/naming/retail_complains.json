@@ -1,0 +1,64 @@
+{
+ "db": "retail_complains",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "callcenterlogs",
+   "columns": [
+    "rand_client"
+   ],
+   "parent": "client",
+   "parent_columns": [
+    "client_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "client",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "events",
+   "columns": [
+    "client_id"
+   ],
+   "parent": "client",
+   "parent_columns": [
+    "client_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "reviews",
+   "columns": [
+    "district_id"
+   ],
+   "parent": "district",
+   "parent_columns": [
+    "district_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}",
+   "rand_{table}",
+   "{table}_abbrev"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 10.4,
+ "errors": []
+}

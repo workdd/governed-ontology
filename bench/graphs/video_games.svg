@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="688" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="688" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">video_games: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 7, Auto Ontology 7, of 7. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 470.6 127.0 Q 615.7 246.9 758.5 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>game.genre_id -&gt; genre.id: found by both</title></path>
+<path d="M 450.0 317.0 Q 450.0 222.0 450.0 129.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>game_publisher.game_id -&gt; game.id: found by both</title></path>
+<path d="M 683.5 211.3 Q 582.9 264.2 486.2 315.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>game_platform.game_publisher_id -&gt; game_publisher.id: found by both</title></path>
+<path d="M 236.4 194.3 Q 450.0 194.3 658.0 194.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>region_sales.game_platform_id -&gt; game_platform.id: found by both</title></path>
+<path d="M 709.9 211.3 Q 656.7 365.1 604.1 516.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>game_platform.platform_id -&gt; platform.id: found by both</title></path>
+<path d="M 437.6 351.0 Q 376.2 434.9 316.4 516.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>game_publisher.publisher_id -&gt; publisher.id: found by both</title></path>
+<path d="M 178.3 211.3 Q 151.4 289.1 125.1 364.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>region_sales.region_id -&gt; region.id: found by both</title></path>
+<text x="615.1" y="250.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">genre_id<title>game.genre_id -&gt; genre.id: found by both</title></text>
+<text x="450.0" y="226.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">game_id<title>game_publisher.game_id -&gt; game.id: found by both</title></text>
+<text x="583.9" y="267.7" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">game_publisher_id<title>game_platform.game_publisher_id -&gt; game_publisher.id: found by both</title></text>
+<text x="448.6" y="198.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">game_platform_id<title>region_sales.game_platform_id -&gt; game_platform.id: found by both</title></text>
+<text x="656.8" y="368.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">platform_id<title>game_platform.platform_id -&gt; platform.id: found by both</title></text>
+<text x="376.6" y="438.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">publisher_id<title>game_publisher.publisher_id -&gt; publisher.id: found by both</title></text>
+<text x="151.5" y="292.6" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">region_id<title>region_sales.region_id -&gt; region.id: found by both</title></text>
+<rect x="428.6" y="95.0" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">game</text>
+<rect x="662.0" y="179.3" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="715.8" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">game_platform</text>
+<rect x="756.5" y="368.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="781.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">genre</text>
+<rect x="561.7" y="520.8" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="597.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">platform</text>
+<rect x="263.1" y="520.8" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="302.5" y="539.8" text-anchor="middle" font-size="12" font-weight="bold">publisher</text>
+<rect x="89.9" y="368.8" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="118.5" y="387.8" text-anchor="middle" font-size="12" font-weight="bold">region</text>
+<rect x="134.0" y="179.3" width="100.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="184.2" y="198.3" text-anchor="middle" font-size="12" font-weight="bold">region_sales</text>
+<rect x="392.6" y="319.0" width="114.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="338.0" text-anchor="middle" font-size="12" font-weight="bold">game_publisher</text>
+<line x1="20" y1="648" x2="46" y2="648" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="652">found by both (7)</text>
+<line x1="148" y1="648" x2="174" y2="648" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="652">governed-ontology only (0)</text>
+<line x1="330" y1="648" x2="356" y2="648" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="652">Auto Ontology only (0)</text>
+<line x1="488" y1="648" x2="514" y2="648" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="652">missed by both (0)</text>
+<line x1="622" y1="648" x2="648" y2="648" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="652">not a declared key (wrong) (0)</text>
+<text x="20" y="672" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="682" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

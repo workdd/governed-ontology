@@ -1,0 +1,63 @@
+{
+ "db": "shipping",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "shipment",
+   "columns": [
+    "cust_id"
+   ],
+   "parent": "customer",
+   "parent_columns": [
+    "cust_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "shipment",
+   "columns": [
+    "truck_id"
+   ],
+   "parent": "truck",
+   "parent_columns": [
+    "truck_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "shipment",
+   "columns": [
+    "driver_id"
+   ],
+   "parent": "driver",
+   "parent_columns": [
+    "driver_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "shipment",
+   "columns": [
+    "city_id"
+   ],
+   "parent": "city",
+   "parent_columns": [
+    "city_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {
+   "cust": "customer"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.0,
+ "errors": []
+}

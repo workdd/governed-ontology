@@ -1,0 +1,193 @@
+{
+ "db": "public_review_platform",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "business_attributes",
+   "columns": [
+    "attribute_id"
+   ],
+   "parent": "attributes",
+   "parent_columns": [
+    "attribute_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "business_attributes",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "business_categories",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "business_categories",
+   "columns": [
+    "category_id"
+   ],
+   "parent": "categories",
+   "parent_columns": [
+    "category_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "business_hours",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "business_hours",
+   "columns": [
+    "day_id"
+   ],
+   "parent": "days",
+   "parent_columns": [
+    "day_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "checkins",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "checkins",
+   "columns": [
+    "day_id"
+   ],
+   "parent": "days",
+   "parent_columns": [
+    "day_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "elite",
+   "columns": [
+    "user_id"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "user_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "elite",
+   "columns": [
+    "year_id"
+   ],
+   "parent": "years",
+   "parent_columns": [
+    "year_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "reviews",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "reviews",
+   "columns": [
+    "user_id"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "user_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "tips",
+   "columns": [
+    "business_id"
+   ],
+   "parent": "business",
+   "parent_columns": [
+    "business_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "tips",
+   "columns": [
+    "user_id"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "user_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "users_compliments",
+   "columns": [
+    "compliment_id"
+   ],
+   "parent": "compliments",
+   "parent_columns": [
+    "compliment_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "users_compliments",
+   "columns": [
+    "user_id"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "user_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 9.4,
+ "errors": []
+}

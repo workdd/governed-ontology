@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.menuitem.dish_id",
+   "dst": "public.dish.id"
+  },
+  {
+   "src": "public.menuitem.menu_page_id",
+   "dst": "public.menupage.id"
+  }
+ ]
+}

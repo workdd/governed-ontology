@@ -1,0 +1,49 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.address.country_id",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.book.language_id",
+   "dst": "public.book_language.language_id"
+  },
+  {
+   "src": "public.book.publisher_id",
+   "dst": "public.publisher.publisher_id"
+  },
+  {
+   "src": "public.customer_address.status_id",
+   "dst": "public.address_status.status_id"
+  },
+  {
+   "src": "public.cust_order.customer_id",
+   "dst": "public.customer.customer_id"
+  },
+  {
+   "src": "public.cust_order.dest_address_id",
+   "dst": "public.address.address_id"
+  },
+  {
+   "src": "public.cust_order.shipping_method_id",
+   "dst": "public.shipping_method.method_id"
+  },
+  {
+   "src": "public.order_history.order_id",
+   "dst": "public.cust_order.order_id"
+  },
+  {
+   "src": "public.order_history.status_id",
+   "dst": "public.order_status.status_id"
+  },
+  {
+   "src": "public.order_line.book_id",
+   "dst": "public.book.book_id"
+  },
+  {
+   "src": "public.order_line.order_id",
+   "dst": "public.cust_order.order_id"
+  }
+ ]
+}

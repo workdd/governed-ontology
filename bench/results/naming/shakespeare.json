@@ -1,0 +1,54 @@
+{
+ "db": "shakespeare",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "chapters",
+   "columns": [
+    "work_id"
+   ],
+   "parent": "works",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "paragraphs",
+   "columns": [
+    "character_id"
+   ],
+   "parent": "characters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "paragraphs",
+   "columns": [
+    "chapter_id"
+   ],
+   "parent": "chapters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {
+   "chapter": "chapters",
+   "character": "characters",
+   "work": "works"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.1,
+ "errors": []
+}

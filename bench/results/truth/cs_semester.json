@@ -1,0 +1,42 @@
+[
+ {
+  "child": "ra",
+  "columns": [
+   "student_id"
+  ],
+  "parent": "student",
+  "parent_columns": [
+   "student_id"
+  ]
+ },
+ {
+  "child": "ra",
+  "columns": [
+   "prof_id"
+  ],
+  "parent": "prof",
+  "parent_columns": [
+   "prof_id"
+  ]
+ },
+ {
+  "child": "registration",
+  "columns": [
+   "student_id"
+  ],
+  "parent": "student",
+  "parent_columns": [
+   "student_id"
+  ]
+ },
+ {
+  "child": "registration",
+  "columns": [
+   "course_id"
+  ],
+  "parent": "course",
+  "parent_columns": [
+   "course_id"
+  ]
+ }
+]

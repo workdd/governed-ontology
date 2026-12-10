@@ -1,0 +1,41 @@
+{
+ "db": "menu",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "menuitem",
+   "columns": [
+    "menu_page_id"
+   ],
+   "parent": "menupage",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "menuitem",
+   "columns": [
+    "dish_id"
+   ],
+   "parent": "dish",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {
+   "menu_page": "menupage"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.1,
+ "errors": []
+}

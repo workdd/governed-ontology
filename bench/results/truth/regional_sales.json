@@ -1,0 +1,52 @@
+[
+ {
+  "child": "store_locations",
+  "columns": [
+   "statecode"
+  ],
+  "parent": "regions",
+  "parent_columns": [
+   "statecode"
+  ]
+ },
+ {
+  "child": "sales_orders",
+  "columns": [
+   "productid"
+  ],
+  "parent": "products",
+  "parent_columns": [
+   "productid"
+  ]
+ },
+ {
+  "child": "sales_orders",
+  "columns": [
+   "storeid"
+  ],
+  "parent": "store_locations",
+  "parent_columns": [
+   "storeid"
+  ]
+ },
+ {
+  "child": "sales_orders",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ },
+ {
+  "child": "sales_orders",
+  "columns": [
+   "salesteamid"
+  ],
+  "parent": "sales_team",
+  "parent_columns": [
+   "salesteamid"
+  ]
+ }
+]

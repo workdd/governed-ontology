@@ -1,0 +1,205 @@
+{
+ "db": "movies_4",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "movie_cast",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_cast",
+   "columns": [
+    "person_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "person_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_cast",
+   "columns": [
+    "gender_id"
+   ],
+   "parent": "gender",
+   "parent_columns": [
+    "gender_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_company",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_company",
+   "columns": [
+    "company_id"
+   ],
+   "parent": "production_company",
+   "parent_columns": [
+    "company_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_crew",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_crew",
+   "columns": [
+    "person_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "person_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_crew",
+   "columns": [
+    "department_id"
+   ],
+   "parent": "department",
+   "parent_columns": [
+    "department_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_genres",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_genres",
+   "columns": [
+    "genre_id"
+   ],
+   "parent": "genre",
+   "parent_columns": [
+    "genre_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_keywords",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_keywords",
+   "columns": [
+    "keyword_id"
+   ],
+   "parent": "keyword",
+   "parent_columns": [
+    "keyword_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_languages",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_languages",
+   "columns": [
+    "language_id"
+   ],
+   "parent": "language",
+   "parent_columns": [
+    "language_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "movie_languages",
+   "columns": [
+    "language_role_id"
+   ],
+   "parent": "language_role",
+   "parent_columns": [
+    "role_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "production_country",
+   "columns": [
+    "movie_id"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movie_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "production_country",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "country_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}_id"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 13.8,
+ "errors": []
+}

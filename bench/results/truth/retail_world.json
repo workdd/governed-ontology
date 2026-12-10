@@ -1,0 +1,72 @@
+[
+ {
+  "child": "products",
+  "columns": [
+   "supplierid"
+  ],
+  "parent": "suppliers",
+  "parent_columns": [
+   "supplierid"
+  ]
+ },
+ {
+  "child": "products",
+  "columns": [
+   "categoryid"
+  ],
+  "parent": "categories",
+  "parent_columns": [
+   "categoryid"
+  ]
+ },
+ {
+  "child": "orders",
+  "columns": [
+   "shipperid"
+  ],
+  "parent": "shippers",
+  "parent_columns": [
+   "shipperid"
+  ]
+ },
+ {
+  "child": "orders",
+  "columns": [
+   "customerid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "customerid"
+  ]
+ },
+ {
+  "child": "orders",
+  "columns": [
+   "employeeid"
+  ],
+  "parent": "employees",
+  "parent_columns": [
+   "employeeid"
+  ]
+ },
+ {
+  "child": "orderdetails",
+  "columns": [
+   "productid"
+  ],
+  "parent": "products",
+  "parent_columns": [
+   "productid"
+  ]
+ },
+ {
+  "child": "orderdetails",
+  "columns": [
+   "orderid"
+  ],
+  "parent": "orders",
+  "parent_columns": [
+   "orderid"
+  ]
+ }
+]

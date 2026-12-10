@@ -1,0 +1,22 @@
+[
+ {
+  "child": "relation",
+  "columns": [
+   "station_nbr"
+  ],
+  "parent": "weather",
+  "parent_columns": [
+   "station_nbr"
+  ]
+ },
+ {
+  "child": "relation",
+  "columns": [
+   "store_nbr"
+  ],
+  "parent": "sales_in_weather",
+  "parent_columns": [
+   "store_nbr"
+  ]
+ }
+]

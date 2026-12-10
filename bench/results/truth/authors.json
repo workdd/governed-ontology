@@ -1,0 +1,42 @@
+[
+ {
+  "child": "paper",
+  "columns": [
+   "journalid"
+  ],
+  "parent": "journal",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "paper",
+  "columns": [
+   "conferenceid"
+  ],
+  "parent": "conference",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "paperauthor",
+  "columns": [
+   "authorid"
+  ],
+  "parent": "author",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "paperauthor",
+  "columns": [
+   "paperid"
+  ],
+  "parent": "paper",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

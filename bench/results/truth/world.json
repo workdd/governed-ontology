@@ -1,0 +1,22 @@
+[
+ {
+  "child": "city",
+  "columns": [
+   "countrycode"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "code"
+  ]
+ },
+ {
+  "child": "countrylanguage",
+  "columns": [
+   "countrycode"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "code"
+  ]
+ }
+]

@@ -1,0 +1,55 @@
+{
+ "db": "sales",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "sales",
+   "columns": [
+    "salespersonid"
+   ],
+   "parent": "employees",
+   "parent_columns": [
+    "employeeid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "sales",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "sales",
+   "columns": [
+    "productid"
+   ],
+   "parent": "products",
+   "parent_columns": [
+    "productid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}id",
+   "{key}"
+  ],
+  "aliases": {
+   "customer": "customers",
+   "product": "products",
+   "salesperson": "employees"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 11.0,
+ "errors": []
+}

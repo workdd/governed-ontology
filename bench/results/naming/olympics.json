@@ -1,0 +1,130 @@
+{
+ "db": "olympics",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "competitor_event",
+   "columns": [
+    "event_id"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "competitor_event",
+   "columns": [
+    "competitor_id"
+   ],
+   "parent": "games_competitor",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "competitor_event",
+   "columns": [
+    "medal_id"
+   ],
+   "parent": "medal",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "event",
+   "columns": [
+    "sport_id"
+   ],
+   "parent": "sport",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "games_city",
+   "columns": [
+    "games_id"
+   ],
+   "parent": "games",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "games_city",
+   "columns": [
+    "city_id"
+   ],
+   "parent": "city",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "games_competitor",
+   "columns": [
+    "games_id"
+   ],
+   "parent": "games",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "games_competitor",
+   "columns": [
+    "person_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "person_region",
+   "columns": [
+    "person_id"
+   ],
+   "parent": "person",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "person_region",
+   "columns": [
+    "region_id"
+   ],
+   "parent": "noc_region",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {
+   "competitor": "games_competitor",
+   "region": "noc_region"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 10.7,
+ "errors": []
+}

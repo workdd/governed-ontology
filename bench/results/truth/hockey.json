@@ -1,0 +1,302 @@
+[
+ {
+  "child": "coaches",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "awardscoaches",
+  "columns": [
+   "coachid"
+  ],
+  "parent": "coaches",
+  "parent_columns": [
+   "coachid"
+  ]
+ },
+ {
+  "child": "master",
+  "columns": [
+   "coachid"
+  ],
+  "parent": "coaches",
+  "parent_columns": [
+   "coachid"
+  ]
+ },
+ {
+  "child": "awardsplayers",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "combinedshutouts",
+  "columns": [
+   "idgoalie2"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "combinedshutouts",
+  "columns": [
+   "idgoalie1"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "goalies",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "goalies",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "goaliessc",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "goaliessc",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "goaliesshootout",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "goaliesshootout",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "scoring",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "scoring",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "scoringsc",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "scoringsc",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "scoringshootout",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "scoringshootout",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "scoringsup",
+  "columns": [
+   "playerid"
+  ],
+  "parent": "master",
+  "parent_columns": [
+   "playerid"
+  ]
+ },
+ {
+  "child": "seriespost",
+  "columns": [
+   "year",
+   "tmidloser"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "seriespost",
+  "columns": [
+   "year",
+   "tmidwinner"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "teamsplits",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "teamvsteam",
+  "columns": [
+   "oppid",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "teamvsteam",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "teamshalf",
+  "columns": [
+   "tmid",
+   "year"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "tmid",
+   "year"
+  ]
+ },
+ {
+  "child": "teamspost",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ },
+ {
+  "child": "teamssc",
+  "columns": [
+   "year",
+   "tmid"
+  ],
+  "parent": "teams",
+  "parent_columns": [
+   "year",
+   "tmid"
+  ]
+ }
+]

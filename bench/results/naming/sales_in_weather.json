@@ -1,0 +1,28 @@
+{
+ "db": "sales_in_weather",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "sales_in_weather",
+   "columns": [
+    "store_nbr"
+   ],
+   "parent": "relation",
+   "parent_columns": [
+    "store_nbr"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.6,
+ "errors": []
+}

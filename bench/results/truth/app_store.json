@@ -1,0 +1,12 @@
+[
+ {
+  "child": "user_reviews",
+  "columns": [
+   "app"
+  ],
+  "parent": "playstore",
+  "parent_columns": [
+   "app"
+  ]
+ }
+]

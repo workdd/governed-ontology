@@ -1,0 +1,22 @@
+[
+ {
+  "child": "characters",
+  "columns": [
+   "movieid"
+  ],
+  "parent": "movie",
+  "parent_columns": [
+   "movieid"
+  ]
+ },
+ {
+  "child": "characters",
+  "columns": [
+   "actorid"
+  ],
+  "parent": "actor",
+  "parent_columns": [
+   "actorid"
+  ]
+ }
+]

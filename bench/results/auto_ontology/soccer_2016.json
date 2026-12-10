@@ -1,0 +1,105 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.ball_by_ball.bowler",
+   "dst": "public.player.player_id"
+  },
+  {
+   "src": "public.ball_by_ball.non_striker",
+   "dst": "public.player.player_id"
+  },
+  {
+   "src": "public.ball_by_ball.striker",
+   "dst": "public.player.player_id"
+  },
+  {
+   "src": "public.ball_by_ball.team_batting",
+   "dst": "public.team.team_id"
+  },
+  {
+   "src": "public.ball_by_ball.team_bowling",
+   "dst": "public.team.team_id"
+  },
+  {
+   "src": "public.city.country_id",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.extra_runs.extra_type_id",
+   "dst": "public.extra_type.extra_id"
+  },
+  {
+   "src": "public.match.outcome_type",
+   "dst": "public.outcome.outcome_id"
+  },
+  {
+   "src": "public.match.season_id",
+   "dst": "public.season.season_id"
+  },
+  {
+   "src": "public.match.team_1",
+   "dst": "public.team.team_id"
+  },
+  {
+   "src": "public.match.team_2",
+   "dst": "public.team.team_id"
+  },
+  {
+   "src": "public.match.toss_decide",
+   "dst": "public.toss_decision.toss_id"
+  },
+  {
+   "src": "public.match.venue_id",
+   "dst": "public.venue.venue_id"
+  },
+  {
+   "src": "public.match.win_type",
+   "dst": "public.win_by.win_id"
+  },
+  {
+   "src": "public.player.batting_hand",
+   "dst": "public.batting_style.batting_id"
+  },
+  {
+   "src": "public.player.bowling_skill",
+   "dst": "public.bowling_style.bowling_id"
+  },
+  {
+   "src": "public.player.country_name",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.player_match.team_id",
+   "dst": "public.team.team_id"
+  },
+  {
+   "src": "public.season.man_of_the_series",
+   "dst": "public.city.city_id"
+  },
+  {
+   "src": "public.season.orange_cap",
+   "dst": "public.city.city_id"
+  },
+  {
+   "src": "public.umpire.umpire_country",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.venue.city_id",
+   "dst": "public.city.city_id"
+  },
+  {
+   "src": "public.wicket_taken.fielders",
+   "dst": "public.player.player_id"
+  },
+  {
+   "src": "public.wicket_taken.kind_out",
+   "dst": "public.out_type.out_id"
+  },
+  {
+   "src": "public.wicket_taken.player_out",
+   "dst": "public.player.player_id"
+  }
+ ]
+}

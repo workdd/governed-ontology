@@ -17,7 +17,8 @@ def load():
 def test_edge_counts_match_the_scored_summary(tmp_path):
     gc = load()
     per_db = gc.main(BENCH / "results", tmp_path)
-    summary = json.loads((BENCH / "results" / "summary.json").read_text())
+    two = BENCH / "results" / "summary-naming-auto_ontology.json"
+    summary = json.loads((two if two.exists() else BENCH / "results" / "summary.json").read_text())
     ours, theirs = summary["arms"]["naming"], summary["arms"]["auto_ontology"]
     total = {k: sum(c[k] for c in per_db.values()) for k in next(iter(per_db.values()))}
     assert total["both"] + total["ours"] == ours["tp"]
@@ -25,7 +26,8 @@ def test_edge_counts_match_the_scored_summary(tmp_path):
     assert total["both"] + total["ours"] + total["theirs"] + total["missed"] == ours["tp"] + ours["fn"]
     assert total["wrong_ours"] == ours["fp"] and total["wrong_theirs"] == theirs["fp"]
     assert sorted(p.stem for p in (tmp_path / "graphs").glob("*.svg")) == sorted(summary["dbs"])
-    assert (tmp_path / "agreement.svg").read_text().startswith("<svg")
+    for name in ("agreement", "recall_scatter", "agreement_per_db"):
+        assert (tmp_path / f"{name}.svg").read_text().startswith("<svg")
 
 
 def test_every_edge_is_drawn_once(tmp_path):

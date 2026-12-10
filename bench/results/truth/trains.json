@@ -1,0 +1,12 @@
+[
+ {
+  "child": "cars",
+  "columns": [
+   "train_id"
+  ],
+  "parent": "trains",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

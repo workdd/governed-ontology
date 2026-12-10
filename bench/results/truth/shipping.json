@@ -1,0 +1,42 @@
+[
+ {
+  "child": "shipment",
+  "columns": [
+   "truck_id"
+  ],
+  "parent": "truck",
+  "parent_columns": [
+   "truck_id"
+  ]
+ },
+ {
+  "child": "shipment",
+  "columns": [
+   "driver_id"
+  ],
+  "parent": "driver",
+  "parent_columns": [
+   "driver_id"
+  ]
+ },
+ {
+  "child": "shipment",
+  "columns": [
+   "city_id"
+  ],
+  "parent": "city",
+  "parent_columns": [
+   "city_id"
+  ]
+ },
+ {
+  "child": "shipment",
+  "columns": [
+   "cust_id"
+  ],
+  "parent": "customer",
+  "parent_columns": [
+   "cust_id"
+  ]
+ }
+]

@@ -1,0 +1,33 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.game.genre_id",
+   "dst": "public.genre.id"
+  },
+  {
+   "src": "public.game_platform.game_publisher_id",
+   "dst": "public.game_publisher.id"
+  },
+  {
+   "src": "public.game_platform.platform_id",
+   "dst": "public.platform.id"
+  },
+  {
+   "src": "public.game_publisher.game_id",
+   "dst": "public.game.id"
+  },
+  {
+   "src": "public.game_publisher.publisher_id",
+   "dst": "public.publisher.id"
+  },
+  {
+   "src": "public.region_sales.game_platform_id",
+   "dst": "public.game_platform.id"
+  },
+  {
+   "src": "public.region_sales.region_id",
+   "dst": "public.region.id"
+  }
+ ]
+}

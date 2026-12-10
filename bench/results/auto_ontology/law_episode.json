@@ -1,0 +1,17 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.award.episode_id",
+   "dst": "public.episode.episode_id"
+  },
+  {
+   "src": "public.award.person_id",
+   "dst": "public.person.person_id"
+  },
+  {
+   "src": "public.vote.episode_id",
+   "dst": "public.episode.episode_id"
+  }
+ ]
+}

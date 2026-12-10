@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="856" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="856" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">synthea: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 16, Auto Ontology 10, of 18. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 643.7 650.2 Q 549.9 388.6 456.8 129.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>conditions.description -&gt; all_prevalences.item: missed by both</title></path>
+<path d="M 643.7 185.8 Q 549.9 447.4 456.8 707.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>allergies.encounter -&gt; encounters.id: governed-ontology only</title></path>
+<path d="M 636.2 185.8 Q 549.9 293.4 465.2 399.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>allergies.patient -&gt; patients.patient: governed-ontology only</title></path>
+<path d="M 759.7 339.8 Q 611.7 524.4 465.2 707.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>careplans.encounter -&gt; encounters.id: found by both</title></path>
+<path d="M 732.0 335.0 Q 611.7 370.4 489.8 406.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>careplans.patient -&gt; patients.patient: found by both</title></path>
+<path d="M 747.5 530.2 Q 611.7 619.6 478.9 707.0" fill="none" stroke="#9e9e9e" stroke-width="1.6" marker-end="url(#m-missed)" stroke-dasharray="6 4"><title>claims.encounter -&gt; encounters.id: missed by both</title></path>
+<path d="M 742.8 504.2 Q 611.7 465.6 489.8 429.7" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>claims.patient -&gt; patients.patient: found by both</title></path>
+<path d="M 604.8 680.4 Q 549.9 696.6 497.0 712.2" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>conditions.encounter -&gt; encounters.id: found by both</title></path>
+<path d="M 636.2 650.2 Q 549.9 542.6 465.2 437.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>conditions.patient -&gt; patients.patient: found by both</title></path>
+<path d="M 306.0 683.6 Q 350.1 696.6 403.0 712.2" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>immunizations.encounter -&gt; encounters.id: governed-ontology only</title></path>
+<path d="M 152.5 530.2 Q 288.3 619.6 421.1 707.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>medications.encounter -&gt; encounters.id: governed-ontology only</title></path>
+<path d="M 140.3 339.8 Q 288.3 524.4 434.8 707.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>observations.encounter -&gt; encounters.id: found by both</title></path>
+<path d="M 256.3 185.8 Q 350.1 447.4 443.2 707.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>procedures.encounter -&gt; encounters.id: found by both</title></path>
+<path d="M 450.0 709.0 Q 450.0 572.0 450.0 437.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>encounters.patient -&gt; patients.patient: found by both</title></path>
+<path d="M 263.8 650.2 Q 350.1 542.6 434.8 437.0" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>immunizations.patient -&gt; patients.patient: governed-ontology only</title></path>
+<path d="M 175.2 498.9 Q 288.3 465.6 410.2 429.7" fill="none" stroke="#1f6feb" stroke-width="2.2" marker-end="url(#m-ours)"><title>medications.patient -&gt; patients.patient: governed-ontology only</title></path>
+<path d="M 178.8 338.2 Q 288.3 370.4 410.2 406.3" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>observations.patient -&gt; patients.patient: found by both</title></path>
+<path d="M 263.8 185.8 Q 350.1 293.4 434.8 399.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>procedures.patient -&gt; patients.patient: found by both</title></path>
+<text x="550.1" y="393.1" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">description<title>conditions.description -&gt; all_prevalences.item: missed by both</title></text>
+<text x="550.1" y="450.9" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>allergies.encounter -&gt; encounters.id: governed-ontology only</title></text>
+<text x="550.3" y="296.9" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>allergies.patient -&gt; patients.patient: governed-ontology only</title></text>
+<text x="612.1" y="527.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>careplans.encounter -&gt; encounters.id: found by both</title></text>
+<text x="611.3" y="374.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>careplans.patient -&gt; patients.patient: found by both</title></text>
+<text x="612.4" y="623.1" text-anchor="middle" fill="#9e9e9e" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>claims.encounter -&gt; encounters.id: missed by both</title></text>
+<text x="614.0" y="470.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>claims.patient -&gt; patients.patient: found by both</title></text>
+<text x="550.4" y="700.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>conditions.encounter -&gt; encounters.id: found by both</title></text>
+<text x="550.3" y="547.1" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>conditions.patient -&gt; patients.patient: found by both</title></text>
+<text x="352.3" y="701.2" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>immunizations.encounter -&gt; encounters.id: governed-ontology only</title></text>
+<text x="287.6" y="623.1" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>medications.encounter -&gt; encounters.id: governed-ontology only</title></text>
+<text x="287.9" y="527.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>observations.encounter -&gt; encounters.id: found by both</title></text>
+<text x="349.9" y="450.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">encounter<title>procedures.encounter -&gt; encounters.id: found by both</title></text>
+<text x="450.0" y="576.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>encounters.patient -&gt; patients.patient: found by both</title></text>
+<text x="349.7" y="547.1" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>immunizations.patient -&gt; patients.patient: governed-ontology only</title></text>
+<text x="290.5" y="468.9" text-anchor="middle" fill="#1f6feb" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>medications.patient -&gt; patients.patient: governed-ontology only</title></text>
+<text x="291.4" y="375.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>observations.patient -&gt; patients.patient: found by both</title></text>
+<text x="349.7" y="296.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">patient<title>procedures.patient -&gt; patients.patient: found by both</title></text>
+<rect x="389.0" y="95.0" width="122.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">all_prevalences</text>
+<rect x="610.4" y="153.8" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="649.8" y="172.8" text-anchor="middle" font-size="12" font-weight="bold">allergies</text>
+<rect x="734.0" y="307.8" width="78.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="773.4" y="326.8" text-anchor="middle" font-size="12" font-weight="bold">careplans</text>
+<rect x="744.8" y="498.2" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="773.4" y="517.2" text-anchor="middle" font-size="12" font-weight="bold">claims</text>
+<rect x="606.8" y="652.2" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="649.8" y="671.2" text-anchor="middle" font-size="12" font-weight="bold">conditions</text>
+<rect x="407.0" y="711.0" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="730.0" text-anchor="middle" font-size="12" font-weight="bold">encounters</text>
+<rect x="196.4" y="652.2" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="250.2" y="671.2" text-anchor="middle" font-size="12" font-weight="bold">immunizations</text>
+<rect x="80.0" y="498.2" width="93.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="126.6" y="517.2" text-anchor="middle" font-size="12" font-weight="bold">medications</text>
+<rect x="76.4" y="307.8" width="100.4" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="126.6" y="326.8" text-anchor="middle" font-size="12" font-weight="bold">observations</text>
+<rect x="207.2" y="153.8" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="250.2" y="172.8" text-anchor="middle" font-size="12" font-weight="bold">procedures</text>
+<rect x="414.2" y="403.0" width="71.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="422.0" text-anchor="middle" font-size="12" font-weight="bold">patients</text>
+<line x1="20" y1="816" x2="46" y2="816" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="820">found by both (10)</text>
+<line x1="148" y1="816" x2="174" y2="816" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="820">governed-ontology only (6)</text>
+<line x1="330" y1="816" x2="356" y2="816" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="820">Auto Ontology only (0)</text>
+<line x1="488" y1="816" x2="514" y2="816" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="820">missed by both (2)</text>
+<line x1="622" y1="816" x2="648" y2="816" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="820">not a declared key (wrong) (0)</text>
+<text x="20" y="840" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="850" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

@@ -1,0 +1,55 @@
+{
+ "db": "airline",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "airlines",
+   "columns": [
+    "op_carrier_airline_id"
+   ],
+   "parent": "air_carriers",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "airlines",
+   "columns": [
+    "origin"
+   ],
+   "parent": "airports",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "airlines",
+   "columns": [
+    "dest"
+   ],
+   "parent": "airports",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}",
+   "{table}_id"
+  ],
+  "aliases": {
+   "dest": "airports",
+   "op_carrier_airline": "air_carriers",
+   "origin": "airports"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 10.0,
+ "errors": []
+}

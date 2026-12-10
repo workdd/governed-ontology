@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="856" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="856" fill="#fff"/><defs>
+<marker id="m-both" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2e7d32"/></marker>
+<marker id="m-ours" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker>
+<marker id="m-theirs" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8e44ad"/></marker>
+<marker id="m-missed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#9e9e9e"/></marker>
+<marker id="m-wrong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d62728"/></marker>
+</defs>
+<text x="20" y="26" font-size="15" font-weight="bold">olympics: declared foreign keys, coloured by which tool found them</text>
+<text x="20" y="46" fill="#555">governed-ontology found 10, Auto Ontology 10, of 10. Wrong edges: governed 0, Auto Ontology 0. Arrows point from the referencing column to the key.</text>
+<path d="M 643.7 650.2 Q 549.9 388.6 456.8 129.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>games_city.city_id -&gt; city.id: found by both</title></path>
+<path d="M 636.2 185.8 Q 549.9 293.4 465.2 399.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>competitor_event.competitor_id -&gt; games_competitor.id: found by both</title></path>
+<path d="M 663.5 185.8 Q 711.6 245.8 758.1 303.8" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>competitor_event.event_id -&gt; event.id: found by both</title></path>
+<path d="M 643.7 185.8 Q 549.9 447.4 456.8 707.0" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>competitor_event.medal_id -&gt; medal.id: found by both</title></path>
+<path d="M 746.4 314.9 Q 511.8 245.8 279.2 177.4" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>event.sport_id -&gt; sport.id: found by both</title></path>
+<path d="M 663.5 650.2 Q 711.6 590.2 758.1 532.2" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>games_city.games_id -&gt; games.id: found by both</title></path>
+<path d="M 507.8 435.0 Q 611.7 465.6 744.4 504.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>games_competitor.games_id -&gt; games.id: found by both</title></path>
+<path d="M 392.2 435.0 Q 288.3 465.6 159.2 503.6" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>games_competitor.person_id -&gt; person.id: found by both</title></path>
+<path d="M 132.7 339.8 Q 188.4 495.0 243.3 648.2" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>person_region.region_id -&gt; noc_region.id: found by both</title></path>
+<path d="M 126.6 339.8 Q 126.6 418.0 126.6 494.2" fill="none" stroke="#2e7d32" stroke-width="2.2" marker-end="url(#m-both)"><title>person_region.person_id -&gt; person.id: found by both</title></path>
+<text x="550.1" y="393.1" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">city_id<title>games_city.city_id -&gt; city.id: found by both</title></text>
+<text x="550.3" y="296.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">competitor_id<title>competitor_event.competitor_id -&gt; games_competitor.id: found by both</title></text>
+<text x="711.2" y="249.3" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">event_id<title>competitor_event.event_id -&gt; event.id: found by both</title></text>
+<text x="550.1" y="450.9" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">medal_id<title>competitor_event.medal_id -&gt; medal.id: found by both</title></text>
+<text x="512.3" y="250.0" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">sport_id<title>event.sport_id -&gt; sport.id: found by both</title></text>
+<text x="711.2" y="594.7" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">games_id<title>games_city.games_id -&gt; games.id: found by both</title></text>
+<text x="618.9" y="471.7" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">games_id<title>games_competitor.games_id -&gt; games.id: found by both</title></text>
+<text x="282.0" y="471.4" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">person_id<title>games_competitor.person_id -&gt; person.id: found by both</title></text>
+<text x="188.2" y="498.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">region_id<title>person_region.region_id -&gt; noc_region.id: found by both</title></text>
+<text x="126.6" y="421.5" text-anchor="middle" fill="#2e7d32" stroke="#fff" stroke-width="4" paint-order="stroke">person_id<title>person_region.person_id -&gt; person.id: found by both</title></text>
+<rect x="428.6" y="95.0" width="42.8" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="114.0" text-anchor="middle" font-size="12" font-weight="bold">city</text>
+<rect x="585.2" y="153.8" width="129.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="649.8" y="172.8" text-anchor="middle" font-size="12" font-weight="bold">competitor_event</text>
+<rect x="748.4" y="307.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="773.4" y="326.8" text-anchor="middle" font-size="12" font-weight="bold">event</text>
+<rect x="748.4" y="498.2" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="773.4" y="517.2" text-anchor="middle" font-size="12" font-weight="bold">games</text>
+<rect x="606.8" y="652.2" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="649.8" y="671.2" text-anchor="middle" font-size="12" font-weight="bold">games_city</text>
+<rect x="425.0" y="711.0" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="730.0" text-anchor="middle" font-size="12" font-weight="bold">medal</text>
+<rect x="207.2" y="652.2" width="86.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="250.2" y="671.2" text-anchor="middle" font-size="12" font-weight="bold">noc_region</text>
+<rect x="98.0" y="498.2" width="57.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="126.6" y="517.2" text-anchor="middle" font-size="12" font-weight="bold">person</text>
+<rect x="72.8" y="307.8" width="107.6" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="126.6" y="326.8" text-anchor="middle" font-size="12" font-weight="bold">person_region</text>
+<rect x="225.2" y="153.8" width="50.0" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="250.2" y="172.8" text-anchor="middle" font-size="12" font-weight="bold">sport</text>
+<rect x="385.4" y="403.0" width="129.2" height="30" rx="6" fill="#f6f6f4" stroke="#37352f"/><text x="450.0" y="422.0" text-anchor="middle" font-size="12" font-weight="bold">games_competitor</text>
+<line x1="20" y1="816" x2="46" y2="816" stroke="#2e7d32" stroke-width="2.2"/><text x="52" y="820">found by both (10)</text>
+<line x1="148" y1="816" x2="174" y2="816" stroke="#1f6feb" stroke-width="2.2"/><text x="180" y="820">governed-ontology only (0)</text>
+<line x1="330" y1="816" x2="356" y2="816" stroke="#8e44ad" stroke-width="2.2"/><text x="362" y="820">Auto Ontology only (0)</text>
+<line x1="488" y1="816" x2="514" y2="816" stroke="#9e9e9e" stroke-width="2.2" stroke-dasharray="6 4"/><text x="520" y="820">missed by both (0)</text>
+<line x1="622" y1="816" x2="648" y2="816" stroke="#d62728" stroke-width="2.2" stroke-dasharray="6 4"/><text x="654" y="820">not a declared key (wrong) (0)</text>
+<text x="20" y="840" fill="#555">Wrong edges are marked G (governed-ontology) or AO (Auto Ontology) after the column name.</text>
+<text x="888" y="850" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

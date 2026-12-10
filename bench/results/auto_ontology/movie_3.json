@@ -1,0 +1,73 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.address.city_id",
+   "dst": "public.city.city_id"
+  },
+  {
+   "src": "public.city.country_id",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.customer.address_id",
+   "dst": "public.address.address_id"
+  },
+  {
+   "src": "public.customer.store_id",
+   "dst": "public.store.store_id"
+  },
+  {
+   "src": "public.film.language_id",
+   "dst": "public.language.language_id"
+  },
+  {
+   "src": "public.inventory.film_id",
+   "dst": "public.film.film_id"
+  },
+  {
+   "src": "public.inventory.store_id",
+   "dst": "public.store.store_id"
+  },
+  {
+   "src": "public.payment.customer_id",
+   "dst": "public.customer.customer_id"
+  },
+  {
+   "src": "public.payment.rental_id",
+   "dst": "public.rental.rental_id"
+  },
+  {
+   "src": "public.payment.staff_id",
+   "dst": "public.staff.staff_id"
+  },
+  {
+   "src": "public.rental.customer_id",
+   "dst": "public.customer.customer_id"
+  },
+  {
+   "src": "public.rental.inventory_id",
+   "dst": "public.inventory.inventory_id"
+  },
+  {
+   "src": "public.rental.staff_id",
+   "dst": "public.staff.staff_id"
+  },
+  {
+   "src": "public.staff.address_id",
+   "dst": "public.address.address_id"
+  },
+  {
+   "src": "public.staff.store_id",
+   "dst": "public.store.store_id"
+  },
+  {
+   "src": "public.store.address_id",
+   "dst": "public.address.address_id"
+  },
+  {
+   "src": "public.store.manager_staff_id",
+   "dst": "public.staff.staff_id"
+  }
+ ]
+}

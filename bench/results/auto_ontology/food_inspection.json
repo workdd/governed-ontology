@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.inspections.business_id",
+   "dst": "public.businesses.business_id"
+  },
+  {
+   "src": "public.violations.business_id",
+   "dst": "public.businesses.business_id"
+  }
+ ]
+}

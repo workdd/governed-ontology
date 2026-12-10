@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.quantity.ingredient_id",
+   "dst": "public.ingredient.ingredient_id"
+  },
+  {
+   "src": "public.quantity.recipe_id",
+   "dst": "public.recipe.recipe_id"
+  }
+ ]
+}

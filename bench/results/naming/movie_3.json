@@ -1,0 +1,217 @@
+{
+ "db": "movie_3",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "address",
+   "columns": [
+    "city_id"
+   ],
+   "parent": "city",
+   "parent_columns": [
+    "city_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "city",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "country_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "customer",
+   "columns": [
+    "store_id"
+   ],
+   "parent": "store",
+   "parent_columns": [
+    "store_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "customer",
+   "columns": [
+    "address_id"
+   ],
+   "parent": "address",
+   "parent_columns": [
+    "address_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "film",
+   "columns": [
+    "language_id"
+   ],
+   "parent": "language",
+   "parent_columns": [
+    "language_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "film_actor",
+   "columns": [
+    "actor_id"
+   ],
+   "parent": "actor",
+   "parent_columns": [
+    "actor_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "film_category",
+   "columns": [
+    "category_id"
+   ],
+   "parent": "category",
+   "parent_columns": [
+    "category_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "inventory",
+   "columns": [
+    "store_id"
+   ],
+   "parent": "store",
+   "parent_columns": [
+    "store_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "payment",
+   "columns": [
+    "customer_id"
+   ],
+   "parent": "customer",
+   "parent_columns": [
+    "customer_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "payment",
+   "columns": [
+    "staff_id"
+   ],
+   "parent": "staff",
+   "parent_columns": [
+    "staff_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "payment",
+   "columns": [
+    "rental_id"
+   ],
+   "parent": "rental",
+   "parent_columns": [
+    "rental_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "rental",
+   "columns": [
+    "inventory_id"
+   ],
+   "parent": "inventory",
+   "parent_columns": [
+    "inventory_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "rental",
+   "columns": [
+    "customer_id"
+   ],
+   "parent": "customer",
+   "parent_columns": [
+    "customer_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "rental",
+   "columns": [
+    "staff_id"
+   ],
+   "parent": "staff",
+   "parent_columns": [
+    "staff_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "staff",
+   "columns": [
+    "address_id"
+   ],
+   "parent": "address",
+   "parent_columns": [
+    "address_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "staff",
+   "columns": [
+    "store_id"
+   ],
+   "parent": "store",
+   "parent_columns": [
+    "store_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "store",
+   "columns": [
+    "manager_staff_id"
+   ],
+   "parent": "staff",
+   "parent_columns": [
+    "staff_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "store",
+   "columns": [
+    "address_id"
+   ],
+   "parent": "address",
+   "parent_columns": [
+    "address_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "original_{key}",
+   "manager_{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 13.7,
+ "errors": []
+}

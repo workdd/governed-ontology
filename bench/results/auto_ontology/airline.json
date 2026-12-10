@@ -1,0 +1,9 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.airlines.op_carrier_airline_id",
+   "dst": "public.air_carriers.code"
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" font-family="Helvetica, Arial, sans-serif" font-size="12">
+<rect width="900" height="640" fill="#fff"/>
+<text x="20" y="28" font-size="15" font-weight="bold">Recall per database (70 BIRD databases), one dot each</text>
+<text x="20" y="48" fill="#555">Above the line governed-ontology found more of the declared keys, below it Auto Ontology did. Dot area grows with the number of keys.</text>
+<line x1="90" x2="90" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="550" y2="550" stroke="#eee"/><text x="90" y="568" text-anchor="middle" fill="#555">0%</text><text x="82" y="554" text-anchor="end" fill="#555">0%</text>
+<line x1="186" x2="186" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="454" y2="454" stroke="#eee"/><text x="186" y="568" text-anchor="middle" fill="#555">20%</text><text x="82" y="458" text-anchor="end" fill="#555">20%</text>
+<line x1="282" x2="282" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="358" y2="358" stroke="#eee"/><text x="282" y="568" text-anchor="middle" fill="#555">40%</text><text x="82" y="362" text-anchor="end" fill="#555">40%</text>
+<line x1="378" x2="378" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="262" y2="262" stroke="#eee"/><text x="378" y="568" text-anchor="middle" fill="#555">60%</text><text x="82" y="266" text-anchor="end" fill="#555">60%</text>
+<line x1="474" x2="474" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="166" y2="166" stroke="#eee"/><text x="474" y="568" text-anchor="middle" fill="#555">80%</text><text x="82" y="170" text-anchor="end" fill="#555">80%</text>
+<line x1="570" x2="570" y1="550" y2="70" stroke="#eee"/><line x1="90" x2="570" y1="70" y2="70" stroke="#eee"/><text x="570" y="568" text-anchor="middle" fill="#555">100%</text><text x="82" y="74" text-anchor="end" fill="#555">100%</text>
+<line x1="90" y1="550" x2="570" y2="70" stroke="#999" stroke-dasharray="5 4"/>
+<text x="330.0" y="592" text-anchor="middle" fill="#8e44ad" font-weight="bold">Auto Ontology recall</text>
+<text transform="translate(40,310.0) rotate(-90)" text-anchor="middle" fill="#1f6feb" font-weight="bold">governed-ontology recall</text>
+<circle cx="288.6" cy="180.3" r="17.9" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>works_cycles: governed 77%, Auto Ontology 41%, 87 keys</title></circle>
+<circle cx="151.5" cy="291.5" r="17.1" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>mondial_geo: governed 54%, Auto Ontology 13%, 78 keys</title></circle>
+<circle cx="174.0" cy="550.0" r="13.1" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>hockey: governed 0%, Auto Ontology 18%, 40 keys</title></circle>
+<circle cx="374.4" cy="354.4" r="11.3" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>soccer_2016: governed 41%, Auto Ontology 59%, 27 keys</title></circle>
+<circle cx="460.9" cy="157.3" r="10.5" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>movie_3: governed 82%, Auto Ontology 77%, 22 keys</title></circle>
+<circle cx="468.9" cy="70.0" r="10.0" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>formula_1: governed 100%, Auto Ontology 79%, 19 keys</title></circle>
+<circle cx="356.7" cy="123.3" r="9.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>synthea: governed 89%, Auto Ontology 56%, 18 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="9.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>movies_4: governed 100%, Auto Ontology 100%, 17 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="9.4" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>public_review_platform: governed 100%, Auto Ontology 0%, 16 keys</title></circle>
+<circle cx="210.0" cy="550.0" r="9.4" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>superstore: governed 0%, Auto Ontology 25%, 16 keys</title></circle>
+<circle cx="432.9" cy="172.9" r="9.0" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>books: governed 79%, Auto Ontology 71%, 14 keys</title></circle>
+<circle cx="124.3" cy="447.1" r="9.0" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>professional_basketball: governed 21%, Auto Ontology 7%, 14 keys</title></circle>
+<circle cx="422.3" cy="70.0" r="8.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>codebase_community: governed 100%, Auto Ontology 69%, 13 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="8.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>superhero: governed 100%, Auto Ontology 100%, 11 keys</title></circle>
+<circle cx="282.0" cy="358.0" r="8.1" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>address: governed 40%, Auto Ontology 40%, 10 keys</title></circle>
+<circle cx="330.0" cy="214.0" r="8.1" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>book_publishing_company: governed 70%, Auto Ontology 50%, 10 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="8.1" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>olympics: governed 100%, Auto Ontology 100%, 10 keys</title></circle>
+<circle cx="356.7" cy="283.3" r="7.8" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>beer_factory: governed 56%, Auto Ontology 56%, 9 keys</title></circle>
+<circle cx="303.3" cy="550.0" r="7.8" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>retails: governed 0%, Auto Ontology 44%, 9 keys</title></circle>
+<circle cx="143.3" cy="70.0" r="7.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>student_loan: governed 100%, Auto Ontology 11%, 9 keys</title></circle>
+<circle cx="390.0" cy="130.0" r="7.5" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>car_retails: governed 88%, Auto Ontology 62%, 8 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="7.5" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>financial: governed 100%, Auto Ontology 100%, 8 keys</title></circle>
+<circle cx="150.0" cy="370.0" r="7.5" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>image_and_language: governed 38%, Auto Ontology 12%, 8 keys</title></circle>
+<circle cx="450.0" cy="70.0" r="7.5" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>student_club: governed 100%, Auto Ontology 75%, 8 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="7.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>retail_world: governed 100%, Auto Ontology 100%, 7 keys</title></circle>
+<circle cx="501.4" cy="412.9" r="7.2" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>simpson_episodes: governed 29%, Auto Ontology 86%, 7 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="7.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>video_games: governed 100%, Auto Ontology 100%, 7 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="6.9" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>chicago_crime: governed 100%, Auto Ontology 100%, 6 keys</title></circle>
+<circle cx="330.0" cy="230.0" r="6.9" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>food_inspection_2: governed 67%, Auto Ontology 50%, 6 keys</title></circle>
+<circle cx="330.0" cy="150.0" r="6.9" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>law_episode: governed 83%, Auto Ontology 50%, 6 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="6.9" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>movielens: governed 100%, Auto Ontology 0%, 6 keys</title></circle>
+<circle cx="410.0" cy="230.0" r="6.9" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>retail_complains: governed 67%, Auto Ontology 67%, 6 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="6.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>regional_sales: governed 100%, Auto Ontology 100%, 5 keys</title></circle>
+<circle cx="186.0" cy="262.0" r="6.6" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>toxicology: governed 60%, Auto Ontology 20%, 5 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="6.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>university: governed 100%, Auto Ontology 100%, 5 keys</title></circle>
+<circle cx="450.0" cy="190.0" r="6.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>authors: governed 75%, Auto Ontology 75%, 4 keys</title></circle>
+<circle cx="570.0" cy="550.0" r="6.2" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>card_games: governed 0%, Auto Ontology 100%, 4 keys</title></circle>
+<circle cx="210.0" cy="430.0" r="6.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>cars: governed 25%, Auto Ontology 25%, 4 keys</title></circle>
+<circle cx="210.0" cy="430.0" r="6.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>college_completion: governed 25%, Auto Ontology 25%, 4 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="6.2" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>computer_student: governed 100%, Auto Ontology 0%, 4 keys</title></circle>
+<circle cx="330.0" cy="430.0" r="6.2" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>cookbook: governed 25%, Auto Ontology 50%, 4 keys</title></circle>
+<circle cx="90.0" cy="190.0" r="6.2" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>cs_semester: governed 75%, Auto Ontology 0%, 4 keys</title></circle>
+<circle cx="90.0" cy="550.0" r="6.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>disney: governed 0%, Auto Ontology 0%, 4 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="6.2" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>shipping: governed 100%, Auto Ontology 100%, 4 keys</title></circle>
+<circle cx="250.0" cy="70.0" r="5.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>airline: governed 100%, Auto Ontology 33%, 3 keys</title></circle>
+<circle cx="250.0" cy="70.0" r="5.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>genes: governed 100%, Auto Ontology 33%, 3 keys</title></circle>
+<circle cx="250.0" cy="70.0" r="5.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>ice_hockey_draft: governed 100%, Auto Ontology 33%, 3 keys</title></circle>
+<circle cx="250.0" cy="390.0" r="5.8" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>legislator: governed 33%, Auto Ontology 33%, 3 keys</title></circle>
+<circle cx="410.0" cy="230.0" r="5.8" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>menu: governed 67%, Auto Ontology 67%, 3 keys</title></circle>
+<circle cx="250.0" cy="230.0" r="5.8" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>restaurant: governed 67%, Auto Ontology 33%, 3 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.8" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>sales: governed 100%, Auto Ontology 100%, 3 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.8" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>shakespeare: governed 100%, Auto Ontology 100%, 3 keys</title></circle>
+<circle cx="410.0" cy="390.0" r="5.8" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>software_company: governed 33%, Auto Ontology 67%, 3 keys</title></circle>
+<circle cx="90.0" cy="550.0" r="5.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>california_schools: governed 0%, Auto Ontology 0%, 2 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>food_inspection: governed 100%, Auto Ontology 100%, 2 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>human_resources: governed 100%, Auto Ontology 100%, 2 keys</title></circle>
+<circle cx="330.0" cy="70.0" r="5.3" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>mental_health_survey: governed 100%, Auto Ontology 50%, 2 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="5.3" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>movie: governed 100%, Auto Ontology 0%, 2 keys</title></circle>
+<circle cx="90.0" cy="310.0" r="5.3" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>sales_in_weather: governed 50%, Auto Ontology 0%, 2 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>shooting: governed 100%, Auto Ontology 100%, 2 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="5.3" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>social_media: governed 100%, Auto Ontology 100%, 2 keys</title></circle>
+<circle cx="90.0" cy="310.0" r="5.3" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>thrombosis_prediction: governed 50%, Auto Ontology 0%, 2 keys</title></circle>
+<circle cx="330.0" cy="70.0" r="5.3" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>world: governed 100%, Auto Ontology 50%, 2 keys</title></circle>
+<circle cx="90.0" cy="550.0" r="4.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>app_store: governed 0%, Auto Ontology 0%, 1 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="4.6" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>citeseer: governed 100%, Auto Ontology 0%, 1 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="4.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>craftbeer: governed 100%, Auto Ontology 100%, 1 keys</title></circle>
+<circle cx="90.0" cy="70.0" r="4.6" fill="#1f6feb" fill-opacity="0.35" stroke="#1f6feb"><title>debit_card_specializing: governed 100%, Auto Ontology 0%, 1 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="4.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>european_football_1: governed 100%, Auto Ontology 100%, 1 keys</title></circle>
+<circle cx="570.0" cy="550.0" r="4.6" fill="#8e44ad" fill-opacity="0.35" stroke="#8e44ad"><title>music_tracker: governed 0%, Auto Ontology 100%, 1 keys</title></circle>
+<circle cx="570.0" cy="70.0" r="4.6" fill="#2e7d32" fill-opacity="0.35" stroke="#2e7d32"><title>trains: governed 100%, Auto Ontology 100%, 1 keys</title></circle>
+<text x="610" y="100" font-size="28" font-weight="bold" fill="#1f6feb">31</text><text x="610" y="118" fill="#1f6feb">databases: governed-ontology found more</text>
+<text x="610" y="156" font-size="28" font-weight="bold" fill="#2e7d32">30</text><text x="610" y="174" fill="#2e7d32">databases: the same recall</text>
+<text x="610" y="212" font-size="28" font-weight="bold" fill="#8e44ad">9</text><text x="610" y="230" fill="#8e44ad">databases: Auto Ontology found more</text>
+<text x="610" y="254" fill="#555">19 of the 30 at 100% for both</text>
+<text x="610" y="290" font-weight="bold" fill="#1f6feb">governed-ontology ahead most</text>
+<text x="610" y="307" font-size="11">citeseer<tspan x="780" fill="#1f6feb">100%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">0%</tspan></text>
+<text x="610" y="322" font-size="11">computer_student<tspan x="780" fill="#1f6feb">100%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">0%</tspan></text>
+<text x="610" y="337" font-size="11">debit_card_specializing<tspan x="780" fill="#1f6feb">100%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">0%</tspan></text>
+<text x="610" y="352" font-size="11">movie<tspan x="780" fill="#1f6feb">100%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">0%</tspan></text>
+<text x="610" y="367" font-size="11">movielens<tspan x="780" fill="#1f6feb">100%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">0%</tspan></text>
+<text x="610" y="394" font-weight="bold" fill="#8e44ad">Auto Ontology ahead most</text>
+<text x="610" y="411" font-size="11">music_tracker<tspan x="780" fill="#1f6feb">0%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">100%</tspan></text>
+<text x="610" y="426" font-size="11">card_games<tspan x="780" fill="#1f6feb">0%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">100%</tspan></text>
+<text x="610" y="441" font-size="11">simpson_episodes<tspan x="780" fill="#1f6feb">29%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">86%</tspan></text>
+<text x="610" y="456" font-size="11">retails<tspan x="780" fill="#1f6feb">0%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">44%</tspan></text>
+<text x="610" y="471" font-size="11">software_company<tspan x="780" fill="#1f6feb">33%</tspan><tspan x="820" fill="#555">vs</tspan><tspan x="840" fill="#8e44ad">67%</tspan></text>
+<text x="888" y="634" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

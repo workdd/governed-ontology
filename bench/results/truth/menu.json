@@ -1,0 +1,32 @@
+[
+ {
+  "child": "menupage",
+  "columns": [
+   "menu_id"
+  ],
+  "parent": "menu",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "menuitem",
+  "columns": [
+   "menu_page_id"
+  ],
+  "parent": "menupage",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "menuitem",
+  "columns": [
+   "dish_id"
+  ],
+  "parent": "dish",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

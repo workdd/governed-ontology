@@ -1,0 +1,517 @@
+{
+ "db": "mondial_geo",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "borders",
+   "columns": [
+    "country1"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "borders",
+   "columns": [
+    "country2"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "city",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "economy",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "encompasses",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "encompasses",
+   "columns": [
+    "continent"
+   ],
+   "parent": "continent",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "ethnicgroup",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_desert",
+   "columns": [
+    "desert"
+   ],
+   "parent": "desert",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_desert",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_estuary",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_estuary",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_island",
+   "columns": [
+    "island"
+   ],
+   "parent": "island",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_lake",
+   "columns": [
+    "lake"
+   ],
+   "parent": "lake",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_lake",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_mountain",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_river",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_river",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_sea",
+   "columns": [
+    "sea"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_sea",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_source",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "geo_source",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "islandin",
+   "columns": [
+    "island"
+   ],
+   "parent": "island",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "islandin",
+   "columns": [
+    "sea"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "ismember",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "ismember",
+   "columns": [
+    "organization"
+   ],
+   "parent": "organization",
+   "parent_columns": [
+    "abbreviation"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "lake",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "language",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "located",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "located",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "located",
+   "columns": [
+    "lake"
+   ],
+   "parent": "lake",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "located",
+   "columns": [
+    "sea"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "locatedon",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "locatedon",
+   "columns": [
+    "island"
+   ],
+   "parent": "island",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "mergeswith",
+   "columns": [
+    "sea1"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "mergeswith",
+   "columns": [
+    "sea2"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "mountainonisland",
+   "columns": [
+    "island"
+   ],
+   "parent": "island",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "organization",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "politics",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "population",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "province",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "religion",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "river",
+   "columns": [
+    "river"
+   ],
+   "parent": "river",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "river",
+   "columns": [
+    "lake"
+   ],
+   "parent": "lake",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "river",
+   "columns": [
+    "sea"
+   ],
+   "parent": "sea",
+   "parent_columns": [
+    "name"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "target",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}",
+   "{table}1",
+   "{table}2"
+  ],
+  "aliases": {
+   "capital": "city",
+   "capprov": "province"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 29.7,
+ "errors": []
+}

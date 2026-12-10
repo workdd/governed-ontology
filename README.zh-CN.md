@@ -20,21 +20,26 @@
 
 ## 与 NVIDIA Auto Ontology 的对比
 
-两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
+两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：70 个公开的 [BIRD](https://bird-bench.github.io/) 数据库（dev 10 个，train 60 个），删除其外键并作为标准答案（637 个列对），所有 LLM 调用都使用同一个 Claude 模型。
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD dev 上每个声明的外键按哪个工具找到着色" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="70 个 BIRD 数据库中的 637 个声明键：governed-ontology 找到 418 个，Auto Ontology 找到 303 个；LLM 调用 70 次对 2,770 次" width="100%"></p>
 
-- 在 73 个声明的键中，两个工具都找到 50 个。只有 governed-ontology 找到的 14 个，只有 Auto Ontology 找到的 4 个（都在 card_games），两者都漏掉 5 个。合计 64 对 54。
-- 错误的边：governed-ontology 5 条，Auto Ontology 7 条。governed-ontology 的 5 条全部也是 Auto Ontology 提出的边，例如 `tags.wikipostid -> posts.id`：实际存在引用但 BIRD 没有声明，所以两者都算错。
-- LLM 调用：10 次对 388 次。不过 Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
+- 在 637 个声明的键中，governed-ontology 找到 418 个（66%），Auto Ontology 找到 303 个（48%）。两者都找到 249 个，只有 governed-ontology 找到 169 个，只有 Auto Ontology 找到 54 个，两者都漏掉 165 个。
+- 精确率：93% 对 89%（错误的边 31 条和 37 条）。部分错误的边是实际存在但 BIRD 未声明的引用，例如 `tags.wikipostid -> posts.id`。
+- LLM 调用：70 次对 2,770 次；耗时 12 分钟对 152 分钟。Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="每个数据库的召回率：governed-ontology 更高 31 个，相同 30 个，Auto Ontology 更高 9 个" width="100%"></p>
+
+- 按数据库看，governed-ontology 找到更多键的有 31 个，Auto Ontology 有 9 个，相同的有 30 个。
+- governed-ontology 落后的键，大多指向非主键或唯一键的列（governed-ontology 只连接到这两种键）、是复合键，或者列名带有本表名，例如 `c_nationkey -> n_nationkey`。案例和每个数据库的结果：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
 
 把同一比较画成 codebase_community 的图（所有数据库：[bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)）：
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg" alt="codebase_community 表图，每个键按哪个工具找到着色" width="100%"></p>
 
 - 指向 `users` 的键两个工具都找到了。指向 `posts` 的键中，Auto Ontology 漏掉了包括自引用 `posts.parentid` 在内的 4 个；governed-ontology 找到全部 13 个。
-- 其他方法：每张表调用一次的 `--llm-propose`（68 次）多找到一个键，recall 0.89；加上 LLM 判定（`--llm`）多调用 367 次，找到的仍是同样的 64 个。各方法的 precision、recall、F1：[bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)
-- 在 [#38](https://github.com/workdd/governed-ontology/issues/38) 之后测量，代码中没有命名规则。Auto Ontology 结果是之前的运行，没有重新运行。
+- 其他方法（基于 10 个 dev 数据库）：每张表调用一次的 `--llm-propose`（68 次）多找到一个键；加上 LLM 判定（`--llm`）多调用 367 次，找到的键相同（[bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)）。
+- dev 的 Auto Ontology 结果是之前的运行；train 使用同一个 Auto Ontology 提交运行。
 
 方法、注意事项和复现命令：[bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)。
 

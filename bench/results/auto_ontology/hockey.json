@@ -1,0 +1,37 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.combinedshutouts.idgoalie1",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.combinedshutouts.idgoalie2",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.goaliesshootout.playerid",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.master.hofid",
+   "dst": "public.hof.hofid"
+  },
+  {
+   "src": "public.scoring.playerid",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.scoringsc.playerid",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.scoringshootout.playerid",
+   "dst": "public.master.playerid"
+  },
+  {
+   "src": "public.scoringsup.playerid",
+   "dst": "public.master.playerid"
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.city.countrycode",
+   "dst": "public.country.code"
+  },
+  {
+   "src": "public.country.capital",
+   "dst": "public.city.id"
+  }
+ ]
+}

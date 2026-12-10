@@ -1,10 +1,12 @@
 """Draw, edge by edge, which declared foreign keys governed-ontology and Auto Ontology found.
 
-Both tools run on the same BIRD dev databases with their foreign keys dropped; the
+Both tools run on the same BIRD databases with their foreign keys dropped; the
 declared keys are the truth. governed-ontology is the `--llm-naming` arm.
 
     python bench/graph_compare.py RESULTS_DIR
-        ->  bench/agreement.svg       counts per database: found by both, by one, by neither
+        ->  bench/agreement.svg         every key: found by both, by one, by neither; totals and cost
+        ->  bench/recall_scatter.svg    recall per database, one tool against the other
+        ->  bench/agreement_per_db.svg  the same split for each database
         ->  bench/graphs/<db>.svg     the table graph with every edge coloured by who found it
 
 Generated: do not edit the SVGs by hand.
@@ -70,58 +72,182 @@ def counts(rows: list[dict]) -> dict:
     return c
 
 
-def agreement_svg(per_db: dict[str, dict], calls: dict[str, int]) -> str:
-    total = {k: sum(c[k] for c in per_db.values()) for k in next(iter(per_db.values()))}
-    truth_n = sum(total[k] for k in ("both", "ours", "theirs", "missed"))
-    w, left, right, rowh = 900, 190, 240, 26
-    bar = w - left - right
-    top = 150
-    h = top + rowh * len(per_db) + 60
-    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" {FONT} font-size="12">',
-         f'<rect width="{w}" height="{h}" fill="#fff"/>',
-         f'<text x="20" y="24" font-size="15" font-weight="bold">Which declared foreign keys each tool found '
-         f'({truth_n} keys in {len(per_db)} BIRD dev databases)</text>']
-    # The headline: all keys in one bar.
-    x = left
-    o.append(f'<text x="{left - 10}" y="62" text-anchor="end" font-weight="bold">all databases</text>')
+def _total(per_db: dict[str, dict]) -> dict:
+    return {k: sum(c[k] for c in per_db.values()) for k in next(iter(per_db.values()))}
+
+
+def _stack(o: list[str], x0: float, y: float, width: float, height: float, c: dict) -> None:
+    """One bar, split into found by both, by one tool, by neither; each part labelled with its count."""
+    n = sum(c[k] for k, *_ in KINDS[:4])
+    x = x0
     for k, *_ in KINDS[:4]:
-        n = total[k]
-        if n:
-            bw = n / truth_n * bar
-            o.append(f'<rect x="{x:.1f}" y="46" width="{bw:.1f}" height="24" fill="{COLOR[k]}"'
-                     f'{FADE if DASH[k] else ""}/>')
-            if bw > 18:
-                o.append(f'<text x="{x + bw / 2:.1f}" y="63" text-anchor="middle" fill="#fff" font-weight="bold">{n}</text>')
-            x += bw
-    ours_n, theirs_n = total["both"] + total["ours"], total["both"] + total["theirs"]
-    o.append(f'<text x="{left + bar + 12}" y="56" fill="#1f6feb">governed: {ours_n}/{truth_n} found, '
-             f'{total["wrong_ours"]} wrong</text>')
-    o.append(f'<text x="{left + bar + 12}" y="72" fill="#8e44ad">Auto Ontology: {theirs_n}/{truth_n} found, '
-             f'{total["wrong_theirs"]} wrong</text>')
-    o.append(f'<text x="{left}" y="92" fill="#555">LLM calls: governed {calls[OURS]}, Auto Ontology {calls[THEIRS]} '
-             f'(Auto Ontology also writes terms, metrics and descriptions with them)</text>')
-    o.append(f'<text x="{left}" y="{top - 14}" font-weight="bold">per database (one square per key)</text>'
-             f'<text x="{left + bar + 12}" y="{top - 14}" font-weight="bold">wrong edges</text>')
-    cell = 12
-    for i, (db, c) in enumerate(per_db.items()):
-        y = top + i * rowh
-        o.append(f'<text x="{left - 10}" y="{y + 10}" text-anchor="end">{escape(db)}</text>')
-        x = left
-        for k, *_ in KINDS[:4]:
-            for _ in range(c[k]):
-                o.append(f'<rect x="{x}" y="{y}" width="{cell}" height="{cell}" rx="2" fill="{COLOR[k]}"'
-                         f'{FADE if DASH[k] else ""}/>')
-                x += cell + 3
-        o.append(f'<text x="{left + bar + 12}" y="{y + 10}">'
-                 f'<tspan fill="#1f6feb">governed {c["wrong_ours"]}</tspan>, '
-                 f'<tspan fill="#8e44ad">Auto Ontology {c["wrong_theirs"]}</tspan></text>')
-    lx, ly = 20, h - 22
+        if not c[k] or not n:
+            continue
+        bw = c[k] / n * width
+        o.append(f'<rect x="{x:.1f}" y="{y}" width="{bw:.1f}" height="{height}" fill="{COLOR[k]}"'
+                 f'{FADE if DASH[k] else ""}/>')
+        if bw > 9 * len(str(c[k])) + 4:
+            o.append(f'<text x="{x + bw / 2:.1f}" y="{y + height / 2 + 4:.1f}" text-anchor="middle" fill="#fff" '
+                     f'font-weight="bold">{c[k]}</text>')
+        x += bw
+
+
+def _legend(o: list[str], x: float, y: float) -> None:
     for k, label, colour, dashed in KINDS[:4]:
-        o.append(f'<rect x="{lx}" y="{ly - 10}" width="12" height="12" rx="2" fill="{colour}"'
-                 f'{FADE if dashed else ""}/><text x="{lx + 17}" y="{ly}">{label}</text>')
-        lx += 30 + 7 * len(label)
+        o.append(f'<rect x="{x}" y="{y - 10}" width="12" height="12" rx="2" fill="{colour}"'
+                 f'{FADE if dashed else ""}/><text x="{x + 17}" y="{y}">{label}</text>')
+        x += 30 + 7 * len(label)
+
+
+def _footer(o: list[str], w: int, h: int) -> None:
     o.append(f'<text x="{w - 12}" y="{h - 6}" text-anchor="end" fill="#999" font-size="10">'
              f'generated by bench/graph_compare.py; do not edit</text></svg>')
+
+
+def agreement_svg(per_db: dict[str, dict], sets: dict[str, list[str]], arms: dict[str, dict]) -> str:
+    """The headline: every key in one bar, then per BIRD split, then the totals side by side."""
+    total = _total(per_db)
+    truth_n = sum(total[k] for k in ("both", "ours", "theirs", "missed"))
+    w, left, bar = 900, 170, 470
+    groups = [(f"all {len(per_db)} databases", list(per_db))]
+    groups += [(f"BIRD {name} ({len(dbs)})", dbs) for name, dbs in
+               ((n, [d for d in sets.get(n, []) if d in per_db]) for n in ("dev", "train")) if dbs]
+    top, rowh = 56, 40
+    table_y = top + rowh * len(groups) + 30
+    h = table_y + 150
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" {FONT} font-size="12">',
+         f'<rect width="{w}" height="{h}" fill="#fff"/>',
+         f'<text x="20" y="28" font-size="15" font-weight="bold">Declared foreign keys found by each tool: '
+         f'{truth_n} keys in {len(per_db)} BIRD databases</text>']
+    for i, (label, dbs) in enumerate(groups):
+        y = top + i * rowh
+        c = _total({d: per_db[d] for d in dbs})
+        n = sum(c[k] for k in ("both", "ours", "theirs", "missed"))
+        bold = ' font-weight="bold"' if i == 0 else ""
+        o.append(f'<text x="{left - 10}" y="{y + 16}" text-anchor="end"{bold}>{escape(label)}</text>')
+        _stack(o, left, y, bar, 24, c)
+        o.append(f'<text x="{left + bar + 12}" y="{y + 9}" fill="#1f6feb">governed {c["both"] + c["ours"]}/{n}</text>'
+                 f'<text x="{left + bar + 12}" y="{y + 25}" fill="#8e44ad">Auto Ontology {c["both"] + c["theirs"]}/{n}</text>')
+    # totals table: the numbers behind the bars, plus the cost
+    cols = [("recall", lambda a: f'{a["recall"]:.0%}'), ("precision", lambda a: f'{a["precision"]:.0%}'),
+            ("wrong edges", lambda a: str(a["fp"])), ("LLM calls", lambda a: f'{a["llm_calls"]:,}'),
+            ("time", lambda a: f'{a["seconds"] / 60:.1f} min' if a["seconds"] < 600 else f'{a["seconds"] / 60:.0f} min')]
+    cw = (w - left - 40) / len(cols)
+    o.append(f'<line x1="20" x2="{w - 20}" y1="{table_y - 18}" y2="{table_y - 18}" stroke="#ddd"/>')
+    for j, (name, _) in enumerate(cols):
+        o.append(f'<text x="{left + cw * j + cw / 2:.0f}" y="{table_y}" text-anchor="middle" fill="#555">{name}</text>')
+    for i, (arm, label, colour) in enumerate(((OURS, "governed-ontology", "#1f6feb"),
+                                             (THEIRS, "Auto Ontology", "#8e44ad"))):
+        y = table_y + 28 + i * 26
+        o.append(f'<text x="{left - 10}" y="{y}" text-anchor="end" fill="{colour}" font-weight="bold">{label}</text>')
+        for j, (_, fmt) in enumerate(cols):
+            o.append(f'<text x="{left + cw * j + cw / 2:.0f}" y="{y}" text-anchor="middle" font-size="14" '
+                     f'fill="{colour}">{fmt(arms[arm])}</text>')
+    o.append(f'<text x="20" y="{table_y + 92}" fill="#555">A key counts once per column pair, direction ignored. '
+             f'Wrong edges are relations that are not declared keys; some are real but undeclared.</text>')
+    o.append(f'<text x="20" y="{table_y + 108}" fill="#555">Auto Ontology also writes terms, metrics and '
+             f'descriptions with its LLM calls; governed-ontology only reads naming conventions.</text>')
+    _legend(o, 20, h - 14)
+    _footer(o, w, h)
+    return "\n".join(o)
+
+
+def recall_svg(per_db: dict[str, dict]) -> str:
+    """One dot per database: Auto Ontology's recall across, governed-ontology's up."""
+    w, h, pad, size = 900, 640, 70, 480
+    x0, y0 = pad + 20, 70 + size
+    rec = {}
+    for db, c in per_db.items():
+        n = c["both"] + c["ours"] + c["theirs"] + c["missed"]
+        if n:
+            rec[db] = ((c["both"] + c["theirs"]) / n, (c["both"] + c["ours"]) / n, n)
+    above = sum(g > a for a, g, _ in rec.values())
+    below = sum(g < a for a, g, _ in rec.values())
+    same = len(rec) - above - below
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" {FONT} font-size="12">',
+         f'<rect width="{w}" height="{h}" fill="#fff"/>',
+         f'<text x="20" y="28" font-size="15" font-weight="bold">Recall per database ({len(rec)} BIRD databases), '
+         f'one dot each</text>',
+         f'<text x="20" y="48" fill="#555">Above the line governed-ontology found more of the declared keys, '
+         f'below it Auto Ontology did. Dot area grows with the number of keys.</text>']
+    for t in range(0, 11, 2):
+        v = t / 10
+        gx, gy = x0 + v * size, y0 - v * size
+        o.append(f'<line x1="{gx:.0f}" x2="{gx:.0f}" y1="{y0}" y2="{y0 - size}" stroke="#eee"/>'
+                 f'<line x1="{x0}" x2="{x0 + size}" y1="{gy:.0f}" y2="{gy:.0f}" stroke="#eee"/>'
+                 f'<text x="{gx:.0f}" y="{y0 + 18}" text-anchor="middle" fill="#555">{v:.0%}</text>'
+                 f'<text x="{x0 - 8}" y="{gy + 4:.0f}" text-anchor="end" fill="#555">{v:.0%}</text>')
+    o.append(f'<line x1="{x0}" y1="{y0}" x2="{x0 + size}" y2="{y0 - size}" stroke="#999" stroke-dasharray="5 4"/>')
+    o.append(f'<text x="{x0 + size / 2}" y="{y0 + 42}" text-anchor="middle" fill="#8e44ad" font-weight="bold">'
+             f'Auto Ontology recall</text>')
+    o.append(f'<text transform="translate({x0 - 50},{y0 - size / 2}) rotate(-90)" text-anchor="middle" '
+             f'fill="#1f6feb" font-weight="bold">governed-ontology recall</text>')
+    for db, (a, g, n) in sorted(rec.items(), key=lambda kv: -kv[1][2]):
+        colour = "#1f6feb" if g > a else "#8e44ad" if g < a else "#2e7d32"
+        r = 3 + 1.6 * math.sqrt(n)
+        o.append(f'<circle cx="{x0 + a * size:.1f}" cy="{y0 - g * size:.1f}" r="{r:.1f}" fill="{colour}" '
+                 f'fill-opacity="0.35" stroke="{colour}"><title>{escape(db)}: governed {g:.0%}, '
+                 f'Auto Ontology {a:.0%}, {n} keys</title></circle>')
+    lx = x0 + size + 40
+    for i, (n, text, colour) in enumerate(((above, "governed-ontology found more", "#1f6feb"),
+                                          (same, "the same recall", "#2e7d32"),
+                                          (below, "Auto Ontology found more", "#8e44ad"))):
+        y = 100 + i * 56
+        o.append(f'<text x="{lx}" y="{y}" font-size="28" font-weight="bold" fill="{colour}">{n}</text>'
+                 f'<text x="{lx}" y="{y + 18}" fill="{colour}">databases: {text}</text>')
+    both_full = sum(a == g == 1 for a, g, _ in rec.values())
+    o.append(f'<text x="{lx}" y="{100 + 3 * 56 - 14}" fill="#555">{both_full} of the {same} at 100% for both</text>')
+    # names go in a list, not next to the dots, where databases with the same recall overlap
+    gap = sorted(rec.items(), key=lambda kv: (kv[1][0] - kv[1][1], kv[0]))
+    y = 100 + 3 * 56 + 22
+    for title, items, colour in (("governed-ontology ahead most", [kv for kv in gap if kv[1][1] > kv[1][0]][:5], "#1f6feb"),
+                                 ("Auto Ontology ahead most", [kv for kv in reversed(gap) if kv[1][1] < kv[1][0]][:5],
+                                  "#8e44ad")):
+        o.append(f'<text x="{lx}" y="{y}" font-weight="bold" fill="{colour}">{title}</text>')
+        y += 17
+        for db, (a, g, n) in items:
+            o.append(f'<text x="{lx}" y="{y}" font-size="11">{escape(db)}'
+                     f'<tspan x="{lx + 170}" fill="#1f6feb">{g:.0%}</tspan>'
+                     f'<tspan x="{lx + 210}" fill="#555">vs</tspan>'
+                     f'<tspan x="{lx + 230}" fill="#8e44ad">{a:.0%}</tspan></text>')
+            y += 15
+        y += 12
+    _footer(o, w, h)
+    return "\n".join(o)
+
+
+def per_db_svg(per_db: dict[str, dict], sets: dict[str, list[str]]) -> str:
+    """Every database as a bar of its own keys, grouped by BIRD split."""
+    w, left, bar, rowh = 900, 190, 420, 20
+    order = [("dev", [d for d in sets.get("dev", []) if d in per_db]),
+             ("train", [d for d in sets.get("train", []) if d in per_db])]
+    rest = [d for d in per_db if all(d not in dbs for _, dbs in order)]
+    if rest:
+        order.append(("other", rest))
+    h = 60 + sum(30 + rowh * len(dbs) for _, dbs in order if dbs) + 40
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" {FONT} font-size="11">',
+         f'<rect width="{w}" height="{h}" fill="#fff"/>',
+         f'<text x="20" y="26" font-size="15" font-weight="bold">Declared foreign keys per database, '
+         f'by which tool found them</text>',
+         f'<text x="{left + bar + 12}" y="48" fill="#555">keys, wrong edges (governed / Auto Ontology)</text>']
+    y = 60
+    for name, dbs in order:
+        if not dbs:
+            continue
+        o.append(f'<text x="20" y="{y + 16}" font-weight="bold">BIRD {name}</text>')
+        y += 26
+        for db in dbs:
+            c = per_db[db]
+            n = c["both"] + c["ours"] + c["theirs"] + c["missed"]
+            o.append(f'<text x="{left - 8}" y="{y + 11}" text-anchor="end">{escape(db)}</text>')
+            _stack(o, left, y, bar, 14, c)
+            o.append(f'<text x="{left + bar + 12}" y="{y + 11}">{n} keys, wrong '
+                     f'<tspan fill="#1f6feb">{c["wrong_ours"]}</tspan> / '
+                     f'<tspan fill="#8e44ad">{c["wrong_theirs"]}</tspan></text>')
+            y += rowh
+        y += 4
+    _legend(o, 20, h - 14)
+    _footer(o, w, h)
     return "\n".join(o)
 
 
@@ -217,15 +343,21 @@ def graph_svg(db: str, rows: list[dict]) -> str:
 
 
 def main(results: Path, out: Path = Path(__file__).parent) -> dict[str, dict]:
-    summary = json.loads((results / "summary.json").read_text())
+    """Draw from the two-arm summary when there is one (every database both tools finished)."""
+    two = results / f"summary-{OURS}-{THEIRS}.json"
+    summary = json.loads((two if two.exists() else results / "summary.json").read_text())
+    sets_file = results / "sets.json"
+    sets = json.loads(sets_file.read_text()) if sets_file.exists() else {}
     per_db = {}
     (out / "graphs").mkdir(exist_ok=True)
     for db in summary["dbs"]:
         rows = compare(results, db)
         per_db[db] = counts(rows)
         (out / "graphs" / f"{db}.svg").write_text(graph_svg(db, rows))
-    calls = {a: summary["arms"][a]["llm_calls"] for a in (OURS, THEIRS)}
-    (out / "agreement.svg").write_text(agreement_svg(per_db, calls))
+    arms = {a: summary["arms"][a] for a in (OURS, THEIRS)}
+    (out / "agreement.svg").write_text(agreement_svg(per_db, sets, arms))
+    (out / "recall_scatter.svg").write_text(recall_svg(per_db))
+    (out / "agreement_per_db.svg").write_text(per_db_svg(per_db, sets))
     return per_db
 
 

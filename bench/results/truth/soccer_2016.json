@@ -1,0 +1,272 @@
+[
+ {
+  "child": "country",
+  "columns": [
+   "country_id"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "country_id"
+  ]
+ },
+ {
+  "child": "extra_runs",
+  "columns": [
+   "extra_type_id"
+  ],
+  "parent": "extra_type",
+  "parent_columns": [
+   "extra_id"
+  ]
+ },
+ {
+  "child": "player",
+  "columns": [
+   "country_name"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "country_id"
+  ]
+ },
+ {
+  "child": "player",
+  "columns": [
+   "bowling_skill"
+  ],
+  "parent": "bowling_style",
+  "parent_columns": [
+   "bowling_id"
+  ]
+ },
+ {
+  "child": "player",
+  "columns": [
+   "batting_hand"
+  ],
+  "parent": "batting_style",
+  "parent_columns": [
+   "batting_id"
+  ]
+ },
+ {
+  "child": "umpire",
+  "columns": [
+   "umpire_country"
+  ],
+  "parent": "country",
+  "parent_columns": [
+   "country_id"
+  ]
+ },
+ {
+  "child": "venue",
+  "columns": [
+   "city_id"
+  ],
+  "parent": "city",
+  "parent_columns": [
+   "city_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "man_of_the_match"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "match_winner"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "outcome_type"
+  ],
+  "parent": "out_type",
+  "parent_columns": [
+   "out_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "win_type"
+  ],
+  "parent": "win_by",
+  "parent_columns": [
+   "win_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "toss_decide"
+  ],
+  "parent": "toss_decision",
+  "parent_columns": [
+   "toss_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "toss_winner"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "venue_id"
+  ],
+  "parent": "venue",
+  "parent_columns": [
+   "venue_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "season_id"
+  ],
+  "parent": "season",
+  "parent_columns": [
+   "season_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "team_2"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_id"
+  ]
+ },
+ {
+  "child": "match",
+  "columns": [
+   "team_1"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_id"
+  ]
+ },
+ {
+  "child": "ball_by_ball",
+  "columns": [
+   "match_id"
+  ],
+  "parent": "match",
+  "parent_columns": [
+   "match_id"
+  ]
+ },
+ {
+  "child": "batsman_scored",
+  "columns": [
+   "match_id"
+  ],
+  "parent": "match",
+  "parent_columns": [
+   "match_id"
+  ]
+ },
+ {
+  "child": "player_match",
+  "columns": [
+   "role_id"
+  ],
+  "parent": "rolee",
+  "parent_columns": [
+   "role_id"
+  ]
+ },
+ {
+  "child": "player_match",
+  "columns": [
+   "team_id"
+  ],
+  "parent": "team",
+  "parent_columns": [
+   "team_id"
+  ]
+ },
+ {
+  "child": "player_match",
+  "columns": [
+   "player_id"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_id"
+  ]
+ },
+ {
+  "child": "player_match",
+  "columns": [
+   "match_id"
+  ],
+  "parent": "match",
+  "parent_columns": [
+   "match_id"
+  ]
+ },
+ {
+  "child": "wicket_taken",
+  "columns": [
+   "fielders"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_id"
+  ]
+ },
+ {
+  "child": "wicket_taken",
+  "columns": [
+   "kind_out"
+  ],
+  "parent": "out_type",
+  "parent_columns": [
+   "out_id"
+  ]
+ },
+ {
+  "child": "wicket_taken",
+  "columns": [
+   "player_out"
+  ],
+  "parent": "player",
+  "parent_columns": [
+   "player_id"
+  ]
+ },
+ {
+  "child": "wicket_taken",
+  "columns": [
+   "match_id"
+  ],
+  "parent": "match",
+  "parent_columns": [
+   "match_id"
+  ]
+ }
+]

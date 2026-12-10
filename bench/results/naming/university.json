@@ -1,0 +1,72 @@
+{
+ "db": "university",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "ranking_criteria",
+   "columns": [
+    "ranking_system_id"
+   ],
+   "parent": "ranking_system",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "university",
+   "columns": [
+    "country_id"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "university_ranking_year",
+   "columns": [
+    "university_id"
+   ],
+   "parent": "university",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "university_ranking_year",
+   "columns": [
+    "ranking_criteria_id"
+   ],
+   "parent": "ranking_criteria",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "university_year",
+   "columns": [
+    "university_id"
+   ],
+   "parent": "university",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 3.4,
+ "errors": []
+}

@@ -1,0 +1,25 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.discounts.stor_id",
+   "dst": "public.stores.stor_id"
+  },
+  {
+   "src": "public.employee.job_id",
+   "dst": "public.jobs.job_id"
+  },
+  {
+   "src": "public.employee.pub_id",
+   "dst": "public.publishers.pub_id"
+  },
+  {
+   "src": "public.roysched.title_id",
+   "dst": "public.titles.title_id"
+  },
+  {
+   "src": "public.titles.pub_id",
+   "dst": "public.publishers.pub_id"
+  }
+ ]
+}

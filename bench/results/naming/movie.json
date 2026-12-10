@@ -1,0 +1,39 @@
+{
+ "db": "movie",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "characters",
+   "columns": [
+    "movieid"
+   ],
+   "parent": "movie",
+   "parent_columns": [
+    "movieid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "characters",
+   "columns": [
+    "actorid"
+   ],
+   "parent": "actor",
+   "parent_columns": [
+    "actorid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.1,
+ "errors": []
+}

@@ -1,0 +1,62 @@
+[
+ {
+  "child": "employee",
+  "columns": [
+   "supervisor"
+  ],
+  "parent": "employee",
+  "parent_columns": [
+   "employee_id"
+  ]
+ },
+ {
+  "child": "inspection",
+  "columns": [
+   "followup_to"
+  ],
+  "parent": "inspection",
+  "parent_columns": [
+   "inspection_id"
+  ]
+ },
+ {
+  "child": "inspection",
+  "columns": [
+   "license_no"
+  ],
+  "parent": "establishment",
+  "parent_columns": [
+   "license_no"
+  ]
+ },
+ {
+  "child": "inspection",
+  "columns": [
+   "employee_id"
+  ],
+  "parent": "employee",
+  "parent_columns": [
+   "employee_id"
+  ]
+ },
+ {
+  "child": "violation",
+  "columns": [
+   "point_id"
+  ],
+  "parent": "inspection_point",
+  "parent_columns": [
+   "point_id"
+  ]
+ },
+ {
+  "child": "violation",
+  "columns": [
+   "inspection_id"
+  ],
+  "parent": "inspection",
+  "parent_columns": [
+   "inspection_id"
+  ]
+ }
+]

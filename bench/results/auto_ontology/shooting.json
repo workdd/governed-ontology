@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.officers.case_number",
+   "dst": "public.incidents.case_number"
+  },
+  {
+   "src": "public.subjects.case_number",
+   "dst": "public.incidents.case_number"
+  }
+ ]
+}

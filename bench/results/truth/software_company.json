@@ -1,0 +1,32 @@
+[
+ {
+  "child": "customers",
+  "columns": [
+   "geoid"
+  ],
+  "parent": "demog",
+  "parent_columns": [
+   "geoid"
+  ]
+ },
+ {
+  "child": "mailings1_2",
+  "columns": [
+   "refid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "id"
+  ]
+ },
+ {
+  "child": "sales",
+  "columns": [
+   "refid"
+  ],
+  "parent": "customers",
+  "parent_columns": [
+   "id"
+  ]
+ }
+]

@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.draft.playerid",
+   "dst": "public.players.playerid"
+  },
+  {
+   "src": "public.players_teams.playerid",
+   "dst": "public.players.playerid"
+  }
+ ]
+}

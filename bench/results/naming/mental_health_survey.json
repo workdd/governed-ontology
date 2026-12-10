@@ -1,0 +1,39 @@
+{
+ "db": "mental_health_survey",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "answer",
+   "columns": [
+    "surveyid"
+   ],
+   "parent": "survey",
+   "parent_columns": [
+    "surveyid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "answer",
+   "columns": [
+    "questionid"
+   ],
+   "parent": "question",
+   "parent_columns": [
+    "questionid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 3.2,
+ "errors": []
+}

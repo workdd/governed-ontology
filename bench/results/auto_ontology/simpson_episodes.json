@@ -1,0 +1,29 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.award.episode_id",
+   "dst": "public.episode.episode_id"
+  },
+  {
+   "src": "public.award.person",
+   "dst": "public.person.name"
+  },
+  {
+   "src": "public.character_award.award_id",
+   "dst": "public.award.award_id"
+  },
+  {
+   "src": "public.credit.episode_id",
+   "dst": "public.episode.episode_id"
+  },
+  {
+   "src": "public.credit.person",
+   "dst": "public.person.name"
+  },
+  {
+   "src": "public.vote.episode_id",
+   "dst": "public.episode.episode_id"
+  }
+ ]
+}

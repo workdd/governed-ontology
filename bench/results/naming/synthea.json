@@ -1,0 +1,196 @@
+{
+ "db": "synthea",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "allergies",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "allergies",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "careplans",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "careplans",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "claims",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "conditions",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "conditions",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "encounters",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "immunizations",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "immunizations",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "medications",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "medications",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "observations",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "observations",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "procedures",
+   "columns": [
+    "patient"
+   ],
+   "parent": "patients",
+   "parent_columns": [
+    "patient"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "procedures",
+   "columns": [
+    "encounter"
+   ],
+   "parent": "encounters",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}"
+  ],
+  "aliases": {
+   "encounter": "encounters",
+   "patient": "patients"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 11.2,
+ "errors": []
+}

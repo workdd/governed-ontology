@@ -1,0 +1,25 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.ranking_criteria.ranking_system_id",
+   "dst": "public.ranking_system.id"
+  },
+  {
+   "src": "public.university.country_id",
+   "dst": "public.country.id"
+  },
+  {
+   "src": "public.university_ranking_year.ranking_criteria_id",
+   "dst": "public.ranking_criteria.id"
+  },
+  {
+   "src": "public.university_ranking_year.university_id",
+   "dst": "public.university.id"
+  },
+  {
+   "src": "public.university_year.university_id",
+   "dst": "public.university.id"
+  }
+ ]
+}

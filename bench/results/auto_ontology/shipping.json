@@ -1,0 +1,21 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.shipment.city_id",
+   "dst": "public.city.city_id"
+  },
+  {
+   "src": "public.shipment.cust_id",
+   "dst": "public.customer.cust_id"
+  },
+  {
+   "src": "public.shipment.driver_id",
+   "dst": "public.driver.driver_id"
+  },
+  {
+   "src": "public.shipment.truck_id",
+   "dst": "public.truck.truck_id"
+  }
+ ]
+}

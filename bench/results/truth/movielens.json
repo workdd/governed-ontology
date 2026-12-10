@@ -1,0 +1,62 @@
+[
+ {
+  "child": "movies2actors",
+  "columns": [
+   "actorid"
+  ],
+  "parent": "actors",
+  "parent_columns": [
+   "actorid"
+  ]
+ },
+ {
+  "child": "movies2actors",
+  "columns": [
+   "movieid"
+  ],
+  "parent": "movies",
+  "parent_columns": [
+   "movieid"
+  ]
+ },
+ {
+  "child": "movies2directors",
+  "columns": [
+   "directorid"
+  ],
+  "parent": "directors",
+  "parent_columns": [
+   "directorid"
+  ]
+ },
+ {
+  "child": "movies2directors",
+  "columns": [
+   "movieid"
+  ],
+  "parent": "movies",
+  "parent_columns": [
+   "movieid"
+  ]
+ },
+ {
+  "child": "u2base",
+  "columns": [
+   "movieid"
+  ],
+  "parent": "movies",
+  "parent_columns": [
+   "movieid"
+  ]
+ },
+ {
+  "child": "u2base",
+  "columns": [
+   "userid"
+  ],
+  "parent": "users",
+  "parent_columns": [
+   "userid"
+  ]
+ }
+]

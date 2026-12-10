@@ -1,0 +1,33 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.orderdetails.orderid",
+   "dst": "public.orders.orderid"
+  },
+  {
+   "src": "public.orderdetails.productid",
+   "dst": "public.products.productid"
+  },
+  {
+   "src": "public.orders.customerid",
+   "dst": "public.customers.customerid"
+  },
+  {
+   "src": "public.orders.employeeid",
+   "dst": "public.employees.employeeid"
+  },
+  {
+   "src": "public.orders.shipperid",
+   "dst": "public.shippers.shipperid"
+  },
+  {
+   "src": "public.products.categoryid",
+   "dst": "public.categories.categoryid"
+  },
+  {
+   "src": "public.products.supplierid",
+   "dst": "public.suppliers.supplierid"
+  }
+ ]
+}

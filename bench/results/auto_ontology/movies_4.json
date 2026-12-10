@@ -1,0 +1,73 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.movie_cast.gender_id",
+   "dst": "public.gender.gender_id"
+  },
+  {
+   "src": "public.movie_cast.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.movie_cast.person_id",
+   "dst": "public.person.person_id"
+  },
+  {
+   "src": "public.movie_company.company_id",
+   "dst": "public.production_company.company_id"
+  },
+  {
+   "src": "public.movie_company.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.movie_crew.department_id",
+   "dst": "public.department.department_id"
+  },
+  {
+   "src": "public.movie_crew.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.movie_crew.person_id",
+   "dst": "public.person.person_id"
+  },
+  {
+   "src": "public.movie_genres.genre_id",
+   "dst": "public.genre.genre_id"
+  },
+  {
+   "src": "public.movie_genres.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.movie_keywords.keyword_id",
+   "dst": "public.keyword.keyword_id"
+  },
+  {
+   "src": "public.movie_keywords.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.movie_languages.language_id",
+   "dst": "public.language.language_id"
+  },
+  {
+   "src": "public.movie_languages.language_role_id",
+   "dst": "public.language_role.role_id"
+  },
+  {
+   "src": "public.movie_languages.movie_id",
+   "dst": "public.movie.movie_id"
+  },
+  {
+   "src": "public.production_country.country_id",
+   "dst": "public.country.country_id"
+  },
+  {
+   "src": "public.production_country.movie_id",
+   "dst": "public.movie.movie_id"
+  }
+ ]
+}

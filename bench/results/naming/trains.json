@@ -1,0 +1,30 @@
+{
+ "db": "trains",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "cars",
+   "columns": [
+    "train_id"
+   ],
+   "parent": "trains",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}_{key}"
+  ],
+  "aliases": {
+   "train": "trains"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 2.7,
+ "errors": []
+}

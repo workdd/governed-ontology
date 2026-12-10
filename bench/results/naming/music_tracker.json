@@ -1,0 +1,14 @@
+{
+ "db": "music_tracker",
+ "arm": "naming",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.2,
+ "errors": []
+}

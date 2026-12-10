@@ -1,0 +1,28 @@
+{
+ "db": "cars",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "production",
+   "columns": [
+    "country"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "origin"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 7.1,
+ "errors": []
+}

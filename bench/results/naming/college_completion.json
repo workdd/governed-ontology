@@ -1,0 +1,28 @@
+{
+ "db": "college_completion",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "institution_grads",
+   "columns": [
+    "unitid"
+   ],
+   "parent": "institution_details",
+   "parent_columns": [
+    "unitid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.7,
+ "errors": []
+}

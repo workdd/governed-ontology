@@ -1,0 +1,53 @@
+{
+ "db": "world",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "city",
+   "columns": [
+    "countrycode"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "country",
+   "columns": [
+    "capital"
+   ],
+   "parent": "city",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "countrylanguage",
+   "columns": [
+    "countrycode"
+   ],
+   "parent": "country",
+   "parent_columns": [
+    "code"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}{key}",
+   "{table}"
+  ],
+  "aliases": {
+   "capital": "city"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.1,
+ "errors": []
+}

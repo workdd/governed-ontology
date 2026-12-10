@@ -1,0 +1,13 @@
+{
+ "fks": [],
+ "semantic_fks": [
+  {
+   "src": "public.employee.locationid",
+   "dst": "public.location.locationid"
+  },
+  {
+   "src": "public.employee.positionid",
+   "dst": "public.position.positionid"
+  }
+ ]
+}

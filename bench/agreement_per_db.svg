@@ -1,0 +1,425 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1560" font-family="Helvetica, Arial, sans-serif" font-size="11">
+<rect width="900" height="1560" fill="#fff"/>
+<text x="20" y="26" font-size="15" font-weight="bold">Declared foreign keys per database, by which tool found them</text>
+<text x="622" y="48" fill="#555">keys, wrong edges (governed / Auto Ontology)</text>
+<text x="20" y="76" font-weight="bold">BIRD dev</text>
+<text x="182" y="97" text-anchor="end">california_schools</text>
+<rect x="190.0" y="86" width="420.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="400.0" y="97.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="97">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="117" text-anchor="end">card_games</text>
+<rect x="190.0" y="106" width="420.0" height="14" fill="#8e44ad"/>
+<text x="400.0" y="117.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="117">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">2</tspan></text>
+<text x="182" y="137" text-anchor="end">codebase_community</text>
+<rect x="190.0" y="126" width="290.8" height="14" fill="#2e7d32"/>
+<text x="335.4" y="137.0" text-anchor="middle" fill="#fff" font-weight="bold">9</text>
+<rect x="480.8" y="126" width="129.2" height="14" fill="#1f6feb"/>
+<text x="545.4" y="137.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="137">13 keys, wrong <tspan fill="#1f6feb">2</tspan> / <tspan fill="#8e44ad">2</tspan></text>
+<text x="182" y="157" text-anchor="end">debit_card_specializing</text>
+<rect x="190.0" y="146" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="157.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="157">1 keys, wrong <tspan fill="#1f6feb">3</tspan> / <tspan fill="#8e44ad">3</tspan></text>
+<text x="182" y="177" text-anchor="end">financial</text>
+<rect x="190.0" y="166" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="177.0" text-anchor="middle" fill="#fff" font-weight="bold">8</text>
+<text x="622" y="177">8 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="197" text-anchor="end">formula_1</text>
+<rect x="190.0" y="186" width="331.6" height="14" fill="#2e7d32"/>
+<text x="355.8" y="197.0" text-anchor="middle" fill="#fff" font-weight="bold">15</text>
+<rect x="521.6" y="186" width="88.4" height="14" fill="#1f6feb"/>
+<text x="565.8" y="197.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="197">19 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="217" text-anchor="end">student_club</text>
+<rect x="190.0" y="206" width="315.0" height="14" fill="#2e7d32"/>
+<text x="347.5" y="217.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<rect x="505.0" y="206" width="105.0" height="14" fill="#1f6feb"/>
+<text x="557.5" y="217.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="217">8 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="237" text-anchor="end">superhero</text>
+<rect x="190.0" y="226" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="237.0" text-anchor="middle" fill="#fff" font-weight="bold">11</text>
+<text x="622" y="237">11 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="257" text-anchor="end">thrombosis_prediction</text>
+<rect x="190.0" y="246" width="210.0" height="14" fill="#1f6feb"/>
+<text x="295.0" y="257.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="400.0" y="246" width="210.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="505.0" y="257.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="257">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="277" text-anchor="end">toxicology</text>
+<rect x="190.0" y="266" width="84.0" height="14" fill="#2e7d32"/>
+<text x="232.0" y="277.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="274.0" y="266" width="168.0" height="14" fill="#1f6feb"/>
+<text x="358.0" y="277.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="442.0" y="266" width="168.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="526.0" y="277.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="277">5 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="20" y="306" font-weight="bold">BIRD train</text>
+<text x="182" y="327" text-anchor="end">address</text>
+<rect x="190.0" y="316" width="168.0" height="14" fill="#2e7d32"/>
+<text x="274.0" y="327.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="358.0" y="316" width="252.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="484.0" y="327.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<text x="622" y="327">10 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="347" text-anchor="end">airline</text>
+<rect x="190.0" y="336" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="347.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="336" width="280.0" height="14" fill="#1f6feb"/>
+<text x="470.0" y="347.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="347">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="367" text-anchor="end">app_store</text>
+<rect x="190.0" y="356" width="420.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="400.0" y="367.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="367">1 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="387" text-anchor="end">authors</text>
+<rect x="190.0" y="376" width="315.0" height="14" fill="#2e7d32"/>
+<text x="347.5" y="387.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="505.0" y="376" width="105.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="557.5" y="387.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="387">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="407" text-anchor="end">beer_factory</text>
+<rect x="190.0" y="396" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="407.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="330.0" y="396" width="93.3" height="14" fill="#1f6feb"/>
+<text x="376.7" y="407.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="423.3" y="396" width="93.3" height="14" fill="#8e44ad"/>
+<text x="470.0" y="407.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="516.7" y="396" width="93.3" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="563.3" y="407.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="407">9 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="427" text-anchor="end">book_publishing_company</text>
+<rect x="190.0" y="416" width="126.0" height="14" fill="#2e7d32"/>
+<text x="253.0" y="427.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="316.0" y="416" width="168.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="427.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="484.0" y="416" width="84.0" height="14" fill="#8e44ad"/>
+<text x="526.0" y="427.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="568.0" y="416" width="42.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="589.0" y="427.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="427">10 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="447" text-anchor="end">books</text>
+<rect x="190.0" y="436" width="210.0" height="14" fill="#2e7d32"/>
+<text x="295.0" y="447.0" text-anchor="middle" fill="#fff" font-weight="bold">7</text>
+<rect x="400.0" y="436" width="120.0" height="14" fill="#1f6feb"/>
+<text x="460.0" y="447.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="520.0" y="436" width="90.0" height="14" fill="#8e44ad"/>
+<text x="565.0" y="447.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="447">14 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">1</tspan></text>
+<text x="182" y="467" text-anchor="end">car_retails</text>
+<rect x="190.0" y="456" width="210.0" height="14" fill="#2e7d32"/>
+<text x="295.0" y="467.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="400.0" y="456" width="157.5" height="14" fill="#1f6feb"/>
+<text x="478.8" y="467.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="557.5" y="456" width="52.5" height="14" fill="#8e44ad"/>
+<text x="583.8" y="467.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="467">8 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="487" text-anchor="end">cars</text>
+<rect x="190.0" y="476" width="105.0" height="14" fill="#2e7d32"/>
+<text x="242.5" y="487.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="295.0" y="476" width="315.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="452.5" y="487.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="487">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="507" text-anchor="end">chicago_crime</text>
+<rect x="190.0" y="496" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="507.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<text x="622" y="507">6 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="527" text-anchor="end">citeseer</text>
+<rect x="190.0" y="516" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="527.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="527">1 keys, wrong <tspan fill="#1f6feb">2</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="547" text-anchor="end">college_completion</text>
+<rect x="190.0" y="536" width="105.0" height="14" fill="#2e7d32"/>
+<text x="242.5" y="547.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="295.0" y="536" width="315.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="452.5" y="547.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="547">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="567" text-anchor="end">computer_student</text>
+<rect x="190.0" y="556" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="567.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="567">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="587" text-anchor="end">cookbook</text>
+<rect x="190.0" y="576" width="105.0" height="14" fill="#2e7d32"/>
+<text x="242.5" y="587.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="295.0" y="576" width="105.0" height="14" fill="#8e44ad"/>
+<text x="347.5" y="587.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="400.0" y="576" width="210.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="505.0" y="587.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="587">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="607" text-anchor="end">craftbeer</text>
+<rect x="190.0" y="596" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="607.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="607">1 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="627" text-anchor="end">cs_semester</text>
+<rect x="190.0" y="616" width="315.0" height="14" fill="#1f6feb"/>
+<text x="347.5" y="627.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="505.0" y="616" width="105.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="557.5" y="627.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="627">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="647" text-anchor="end">disney</text>
+<rect x="190.0" y="636" width="420.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="400.0" y="647.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="647">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="667" text-anchor="end">european_football_1</text>
+<rect x="190.0" y="656" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="667.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="667">1 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="687" text-anchor="end">food_inspection</text>
+<rect x="190.0" y="676" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="687.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="687">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="707" text-anchor="end">food_inspection_2</text>
+<rect x="190.0" y="696" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="707.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="330.0" y="696" width="140.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="707.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="470.0" y="696" width="70.0" height="14" fill="#8e44ad"/>
+<text x="505.0" y="707.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="540.0" y="696" width="70.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="575.0" y="707.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="707">6 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="727" text-anchor="end">genes</text>
+<rect x="190.0" y="716" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="727.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="716" width="280.0" height="14" fill="#1f6feb"/>
+<text x="470.0" y="727.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="727">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="747" text-anchor="end">hockey</text>
+<rect x="190.0" y="736" width="73.5" height="14" fill="#8e44ad"/>
+<text x="226.8" y="747.0" text-anchor="middle" fill="#fff" font-weight="bold">7</text>
+<rect x="263.5" y="736" width="346.5" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="436.8" y="747.0" text-anchor="middle" fill="#fff" font-weight="bold">33</text>
+<text x="622" y="747">40 keys, wrong <tspan fill="#1f6feb">1</tspan> / <tspan fill="#8e44ad">1</tspan></text>
+<text x="182" y="767" text-anchor="end">human_resources</text>
+<rect x="190.0" y="756" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="767.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="767">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="787" text-anchor="end">ice_hockey_draft</text>
+<rect x="190.0" y="776" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="787.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="776" width="280.0" height="14" fill="#1f6feb"/>
+<text x="470.0" y="787.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="787">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="807" text-anchor="end">image_and_language</text>
+<rect x="190.0" y="796" width="52.5" height="14" fill="#2e7d32"/>
+<text x="216.2" y="807.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="242.5" y="796" width="105.0" height="14" fill="#1f6feb"/>
+<text x="295.0" y="807.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="347.5" y="796" width="262.5" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="478.8" y="807.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="622" y="807">8 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="827" text-anchor="end">law_episode</text>
+<rect x="190.0" y="816" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="827.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="330.0" y="816" width="210.0" height="14" fill="#1f6feb"/>
+<text x="435.0" y="827.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="540.0" y="816" width="70.0" height="14" fill="#8e44ad"/>
+<text x="575.0" y="827.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="827">6 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="847" text-anchor="end">legislator</text>
+<rect x="190.0" y="836" width="140.0" height="14" fill="#1f6feb"/>
+<text x="260.0" y="847.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="836" width="140.0" height="14" fill="#8e44ad"/>
+<text x="400.0" y="847.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="470.0" y="836" width="140.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="540.0" y="847.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="847">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="867" text-anchor="end">mental_health_survey</text>
+<rect x="190.0" y="856" width="210.0" height="14" fill="#2e7d32"/>
+<text x="295.0" y="867.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="400.0" y="856" width="210.0" height="14" fill="#1f6feb"/>
+<text x="505.0" y="867.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="867">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="887" text-anchor="end">menu</text>
+<rect x="190.0" y="876" width="280.0" height="14" fill="#2e7d32"/>
+<text x="330.0" y="887.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="470.0" y="876" width="140.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="540.0" y="887.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="887">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="907" text-anchor="end">mondial_geo</text>
+<rect x="190.0" y="896" width="32.3" height="14" fill="#2e7d32"/>
+<text x="206.2" y="907.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<rect x="222.3" y="896" width="193.8" height="14" fill="#1f6feb"/>
+<text x="319.2" y="907.0" text-anchor="middle" fill="#fff" font-weight="bold">36</text>
+<rect x="416.2" y="896" width="21.5" height="14" fill="#8e44ad"/>
+<text x="426.9" y="907.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="437.7" y="896" width="172.3" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="523.8" y="907.0" text-anchor="middle" fill="#fff" font-weight="bold">32</text>
+<text x="622" y="907">78 keys, wrong <tspan fill="#1f6feb">3</tspan> / <tspan fill="#8e44ad">11</tspan></text>
+<text x="182" y="927" text-anchor="end">movie</text>
+<rect x="190.0" y="916" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="927.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="927">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="947" text-anchor="end">movie_3</text>
+<rect x="190.0" y="936" width="305.5" height="14" fill="#2e7d32"/>
+<text x="342.7" y="947.0" text-anchor="middle" fill="#fff" font-weight="bold">16</text>
+<rect x="495.5" y="936" width="38.2" height="14" fill="#1f6feb"/>
+<text x="514.5" y="947.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="533.6" y="936" width="19.1" height="14" fill="#8e44ad"/>
+<text x="543.2" y="947.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="552.7" y="936" width="57.3" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="581.4" y="947.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="947">22 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="967" text-anchor="end">movielens</text>
+<rect x="190.0" y="956" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="967.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<text x="622" y="967">6 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="987" text-anchor="end">movies_4</text>
+<rect x="190.0" y="976" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="987.0" text-anchor="middle" fill="#fff" font-weight="bold">17</text>
+<text x="622" y="987">17 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1007" text-anchor="end">music_tracker</text>
+<rect x="190.0" y="996" width="420.0" height="14" fill="#8e44ad"/>
+<text x="400.0" y="1007.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1007">1 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1027" text-anchor="end">olympics</text>
+<rect x="190.0" y="1016" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1027.0" text-anchor="middle" fill="#fff" font-weight="bold">10</text>
+<text x="622" y="1027">10 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1047" text-anchor="end">professional_basketball</text>
+<rect x="190.0" y="1036" width="30.0" height="14" fill="#2e7d32"/>
+<text x="205.0" y="1047.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="220.0" y="1036" width="60.0" height="14" fill="#1f6feb"/>
+<text x="250.0" y="1047.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="280.0" y="1036" width="330.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="445.0" y="1047.0" text-anchor="middle" fill="#fff" font-weight="bold">11</text>
+<text x="622" y="1047">14 keys, wrong <tspan fill="#1f6feb">1</tspan> / <tspan fill="#8e44ad">1</tspan></text>
+<text x="182" y="1067" text-anchor="end">public_review_platform</text>
+<rect x="190.0" y="1056" width="420.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="1067.0" text-anchor="middle" fill="#fff" font-weight="bold">16</text>
+<text x="622" y="1067">16 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1087" text-anchor="end">regional_sales</text>
+<rect x="190.0" y="1076" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1087.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="622" y="1087">5 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1107" text-anchor="end">restaurant</text>
+<rect x="190.0" y="1096" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="1107.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="1096" width="140.0" height="14" fill="#1f6feb"/>
+<text x="400.0" y="1107.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="470.0" y="1096" width="140.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="540.0" y="1107.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1107">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1127" text-anchor="end">retail_complains</text>
+<rect x="190.0" y="1116" width="210.0" height="14" fill="#2e7d32"/>
+<text x="295.0" y="1127.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<rect x="400.0" y="1116" width="70.0" height="14" fill="#1f6feb"/>
+<text x="435.0" y="1127.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="470.0" y="1116" width="70.0" height="14" fill="#8e44ad"/>
+<text x="505.0" y="1127.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="540.0" y="1116" width="70.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="575.0" y="1127.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1127">6 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1147" text-anchor="end">retail_world</text>
+<rect x="190.0" y="1136" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1147.0" text-anchor="middle" fill="#fff" font-weight="bold">7</text>
+<text x="622" y="1147">7 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1167" text-anchor="end">retails</text>
+<rect x="190.0" y="1156" width="186.7" height="14" fill="#8e44ad"/>
+<text x="283.3" y="1167.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="376.7" y="1156" width="233.3" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="493.3" y="1167.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="622" y="1167">9 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">2</tspan></text>
+<text x="182" y="1187" text-anchor="end">sales</text>
+<rect x="190.0" y="1176" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1187.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="1187">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1207" text-anchor="end">sales_in_weather</text>
+<rect x="190.0" y="1196" width="210.0" height="14" fill="#1f6feb"/>
+<text x="295.0" y="1207.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="400.0" y="1196" width="210.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="505.0" y="1207.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1207">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1227" text-anchor="end">shakespeare</text>
+<rect x="190.0" y="1216" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1227.0" text-anchor="middle" fill="#fff" font-weight="bold">3</text>
+<text x="622" y="1227">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1247" text-anchor="end">shipping</text>
+<rect x="190.0" y="1236" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1247.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<text x="622" y="1247">4 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1267" text-anchor="end">shooting</text>
+<rect x="190.0" y="1256" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1267.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="1267">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1287" text-anchor="end">simpson_episodes</text>
+<rect x="190.0" y="1276" width="120.0" height="14" fill="#2e7d32"/>
+<text x="250.0" y="1287.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<rect x="310.0" y="1276" width="240.0" height="14" fill="#8e44ad"/>
+<text x="430.0" y="1287.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="550.0" y="1276" width="60.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="580.0" y="1287.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1287">7 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1307" text-anchor="end">soccer_2016</text>
+<rect x="190.0" y="1296" width="77.8" height="14" fill="#2e7d32"/>
+<text x="228.9" y="1307.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<rect x="267.8" y="1296" width="93.3" height="14" fill="#1f6feb"/>
+<text x="314.4" y="1307.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<rect x="361.1" y="1296" width="171.1" height="14" fill="#8e44ad"/>
+<text x="446.7" y="1307.0" text-anchor="middle" fill="#fff" font-weight="bold">11</text>
+<rect x="532.2" y="1296" width="77.8" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="571.1" y="1307.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="622" y="1307">27 keys, wrong <tspan fill="#1f6feb">2</tspan> / <tspan fill="#8e44ad">9</tspan></text>
+<text x="182" y="1327" text-anchor="end">social_media</text>
+<rect x="190.0" y="1316" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1327.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="1327">2 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1347" text-anchor="end">software_company</text>
+<rect x="190.0" y="1336" width="140.0" height="14" fill="#2e7d32"/>
+<text x="260.0" y="1347.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="330.0" y="1336" width="140.0" height="14" fill="#8e44ad"/>
+<text x="400.0" y="1347.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="470.0" y="1336" width="140.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="540.0" y="1347.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1347">3 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1367" text-anchor="end">student_loan</text>
+<rect x="190.0" y="1356" width="46.7" height="14" fill="#2e7d32"/>
+<text x="213.3" y="1367.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="236.7" y="1356" width="373.3" height="14" fill="#1f6feb"/>
+<text x="423.3" y="1367.0" text-anchor="middle" fill="#fff" font-weight="bold">8</text>
+<text x="622" y="1367">9 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1387" text-anchor="end">superstore</text>
+<rect x="190.0" y="1376" width="105.0" height="14" fill="#8e44ad"/>
+<text x="242.5" y="1387.0" text-anchor="middle" fill="#fff" font-weight="bold">4</text>
+<rect x="295.0" y="1376" width="315.0" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="452.5" y="1387.0" text-anchor="middle" fill="#fff" font-weight="bold">12</text>
+<text x="622" y="1387">16 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1407" text-anchor="end">synthea</text>
+<rect x="190.0" y="1396" width="233.3" height="14" fill="#2e7d32"/>
+<text x="306.7" y="1407.0" text-anchor="middle" fill="#fff" font-weight="bold">10</text>
+<rect x="423.3" y="1396" width="140.0" height="14" fill="#1f6feb"/>
+<text x="493.3" y="1407.0" text-anchor="middle" fill="#fff" font-weight="bold">6</text>
+<rect x="563.3" y="1396" width="46.7" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="586.7" y="1407.0" text-anchor="middle" fill="#fff" font-weight="bold">2</text>
+<text x="622" y="1407">18 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1427" text-anchor="end">trains</text>
+<rect x="190.0" y="1416" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1427.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1427">1 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1447" text-anchor="end">university</text>
+<rect x="190.0" y="1436" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1447.0" text-anchor="middle" fill="#fff" font-weight="bold">5</text>
+<text x="622" y="1447">5 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1467" text-anchor="end">video_games</text>
+<rect x="190.0" y="1456" width="420.0" height="14" fill="#2e7d32"/>
+<text x="400.0" y="1467.0" text-anchor="middle" fill="#fff" font-weight="bold">7</text>
+<text x="622" y="1467">7 keys, wrong <tspan fill="#1f6feb">0</tspan> / <tspan fill="#8e44ad">0</tspan></text>
+<text x="182" y="1487" text-anchor="end">works_cycles</text>
+<rect x="190.0" y="1476" width="173.8" height="14" fill="#2e7d32"/>
+<text x="276.9" y="1487.0" text-anchor="middle" fill="#fff" font-weight="bold">36</text>
+<rect x="363.8" y="1476" width="149.7" height="14" fill="#1f6feb"/>
+<text x="438.6" y="1487.0" text-anchor="middle" fill="#fff" font-weight="bold">31</text>
+<rect x="513.4" y="1476" width="96.6" height="14" fill="#9e9e9e" opacity="0.45"/>
+<text x="561.7" y="1487.0" text-anchor="middle" fill="#fff" font-weight="bold">20</text>
+<text x="622" y="1487">87 keys, wrong <tspan fill="#1f6feb">16</tspan> / <tspan fill="#8e44ad">4</tspan></text>
+<text x="182" y="1507" text-anchor="end">world</text>
+<rect x="190.0" y="1496" width="210.0" height="14" fill="#2e7d32"/>
+<text x="295.0" y="1507.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<rect x="400.0" y="1496" width="210.0" height="14" fill="#1f6feb"/>
+<text x="505.0" y="1507.0" text-anchor="middle" fill="#fff" font-weight="bold">1</text>
+<text x="622" y="1507">2 keys, wrong <tspan fill="#1f6feb">1</tspan> / <tspan fill="#8e44ad">1</tspan></text>
+<rect x="20" y="1536" width="12" height="12" rx="2" fill="#2e7d32"/><text x="37" y="1546">found by both</text>
+<rect x="141" y="1536" width="12" height="12" rx="2" fill="#1f6feb"/><text x="158" y="1546">governed-ontology only</text>
+<rect x="325" y="1536" width="12" height="12" rx="2" fill="#8e44ad"/><text x="342" y="1546">Auto Ontology only</text>
+<rect x="481" y="1536" width="12" height="12" rx="2" fill="#9e9e9e" opacity="0.45"/><text x="498" y="1546">missed by both</text>
+<text x="888" y="1554" text-anchor="end" fill="#999" font-size="10">generated by bench/graph_compare.py; do not edit</text></svg>

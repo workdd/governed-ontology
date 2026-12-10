@@ -1,0 +1,102 @@
+[
+ {
+  "child": "congress",
+  "columns": [
+   "abbreviation"
+  ],
+  "parent": "state",
+  "parent_columns": [
+   "abbreviation"
+  ]
+ },
+ {
+  "child": "zip_data",
+  "columns": [
+   "cbsa"
+  ],
+  "parent": "cbsa",
+  "parent_columns": [
+   "cbsa"
+  ]
+ },
+ {
+  "child": "zip_data",
+  "columns": [
+   "state"
+  ],
+  "parent": "state",
+  "parent_columns": [
+   "abbreviation"
+  ]
+ },
+ {
+  "child": "alias",
+  "columns": [
+   "zip_code"
+  ],
+  "parent": "zip_data",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "area_code",
+  "columns": [
+   "zip_code"
+  ],
+  "parent": "zip_data",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "avoid",
+  "columns": [
+   "zip_code"
+  ],
+  "parent": "zip_data",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "country",
+  "columns": [
+   "state"
+  ],
+  "parent": "state",
+  "parent_columns": [
+   "abbreviation"
+  ]
+ },
+ {
+  "child": "country",
+  "columns": [
+   "zip_code"
+  ],
+  "parent": "zip_data",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "zip_congress",
+  "columns": [
+   "zip_code"
+  ],
+  "parent": "zip_data",
+  "parent_columns": [
+   "zip_code"
+  ]
+ },
+ {
+  "child": "zip_congress",
+  "columns": [
+   "district"
+  ],
+  "parent": "congress",
+  "parent_columns": [
+   "cognress_rep_id"
+  ]
+ }
+]
