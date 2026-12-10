@@ -1,0 +1,47 @@
+# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard.
+name: demo-pages
+on:
+  push:
+    branches: [main]
+    paths: ["src/governed_ontology/**", "examples/shop/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      age:
+        image: apache/age:release_PG16_1.6.0
+        env:
+          POSTGRES_PASSWORD: demo
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      ONTOLOGY_DSN: postgresql://postgres:demo@localhost:5432/postgres
+      DEMO_SERVE: "0"
+      DEMO_SCENARIOS: demo-scenarios.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: sleep 3 && examples/shop/demo.sh
+      - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
+      - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

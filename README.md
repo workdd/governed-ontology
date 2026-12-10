@@ -11,6 +11,8 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 
+**[Live demo](https://workdd.github.io/governed-ontology/)**: the access and time scenarios in the dashboard, built from a real PostgreSQL by CI.
+
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
 
 ## Compared with NVIDIA Auto Ontology
@@ -77,21 +79,44 @@ The five-minute walkthrough with a synthetic shop database is in the [guide](htt
 
 ## See it in the dashboard
 
-`examples/shop/demo.sh` sets up the synthetic shop on a fresh database, loads it on 2026-01-01, moves customer Cyd from north to south and adds an order, loads again on 2026-02-01, and opens the dashboard. Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot.
+**Live demo: [workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**, a static copy that CI rebuilds from `examples/shop/demo.sh` on a fresh PostgreSQL with AGE. Every answer on it came from the database; roles and times are fixed per scenario. Run the script yourself to change them.
+
+The demo loads the synthetic shop four times, one change each month:
+
+| Load | Change in the source |
+| --- | --- |
+| 2026-01-01 | first load |
+| 2026-02-01 | customer Cyd moves from north to south; Ada places order 103 |
+| 2026-03-01 | Brook's order 101 is cancelled: it and its payment are deleted |
+| 2026-04-01 | Ada is renamed "Ada L." |
+
+Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live.
 
 **Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada, sales_south sees Brook and Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
 
-**Valid time (`as_of`).** In January Cyd is in sales_north's view; from February in sales_south's.
+**Valid time (`as_of`): a customer changes region.** In January Cyd is in sales_north's view; from February in sales_south's. The row ACL is checked against the version of that time.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></a></p>
 
-**Transaction time (`known_at`).** The same question about 2026-02-15, as the graph stood before the February load ran and now: a report made before that load showed Cyd and no order 103.
+**Valid time: one role, four months.** sales_south's orders in the middle of each month: Brook's order 101 in January, Cyd's order 102 joins in February, order 101 is gone from March.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Two columns: before the February load sales_north sees Cyd and order 102; now it sees Ada's order 103 instead" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="Four columns, January to April, for sales_south: order 101 and then 102, then only 102" width="100%"></a></p>
 
-The dashboard, its scenario file and the ontology diagram: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
+**Valid time: a deleted row stays in the past.** Deleting order 101 and its payment from the source closes their versions instead of erasing them: as of February finance still sees both, as of March they are gone.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="Two columns for finance: in February payments 1000 and 1001 point to orders 100 and 101; in March only 1000 and 100 remain" width="100%"></a></p>
+
+**Valid time: a property changes.** The April load writes a new version of the same customer: as of March the old name answers, as of April the new one.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="Two columns for sales_north: Ada in March, Ada L. in April, with the same orders" width="100%"></a></p>
+
+**Transaction time (`known_at`).** The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Each column reproduces what a report run at that moment showed.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada and Cyd's order 102; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
+
+The dashboard, its scenario file, the ontology diagram and the static export: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
 
 ## Access and versions at a glance
 

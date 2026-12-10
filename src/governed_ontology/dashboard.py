@@ -23,6 +23,7 @@ import re
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -372,6 +373,39 @@ class Data:
 
 def page() -> bytes:
     return resources.files("governed_ontology").joinpath("dashboard.html").read_bytes()
+
+
+def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list[str]:
+    """Write the page and every answer it asks for into OUT, for a static host such as GitHub Pages.
+
+    The answers are fixed: the page reads data/<name>.json instead of the API, hides View as,
+    As of and Query, and shows each scenario as it was when exported.
+    """
+    data = Data(dsn, graph, load_scenarios(scenarios) if scenarios else None)
+    sc = data.scenarios()
+    # in the order the scenarios first use them, so View as opens on the first scenario's role
+    roles = list(dict.fromkeys(r["role"] for s in sc["scenarios"] for r in s["runs"] if r.get("role"))) or None
+    files: dict[str, Any] = {"overview": data.overview(), "versions": data.versions(), "history": data.history(),
+                             "matrix": data.matrix(roles), "matrix-audit": data.matrix(roles, with_audit=True),
+                             "scenarios": sc}
+    for role in roles or []:  # the page's View as offers exactly these roles
+        files[f"overview-{role}"] = data.overview(role)
+        files[f"history-{role}"] = data.history(role)
+    files["static"] = {"roles": roles or []}
+    vs = [v["version"] for v in files["versions"]["versions"]]
+    for a in vs:
+        for b in vs:
+            files[f"diff-{a}-{b}"] = data.diff(a, b)
+    for i, s in enumerate(sc["scenarios"]):
+        files[f"compare-{i}"] = data.compare(s["cypher"], s["columns"], s["runs"], s["labels"])
+    root = Path(out)
+    (root / "data").mkdir(parents=True, exist_ok=True)
+    for name, obj in files.items():
+        (root / "data" / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, default=str))
+    html = page().decode()
+    assert '<html lang="en">' in html
+    (root / "index.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-static="1">', 1))
+    return ["index.html", *(f"data/{n}.json" for n in files)]
 
 
 def make_handler(data: Data, port: int):

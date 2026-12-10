@@ -22,28 +22,45 @@ def main() -> None:
         for label, res in runs.items():
             print(f"  {label}: {res}")
 
+    def names(title, label, col=0):
+        return [r[col] for r in got[title][label]]
+
     access = got["Access: who sees which orders"]
-    assert [r[0] for r in access["sales_north"]] == ["Ada", "Ada"], access
-    assert [r[0] for r in access["sales_south"]] == ["Brook", "Cyd"], access
+    assert names("Access: who sees which orders", "sales_north") == ["Ada L.", "Ada L."], access
+    assert names("Access: who sees which orders", "sales_south") == ["Cyd"], access
     assert access["finance"] == [], access
     assert "permission denied" in access["support"], access
 
-    valid = got["Valid time: as_of"]
-    assert [r[0] for r in valid["sales_north, January"]] == ["Ada", "Cyd"], valid
-    assert [r[0] for r in valid["sales_north, February"]] == ["Ada"], valid
-    assert [r[0] for r in valid["sales_south, January"]] == ["Brook"], valid
-    assert [r[0] for r in valid["sales_south, February"]] == ["Brook", "Cyd"], valid
+    region = "Valid time: a customer changes region"
+    assert names(region, "sales_north, January") == ["Ada", "Cyd"]
+    assert names(region, "sales_north, February") == ["Ada"]
+    assert names(region, "sales_south, January") == ["Brook"]
+    assert names(region, "sales_south, February") == ["Brook", "Cyd"]
 
-    known = got["Transaction time: known_at"]
-    assert sorted(r[2] for r in known["before the February load"]) == ["100", "102"], known
-    assert sorted(r[2] for r in known["now"]) == ["100", "103"], known
+    months = "Valid time: one role, four months"
+    assert [names(months, m, 2) for m in ("January", "February", "March", "April")] == \
+        [["101"], ["101", "102"], ["102"], ["102"]], got[months]
+
+    deleted = "Valid time: a deleted row stays in the past"
+    assert names(deleted, "finance, February") == ["100", "101"], got[deleted]
+    assert names(deleted, "finance, March") == ["100"], got[deleted]
+
+    renamed = "Valid time: a property changes"
+    assert set(names(renamed, "sales_north, March")) == {"Ada"}, got[renamed]
+    assert set(names(renamed, "sales_north, April")) == {"Ada L."}, got[renamed]
+
+    known = "Transaction time: what a report showed"
+    assert got[known]["before the February load"] == [("Ada", "north", "100"), ("Cyd", "north", "102")], got[known]
+    assert got[known]["before the April load"] == [("Ada", "north", "100"), ("Ada", "north", "103")], got[known]
+    assert got[known]["now"] == [("Ada L.", "north", "100"), ("Ada L.", "north", "103")], got[known]
+
     # the drawn graphs agree: who sees which customer, and Cyd's region over time
     def customers(title, label):
         return sorted((v["text"], v["group"]) for v in drawn[title][label]["vertices"] if v["label"] == "Customers")
-    assert customers("Access: who sees which orders", "sales_north") == [("Ada", "north")]
+    assert customers("Access: who sees which orders", "sales_north") == [("Ada L.", "north")]
     assert [x["label"] for x in drawn["Access: who sees which orders"]["support"]["denied"]] == ["Orders"]
-    assert ("Cyd", "north") in customers("Valid time: as_of", "sales_north, January")
-    assert ("Cyd", "south") in customers("Valid time: as_of", "sales_south, February")
+    assert ("Cyd", "north") in customers(region, "sales_north, January")
+    assert ("Cyd", "south") in customers(region, "sales_south, February")
     print("demo scenarios ok")
 
 

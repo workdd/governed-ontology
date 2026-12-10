@@ -176,6 +176,8 @@
 
 <script>
 const H = { "X-Governed-Ontology": "1" };
+// A static copy (dashboard --export) reads fixed answers from data/<name>.json instead of the API.
+const STATIC = document.documentElement.dataset.static === "1";
 const $ = (id) => document.getElementById(id);
 const state = { versions: [] };
 
@@ -197,6 +199,15 @@ function params() {
   return p;
 }
 async function get(path, p) {
+  if (STATIC) {
+    const base = path.replace("/api/", ""), role = p && p.get("role");
+    const name = base + (base === "diff" ? `-${p.get("from")}-${p.get("to")}`
+                 : base === "matrix" && p.get("audit") ? "-audit"
+                 : role && (base === "overview" || base === "history") ? "-" + role : "");
+    const res = await fetch(`data/${name}.json`);
+    if (!res.ok) throw new Error("Not in this static copy");
+    return res.json();
+  }
   const res = await fetch(path + (p && [...p].length ? "?" + p : ""), { headers: H });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error || res.statusText);
@@ -357,6 +368,7 @@ async function history() {
 async function query() {
   $("qnote").textContent = "running";
   try {
+    if (STATIC) throw new Error("This is a static copy. Run governed-ontology dashboard on your own database to query.");
     const body = { cypher: $("cypher").value, columns: $("columns").value,
                    as_of: $("asof").value || null, role: $("role").value || null,
                    known_at: $("knownat").value || null };
@@ -540,7 +552,7 @@ async function runScenario() {
   const gen = state.scGen = (state.scGen || 0) + 1;  // a slower earlier request must not overwrite this one
   $("sc-note").textContent = "running";
   try {
-    const res = await fetch("/api/compare", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
+    const res = STATIC ? await fetch(`data/compare-${state.sc}.json`) : await fetch("/api/compare", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
       body: JSON.stringify({ cypher: $("sc-cypher").value, columns: $("sc-columns").value, runs: sc.runs,
                              labels: sc.labels || [] }) });
     const out = await res.json();
@@ -584,8 +596,30 @@ $("run-audit").onclick = () => matrix(true);
 $("run-diff").onclick = diff;
 $("run-query").onclick = query;
 $("sc-run").onclick = runScenario;
-refresh();
-scenarios();
+async function start() {
+  if (STATIC) {  // View as offers the exported roles; times are fixed
+    const roles = (await (await fetch("data/static.json")).json()).roles;
+    $("role").replaceChildren(...roles.map(r => el("option", { value: r }, r)));
+    for (const id of ["asof", "knownat", "now", "refresh"]) {
+      const e = $(id); (e.tagName === "INPUT" ? e.parentElement : e).style.display = "none";
+    }
+  }
+  refresh();
+  scenarios();
+}
+if (STATIC) {
+  for (const id of ["sc-run", "run-matrix", "run-query"]) $(id).hidden = true;
+  for (const id of ["sc-cypher", "sc-columns", "cypher", "columns", "mroles"]) $(id).readOnly = true;
+  $("rls-warn").hidden = true;
+  document.querySelector("#scenarios .sub").textContent = "One query, run side by side under different roles and " +
+    "times. PostgreSQL applied the grants, row ACLs and time filters; each column shows the settings it ran with.";
+  document.querySelector("main").prepend(el("div", { class: "card", style: "margin-bottom:16px" },
+    el("b", {}, "Static copy of the shop demo. "),
+    "Built by CI from examples/shop/demo.sh on a fresh PostgreSQL with Apache AGE; every answer here came from the database. ",
+    "View as offers the roles the scenarios use; times are fixed per scenario. To change them, run the demo yourself: ",
+    el("a", { href: "https://github.com/workdd/governed-ontology/blob/main/examples/shop/demo.sh" }, "demo.sh"), "."));
+}
+start();
 </script>
 </body>
 </html>

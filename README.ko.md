@@ -11,6 +11,8 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 
+**[라이브 데모](https://workdd.github.io/governed-ontology/)**: 권한과 시점 시나리오를 대시보드로 봅니다. CI 가 실제 PostgreSQL 에서 만듭니다.
+
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
 
 ## NVIDIA Auto Ontology 와 비교
@@ -77,21 +79,44 @@ governed-ontology audit --graph shopgraph                                       
 
 ## 대시보드로 보기
 
-`examples/shop/demo.sh` 는 빈 데이터베이스에 합성 쇼핑몰을 만들고, 2026-01-01 에 적재한 뒤 고객 Cyd 를 north 에서 south 로 옮기고 주문을 하나 더해 2026-02-01 에 다시 적재하고, 대시보드를 엽니다. 시나리오마다 같은 쿼리를 칸별로 나란히 실행합니다. 칸마다 그 역할이 그 시점에 볼 수 있는 그래프를 그리고, 흐린 노드는 볼 수 없는 것입니다.
+**라이브 데모: [workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)**. CI 가 빈 PostgreSQL 과 AGE 에서 `examples/shop/demo.sh` 를 실행해 다시 만드는 정적 사본입니다. 화면의 답은 모두 데이터베이스가 낸 것이고, 역할과 시점은 시나리오마다 고정돼 있습니다. 바꿔 보려면 스크립트를 직접 실행하세요.
+
+데모는 합성 쇼핑몰을 한 달에 한 번씩, 네 번 적재합니다.
+
+| 적재 | 원본의 변경 |
+| --- | --- |
+| 2026-01-01 | 첫 적재 |
+| 2026-02-01 | 고객 Cyd 가 north 에서 south 로 옮기고, Ada 가 주문 103 을 넣음 |
+| 2026-03-01 | Brook 의 주문 101 취소: 주문과 결제를 원본에서 삭제 |
+| 2026-04-01 | Ada 의 이름을 "Ada L." 로 변경 |
+
+시나리오마다 같은 쿼리를 칸별로 나란히 실행합니다. 칸마다 그 역할이 그 시점에 볼 수 있는 그래프를 그리고, 흐린 노드는 볼 수 없는 것입니다. 그림을 누르면 라이브 데모의 해당 시나리오가 열립니다.
 
 **권한.** sales_north 와 sales_south 는 자기 지역 고객만 봅니다. Orders 에는 행 ACL 이 없어 주문은 모두 보이지만, 엣지는 볼 수 있는 고객으로 가는 것만 보입니다. finance 는 Orders 와 Customers 권한이 있지만 행 ACL 이 고객과 그 고객으로 가는 엣지를 모두 숨깁니다. support 는 Orders 권한이 없어 거부됩니다.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="네 칸: sales_north 는 Ada, sales_south 는 Brook 과 Cyd 를 보고, finance 는 주문만 보며, support 는 Orders 가 거부된다" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="네 칸: sales_north 는 Ada L., sales_south 는 Cyd 를 보고, finance 는 주문만 보며, support 는 Orders 가 거부된다" width="100%"></a></p>
 
-**유효 시점 (`as_of`).** 1월에는 Cyd 가 sales_north 에게 보이고, 2월부터는 sales_south 에게 보입니다.
+**유효 시점 (`as_of`): 고객의 지역이 바뀜.** 1월에는 Cyd 가 sales_north 에게 보이고, 2월부터는 sales_south 에게 보입니다. 행 ACL 도 그 시점의 버전으로 검사합니다.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="네 칸: sales_north 와 sales_south 의 1월과 2월, Cyd 가 north 칸에서 south 칸으로 옮겨 간다" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="네 칸: sales_north 와 sales_south 의 1월과 2월, Cyd 가 north 칸에서 south 칸으로 옮겨 간다" width="100%"></a></p>
 
-**적재 시점 (`known_at`).** 2026-02-15 기준의 같은 질문을, 2월 적재가 돌기 전 그래프와 지금 그래프에 묻습니다. 그 적재 전에 만든 보고서에는 Cyd 가 있고 주문 103 은 없었습니다.
+**유효 시점: 한 역할의 넉 달.** 매달 중순 sales_south 가 보는 주문입니다. 1월에는 Brook 의 주문 101, 2월에는 Cyd 의 주문 102 가 더해지고, 3월부터 주문 101 이 사라집니다.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="두 칸: 2월 적재 전에는 sales_north 가 Cyd 와 주문 102 를 보고, 지금은 대신 Ada 의 주문 103 을 본다" width="100%"></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="sales_south 의 1월부터 4월까지 네 칸: 주문 101, 이어서 102, 그 뒤로는 102 만" width="100%"></a></p>
 
-대시보드, 시나리오 파일, 온톨로지 구조도: [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)
+**유효 시점: 삭제한 행도 과거에는 남음.** 원본에서 주문 101 과 결제를 지우면 적재가 그 버전을 지우지 않고 닫습니다. 2월 기준으로는 finance 가 둘 다 보고, 3월 기준으로는 사라집니다.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="finance 의 두 칸: 2월에는 결제 1000, 1001 이 주문 100, 101 로 연결되고, 3월에는 1000 과 100 만 남는다" width="100%"></a></p>
+
+**유효 시점: 속성이 바뀜.** 4월 적재가 같은 고객의 새 버전을 씁니다. 3월 기준으로는 옛 이름이, 4월 기준으로는 새 이름이 나옵니다.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="sales_north 의 두 칸: 주문은 같고, 3월에는 Ada, 4월에는 Ada L." width="100%"></a></p>
+
+**적재 시점 (`known_at`).** sales_north 의 현재 주문이라는 같은 질문을, 2월 적재 전 그래프, 4월 적재 전 그래프, 지금 그래프에 묻습니다. 칸마다 그때 실행한 보고서가 보여 준 결과를 그대로 재현합니다.
+
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="세 칸: 2월 전에는 Ada 와 Cyd 의 주문 102, 4월 전에는 Ada 의 주문 100 과 103, 지금은 같은 주문이 Ada L. 이름으로 보인다" width="100%"></a></p>
+
+대시보드, 시나리오 파일, 온톨로지 구조도, 정적 사본 만들기: [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)
 
 ## 접근 권한과 버전 한눈에 보기
 
