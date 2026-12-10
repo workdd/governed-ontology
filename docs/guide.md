@@ -5,7 +5,7 @@ The full walkthrough and reference. Back to the [README](../README.md).
 ## Try it in five minutes
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install governed-ontology
 
 docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
@@ -212,7 +212,7 @@ One page, read-only, served on the loopback interface only. Every number is quer
 `governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
 
 ```bash
-pip install "governed-ontology[mcp] @ git+https://github.com/workdd/governed-ontology"
+pip install "governed-ontology[mcp]"
 
 # Claude Code
 claude mcp add shopgraph -e ONTOLOGY_DSN="postgresql://nina:secret@localhost:5432/app" \
