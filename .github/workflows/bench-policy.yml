@@ -1,0 +1,29 @@
+name: bench-policy
+# EXPLAIN ANALYZE of a row-filtered reader's queries (issue #34); the output goes to the job summary.
+on:
+  workflow_dispatch:
+    inputs:
+      customers:
+        description: Customers (orders are five times as many)
+        default: "2000"
+  pull_request:
+    paths: [bench/policy_explain.py, src/governed_ontology/policy.py]
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    services:
+      age:
+        image: apache/age:release_PG16_1.6.0
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - shell: bash  # with pipefail, so a failing benchmark fails the step despite tee
+        run: |
+          sleep 3
+          psql postgresql://postgres:test@localhost:5432/postgres -c "CREATE EXTENSION IF NOT EXISTS age"
+          uv run python bench/policy_explain.py postgresql://postgres:test@localhost:5432/postgres "${{ inputs.customers || '2000' }}" | tee -a "$GITHUB_STEP_SUMMARY"
