@@ -218,7 +218,7 @@ A reader is any role that is none of the above. It may run any SQL and any Cyphe
 | Walk a path through hidden vertices, or read graph stats | `age_vle` and the stats functions are denied | `test_variable_length_paths_are_denied_for_untrusted_roles`, `test_global_graph_stats_are_denied_for_untrusted_roles` |
 | Shadow `pg_has_role` or `nullif` with a function of its own | The policy helpers pin `search_path` | `test_search_path_shadowing_cannot_bypass_row_acl` |
 | Keep access the spec took away, or a grant made by hand | `apply` revokes it, PUBLIC included | `test_a_grant_made_by_hand_outside_any_spec_is_revoked`, `test_removing_a_role_from_vle_roles_revokes_it`, `test_public_grant_on_a_retired_label_is_revoked` |
-| Write to the graph | Readers get no write privileges | `audit` reports grants the spec does not list |
+| Write to the graph | `apply` grants readers no write privileges | Not checked: `audit` compares `SELECT` and `EXECUTE` grants only, so a write grant made by hand is not reported |
 | Approve its own proposal, name its own approvers, lower `min_approvals` or forge an approval | Triggers in the database reject it | `test_governance_flow`, `test_a_proposal_cannot_choose_its_own_approvers`, `test_a_proposal_cannot_lower_min_approvals`, `test_search_path_shadowing_cannot_forge_an_approval` |
 | Read who proposed or approved what | The governance tables are readable only by proposers and approvers | `test_governance_tables_are_readable_only_by_proposer_and_approvers` |
 | Read column statistics of a label | `pg_stats` returns nothing for a table under active RLS | Checked by hand on PostgreSQL 16 |
@@ -234,7 +234,7 @@ A reader is any role that is none of the above. It may run any SQL and any Cyphe
 | Every role name and who is a member of which role | `pg_roles`, `pg_auth_members` | The row ACL roles `region_north`, `region_south` |
 | Slower or faster answers depending on hidden data | Query timing | Not measured |
 
-If the existence or count of rows is itself secret, keep those rows in a separate graph or database the reader cannot connect to.
+If the existence or count of rows is itself secret, keep those rows in a separate database the reader cannot connect to. A separate graph in the same database is not enough: readers can read the AGE catalog and `pg_class` there too.
 
 ## Limits
 
