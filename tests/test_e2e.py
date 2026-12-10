@@ -235,6 +235,17 @@ def test_search_path_shadowing_cannot_bypass_row_acl(loaded):
     assert got == []
 
 
+def test_an_error_in_a_reader_where_clause_cannot_reveal_a_hidden_row(loaded):
+    """The row policy runs before the reader's own filter, so a filter that fails on a hidden value never sees it."""
+    conn, _ = loaded
+    fail_on = "WHERE 1 / (CASE WHEN c.name = '{}' THEN 0 ELSE 1 END) = 1"
+    for query in ("MATCH (c:Customers) {} RETURN c.name", "MATCH (c) {} RETURN c.name",
+                  "MATCH (o)-[e]->(c) {} RETURN e"):
+        ids(conn, "sales_north", "shopgraph", query.format(fail_on.format("Brook")))  # Brook: region south
+    with pytest.raises(psycopg.errors.DivisionByZero):  # the same filter fails on a row the role can see
+        ids(conn, "sales_north", "shopgraph", "MATCH (c:Customers) {} RETURN c.name".format(fail_on.format("Ada")))
+
+
 def test_search_path_shadowing_cannot_forge_an_approval(database):
     with db.connect(database) as conn:
         roles(conn)

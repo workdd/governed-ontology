@@ -127,6 +127,8 @@ labels:
 
 Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
 
+**Experimental.** The three LLM options are new. Their prompts were measured on BIRD through the `claude` CLI ([benchmark](../bench/README.md)), but the Anthropic SDK calls that `init` makes are tested only with a stub client, not against the live API. Review every inferred relation before you approve a spec; a refusal, an API error or an unreadable answer adds nothing.
+
 `--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
 
 Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.

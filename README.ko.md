@@ -6,12 +6,15 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/workdd/governed-ontology/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
+![Status](https://img.shields.io/badge/status-alpha-orange)
 
 **관계형 데이터베이스로 [Apache AGE](https://age.apache.org/) 위에 온톨로지 그래프를 만들고, 그 그래프를 통제합니다.** 노드마다 누가 볼 수 있는지, 특정 날짜에 그래프가 어떤 모습이었는지, 변경마다 누가 승인했는지를 관리합니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 
 **[라이브 데모](https://workdd.github.io/governed-ontology/)**: 권한과 시점 시나리오를 대시보드로 봅니다. CI 가 실제 PostgreSQL 에서 만듭니다.
+
+**상태: 알파 (0.1).** PostgreSQL 16, AGE 1.6.0 에서 검증했습니다. 읽기 역할은 어떤 형태의 Cypher 로도 숨은 행, 엣지, 경로에 닿을 수 없고, 에러를 이용해 숨은 값을 알아낼 수도 없습니다. 다만 PostgreSQL 이 모든 역할에 보여 주는 카탈로그 메타데이터, 즉 대략의 행 수, 라벨 이름, 정책 내용, 역할 이름은 보입니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 볼 수 있는 신뢰 대상입니다. `init` 의 LLM 옵션은 실험 단계입니다. 자세한 내용은 [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)에 있고, 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
 
