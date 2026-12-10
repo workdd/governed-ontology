@@ -103,6 +103,8 @@ Plain RLS on AGE label tables leaves several Cypher paths open. Measured on Post
 
 `MATCH (n)` reads the parent table `_ag_label_vertex`, where only the parent's policy applies. Variable-length paths and graph stats read AGE's global graph cache, which ignores RLS. governed-ontology generates policies for all of these, and `audit` checks the result.
 
+Upstream status: AGE master applies RLS and `SELECT` privileges to the global graph since [apache/age#2561](https://github.com/apache/age/pull/2561) (setting `age.enforce_rls_in_traversal`, on by default). No release includes it yet: 1.8.0 and earlier read the cache without RLS. Once a release ships it, revoking the path and stats functions may no longer be needed on that version; governed-ontology has not been tested against it. The parent-table case is known upstream too: AGE's own `rls_vle` regression test notes that an untyped `MATCH` scans the parent table, which the label table's policy does not filter.
+
 ## How it works
 
 ```mermaid

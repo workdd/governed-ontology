@@ -26,7 +26,7 @@ Turning on row-level security for AGE's label tables is not enough. Measured on 
 
 - **`MATCH (n)` without a label.** It reads the parent table `_ag_label_vertex`, where the label tables' policies do not apply.
 - **`MATCH ()-[e]->()`.** It reads the parent edge table, and an edge whose endpoint is hidden still returns that vertex's id.
-- **Variable-length paths and graph stats** (`[*2]`, `vertex_stats`, `age_graph_stats`). They read AGE's global graph cache, which ignores row-level security, so a path walks through hidden vertices.
+- **Variable-length paths and graph stats** (`[*2]`, `vertex_stats`, `age_graph_stats`). They read AGE's global graph cache, which ignores row-level security, so a path walks through hidden vertices. AGE master fixed this in [apache/age#2561](https://github.com/apache/age/pull/2561); no release includes it yet (1.8.0 and earlier do not).
 
 governed-ontology generates the policies that close the first two, revokes the functions behind the third, and `audit` queries the graph as each reader in the approved spec (`--role` adds others) and compares what it sees with what the spec allows. The measurements: [why the access policy is generated](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated).
 
