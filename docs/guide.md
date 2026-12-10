@@ -197,6 +197,8 @@ governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://1
 
 One page, read-only, served on the loopback interface only. Every number is queried as a database role.
 
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-ontology.png" alt="The ontology diagram in Overview: five labels and four edges with visible counts, Customers marked with its row ACL" width="80%"></p>
+
 | Section | Shows |
 | --- | --- |
 | Overview | The ontology as a diagram, each label readable or locked for the selected role; applied version, last load, and per label the rows the role can see at the selected time |
