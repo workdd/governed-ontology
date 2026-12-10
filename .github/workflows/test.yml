@@ -9,3 +9,22 @@ jobs:
       - run: docker pull apache/age:release_PG16_1.6.0
       - run: uv sync --all-extras
       - run: uv run pytest --cov=governed_ontology --cov-fail-under=80
+  demo:
+    runs-on: ubuntu-latest
+    services:
+      age:
+        image: apache/age:release_PG16_1.6.0
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      ONTOLOGY_DSN: postgresql://postgres:test@localhost:5432/postgres
+      DEMO_SERVE: "0"
+      DEMO_SCENARIOS: demo-scenarios.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync
+      - run: sleep 3 && examples/shop/demo.sh
+      - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
