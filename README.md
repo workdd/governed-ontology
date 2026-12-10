@@ -66,6 +66,24 @@ governed-ontology audit --graph shopgraph                                       
 
 The five-minute walkthrough with a synthetic shop database is in the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes).
 
+## See it in the dashboard
+
+`examples/shop/demo.sh` sets up the synthetic shop on a fresh database, loads it on 2026-01-01, moves customer Cyd from north to south and adds an order, loads again on 2026-02-01, and opens the dashboard. Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot.
+
+**Access.** sales_north and sales_south see their own region. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada, sales_south sees Brook and Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></p>
+
+**Valid time (`as_of`).** In January Cyd is in sales_north's view; from February in sales_south's.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></p>
+
+**Transaction time (`known_at`).** The same question about 2026-02-15, as the graph stood before the February load ran and now: a report made before that load showed Cyd and no order 103.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Two columns: before the February load sales_north sees Cyd and order 102; now it sees Ada's order 103 instead" width="100%"></p>
+
+The dashboard, its scenario file and the ontology diagram: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
+
 ## Access and versions at a glance
 
 **Which rows a role sees.** Every reader's Cypher read passes the same checks in PostgreSQL, whatever the query shape.

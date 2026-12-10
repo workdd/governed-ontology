@@ -68,6 +68,7 @@
   .run table { margin-top: 0; }
   .run td, .run th { padding: 4px 6px; }
   .run .tags { padding: 0 12px 6px; }
+  .run .body svg { display: block; max-width: 340px; margin: 0 auto; }
   .run .note { padding: 4px 12px 8px; font-size: 13px; }
   .run details { padding: 0 12px 8px; font-size: 12px; color: var(--muted); }
   .run details summary { cursor: pointer; }
@@ -552,7 +553,9 @@ async function runScenario() {
 async function scenarios() {
   try {
     const s = await get("/api/scenarios");
-    state.scenarios = s.scenarios; state.sc = 0;
+    // ?scenario=N opens the Nth scenario, so a link or a screenshot can point at one
+    const want = parseInt(new URLSearchParams(location.search).get("scenario") || "0", 10);
+    state.scenarios = s.scenarios; state.sc = want >= 0 && want < s.scenarios.length ? want : 0;
     if (!s.scenarios.length) { $("sc-tabs").replaceChildren(el("div", { class: "muted" }, "No applied spec yet")); return; }
     showScenario(); runScenario();
   } catch (e) { fail($("sc-runs"), e); }
