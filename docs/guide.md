@@ -122,8 +122,10 @@ labels:
 | --- | --- | --- |
 | `--naming FILE` | The `naming` section of a file you wrote, or of an earlier spec | None |
 | `--llm-naming` | Naming conventions Claude reads from the schema | One per schema |
-| `--llm` | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
 | `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
+| `--llm` (optional) | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
+
+Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10.
 
 `--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
 
@@ -170,6 +172,8 @@ A proposal is rejected when its table or columns do not exist, when the target i
 ```
 
 The LLM gets schema information only, unless `--llm-samples` is given: then up to five values per column of the table being mapped are sent too.
+
+### Judging name-less candidates (optional)
 
 Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
 

@@ -54,7 +54,8 @@ def main() -> None:
 @click.option("--threshold", default=0.95, show_default=True, help="Share of values that must exist in the target key.")
 @click.option("--min-distinct", default=3, show_default=True, help="Distinct values needed for a name-less candidate.")
 @click.option("--sample", default=10000, show_default=True, help="Distinct values checked per candidate.")
-@click.option("--llm", is_flag=True, help="Ask Claude about candidates whose names do not match (needs the llm extra).")
+@click.option("--llm", is_flag=True, help="Optional: ask Claude about candidates whose names do not match, one call each "
+                   "(needs the llm extra). On BIRD it found nothing --llm-naming missed.")
 @click.option("--llm-propose", is_flag=True,
               help="Let Claude propose relations from the schema, including to unique and composite keys; "
                    "every proposal is checked against the data (needs the llm extra).")
@@ -126,8 +127,7 @@ def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> "i
             click.echo(f"infer: naming not read ({e}); no name candidates", err=True)
             return infer_mod.Naming()
     else:
-        click.echo("infer: no naming conventions (--naming or --llm-naming), so no name candidates; "
-                   "value-only candidates need --llm", err=True)
+        click.echo("infer: no naming conventions, so no name candidates; use --llm-naming or --naming", err=True)
         return infer_mod.Naming()
     naming, dropped = naming.cleaned(tables)
     for d in dropped:
