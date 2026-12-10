@@ -18,6 +18,8 @@
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
 
+**Other graph stores: in preparation.** Only Apache AGE is supported today. Neo4j and Memgraph come next: both speak Cypher and can enforce node-level access in their Enterprise editions. SQL Server graph tables with row-level security are being investigated. [Roadmap](https://github.com/workdd/governed-ontology/issues/61)
+
 ## Why
 
 Turning on row-level security for AGE's label tables is not enough. Measured on PostgreSQL 16 with AGE 1.6.0, a role that may not see a row can still reach it through:
