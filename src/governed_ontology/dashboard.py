@@ -7,6 +7,10 @@ number on it comes from the database as a role sees it:
 * another role when the viewer picks one, through ``SET LOCAL ROLE``, which
   PostgreSQL allows only when the login is a member of that role.
 
+Scenarios run one Cypher query several times side by side, each run under its own
+role, ``as_of`` and ``known_at``, and show the settings each run used. Without a
+scenarios file they are derived from the applied spec and the load log.
+
 Nothing on the page writes. The server answers only requests addressed to the
 loopback host and JSON requests carrying its own header, so another site open in
 the same browser cannot read or drive it.
@@ -54,12 +58,58 @@ def _role(value: str | None) -> str | None:
     return value or None
 
 
+MAX_RUNS = 6
+
+
+def load_scenarios(path: str) -> list[dict[str, Any]]:
+    """Read a scenarios file: a JSON list of {title, description?, cypher, columns, runs}.
+
+    Each run is {label, role?, as_of?, known_at?}.
+    """
+    with open(path, encoding="utf-8") as f:
+        raw = json.load(f)
+    if not isinstance(raw, list):
+        raise DashboardError("a scenarios file holds a JSON list")
+    out = []
+    for i, sc in enumerate(raw):
+        if not isinstance(sc, dict) or not sc.get("title") or not sc.get("cypher") or not sc.get("runs"):
+            raise DashboardError(f"scenario {i}: needs title, cypher and runs")
+        cols = sc.get("columns") or ["result"]
+        out.append({"title": str(sc["title"]), "description": str(sc.get("description", "")),
+                    "cypher": str(sc["cypher"]), "columns": cols if isinstance(cols, list) else str(cols).split(","),
+                    "runs": [_run(r) for r in sc["runs"]][:MAX_RUNS]})
+    return out
+
+
+def _run(r: Any) -> dict[str, Any]:
+    if not isinstance(r, dict):
+        raise DashboardError("each run is an object with label, role, as_of, known_at")
+    run = {"label": str(r.get("label") or r.get("role") or "login"), "role": _role(r.get("role")),
+           "as_of": r.get("as_of") or None, "known_at": r.get("known_at") or None}
+    for k in ("as_of", "known_at"):
+        if run[k]:
+            _ts(run[k])
+    return run
+
+
+def settings(run: dict[str, Any]) -> list[str]:
+    """The statements a run executes before its query, as the page shows them."""
+    out = ["SET TRANSACTION READ ONLY;"]
+    if run.get("role"):
+        out.append(f"SET LOCAL ROLE {run['role']};")
+    for k in ("as_of", "known_at"):
+        if run.get(k):
+            out.append(f"SET LOCAL governed_ontology.{k} = '{run[k]}';")
+    return out
+
+
 class Data:
     """What the page shows. Each method opens its own short connection."""
 
-    def __init__(self, dsn: str, graph: str):
+    def __init__(self, dsn: str, graph: str, scenarios: list[dict[str, Any]] | None = None):
         self.dsn, self.graph = dsn, graph
         self.tools = Tools(dsn, graph)
+        self._scenarios = scenarios
 
     def _spec(self, conn) -> Spec | None:
         try:
@@ -190,11 +240,65 @@ class Data:
         return _json({"loads": [dict(zip(keys, r)) for r in loads], "series": series,
                       "viewing_as": role})
 
-    def query(self, cypher: str, as_of: str | None, role: str | None, columns: list[str] | None) -> dict[str, Any]:
+    def query(self, cypher: str, as_of: str | None, role: str | None, columns: list[str] | None,
+              known_at: str | None = None) -> dict[str, Any]:
         try:
-            return self.tools.query(cypher, columns, as_of or None, 200, role=_role(role))
+            return self.tools.query(cypher, columns, as_of or None, 200, role=_role(role), known_at=known_at or None)
         except ToolError as e:
             raise DashboardError(str(e)) from e
+
+    def compare(self, cypher: str, columns: list[str] | None, runs: list[Any]) -> dict[str, Any]:
+        """The same query once per run; a run that is denied shows its error instead of rows."""
+        if not runs:
+            raise DashboardError("give at least one run")
+        out = []
+        for run in [_run(r) for r in runs][:MAX_RUNS]:
+            res: dict[str, Any] = {**run, "settings": settings(run)}
+            try:
+                q = self.tools.query(cypher, columns, run["as_of"], 50, role=run["role"], known_at=run["known_at"])
+                res.update(rows=q["rows"], truncated=q.get("truncated", False))
+            except ToolError as e:
+                res["error"] = str(e)
+            out.append(res)
+        return {"runs": out}
+
+    def scenarios(self) -> dict[str, Any]:
+        if self._scenarios is not None:
+            return {"source": "file", "scenarios": self._scenarios}
+        return {"source": "derived", "scenarios": self._derived()}
+
+    def _derived(self) -> list[dict[str, Any]]:
+        """Scenarios from the applied spec and the load log, for a graph without a scenarios file."""
+        with db.connect(self.dsn) as conn:
+            spec = self._spec(conn)
+            try:
+                loads = conn.execute("SELECT as_of, loaded_at FROM governed_ontology.load_log "
+                                     "WHERE graph = %s ORDER BY as_of", (self.graph,)).fetchall()
+            except psycopg.Error:
+                loads = []
+        if spec is None:
+            return []
+        readers = sorted({r for l in spec.labels.values() for r in l.readers})
+        count = "MATCH (n) RETURN labels(n), count(*)"
+        out = [{"title": "Access by role", "cypher": count, "columns": ["label", "n"],
+                "description": "The same query as each reader of the applied spec. Grants decide which labels "
+                               "a role may read, row ACLs which rows.",
+                "runs": [{"label": r, "role": r, "as_of": None, "known_at": None} for r in readers][:MAX_RUNS]}]
+        if readers and loads:
+            role = readers[0]
+            out.append({"title": "Valid time (as_of)", "cypher": count, "columns": ["label", "n"],
+                        "description": f"As {role}, the graph as it was at each load's valid time.",
+                        "runs": [{"label": f"as of {t.date()}", "role": role, "as_of": t.isoformat(), "known_at": None}
+                                 for t, _ in loads][-MAX_RUNS:]})
+            last = loads[-1][0].isoformat()
+            runs = [{"label": f"known before the {t.date()} load", "role": role, "as_of": last,
+                     "known_at": at.isoformat()} for t, at in loads[1:]][-(MAX_RUNS - 1):]
+            runs.append({"label": "known now", "role": role, "as_of": last, "known_at": None})
+            out.append({"title": "Transaction time (known_at)", "cypher": count, "columns": ["label", "n"],
+                        "description": f"As {role}, valid time {loads[-1][0].date()}, as the graph stood before "
+                                       "each later load ran and now.",
+                        "runs": runs})
+        return out
 
 
 def page() -> bytes:
@@ -255,6 +359,8 @@ def make_handler(data: Data, port: int):
                     out = data.diff(int(q["from"]), int(q["to"]))
                 elif u.path == "/api/history":
                     out = data.history(q.get("role"))
+                elif u.path == "/api/scenarios":
+                    out = data.scenarios()
                 else:
                     self._json(404, {"error": "not found"})
                     return
@@ -265,22 +371,29 @@ def make_handler(data: Data, port: int):
         def do_POST(self):
             if not self._guard(api=True):
                 return
-            if urlparse(self.path).path != "/api/query":
+            path = urlparse(self.path).path
+            if path not in ("/api/query", "/api/compare"):
                 self._json(404, {"error": "not found"})
                 return
             try:
                 n = min(int(self.headers.get("Content-Length", 0)), 100_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
-                cols = [c.strip() for c in (body.get("columns") or "").split(",") if c.strip()] or None
-                self._json(200, data.query(body.get("cypher", ""), body.get("as_of"), body.get("role"), cols))
+                cols = body.get("columns") or ""
+                cols = [c.strip() for c in (cols if isinstance(cols, list) else cols.split(",")) if c.strip()] or None
+                if path == "/api/compare":
+                    self._json(200, data.compare(body.get("cypher", ""), cols, body.get("runs") or []))
+                else:
+                    self._json(200, data.query(body.get("cypher", ""), body.get("as_of"), body.get("role"), cols,
+                                               body.get("known_at")))
             except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
 
     return Handler
 
 
-def serve(dsn: str, graph: str, port: int = 8765) -> ThreadingHTTPServer:
+def serve(dsn: str, graph: str, port: int = 8765, scenarios: str | None = None) -> ThreadingHTTPServer:
+    loaded = load_scenarios(scenarios) if scenarios else None
     server = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
     # build the handler after binding, so port 0 (any free port) gets the right Host check
-    server.RequestHandlerClass = make_handler(Data(dsn, graph), server.server_address[1])
+    server.RequestHandlerClass = make_handler(Data(dsn, graph, loaded), server.server_address[1])
     return server

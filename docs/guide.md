@@ -200,10 +200,15 @@ One page, read-only, served on the loopback interface only. Every number is quer
 | Section | Shows |
 | --- | --- |
 | Overview | Applied version, last load, and per label the rows the selected role can see at the selected time |
+| Scenarios | One query run side by side under several roles, `as_of` and `known_at` values, each column with the settings it ran under and its rows or its permission error |
 | Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
 | Time | Each load and how many vertices the selected role could see as of it |
-| Query | Read-only Cypher as the selected role and time |
+| Query | Read-only Cypher as the selected role, As of and Known at |
+
+Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, runs: [{label, role, as_of, known_at}]}`. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
+
+To see all of this on the synthetic shop in one command, on a fresh database: `examples/shop/demo.sh`. It applies the shop, loads it on 2026-01-01, moves customer Cyd from north to south and adds an order, loads again on 2026-02-01, and opens the dashboard with three scenarios: access by role, valid time and transaction time.
 
 **View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 

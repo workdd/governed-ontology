@@ -96,3 +96,68 @@ def test_http_guards(running):
     status, body = call(running + "/api/query", {"X-Governed-Ontology": "1"},
                         json.dumps({"cypher": "MATCH (n) DELETE n"}).encode())
     assert status == 400 and b"only read" in body
+
+
+def test_compare_runs_one_query_per_role_and_time(served):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    runs = d.compare("MATCH (c:Customers) RETURN c.name", None, [
+        {"label": "north now", "role": "sales_north"},
+        {"label": "north in January", "role": "sales_north", "as_of": "2026-01-15"},
+        {"label": "known before any load", "role": "sales_north", "known_at": "2000-01-01"},
+        {"role": "finance"},
+    ])["runs"]
+    by = {r["label"]: r for r in runs}
+    assert sorted(x["result"] for x in by["north now"]["rows"]) == ["Ada L.", "Cyd"]
+    assert sorted(x["result"] for x in by["north in January"]["rows"]) == ["Ada", "Cyd"]
+    assert by["known before any load"]["rows"] == []
+    assert by["finance"]["rows"] == []  # granted Customers, but in no region role
+    assert "SET LOCAL ROLE sales_north;" in by["north in January"]["settings"]
+    assert "SET LOCAL governed_ontology.as_of = '2026-01-15';" in by["north in January"]["settings"]
+    denied = d.compare("MATCH (p:Payments) RETURN p", None, [{"role": "sales_north"}])["runs"][0]
+    assert "permission denied" in denied["error"]
+    with pytest.raises(DashboardError, match="identifier"):
+        d.compare("MATCH (n) RETURN n", None, [{"role": "x; DROP"}])
+    with pytest.raises(DashboardError, match="at least one"):
+        d.compare("MATCH (n) RETURN n", None, [])
+
+
+def test_derived_scenarios_follow_the_spec_and_the_load_log(served):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    s = d.scenarios()
+    assert s["source"] == "derived"
+    by = {sc["title"]: sc for sc in s["scenarios"]}
+    assert {r["role"] for r in by["Access by role"]["runs"]} >= {"sales", "support", "finance"}
+    assert [r["as_of"][:10] for r in by["Valid time (as_of)"]["runs"]] == ["2026-01-01", "2026-02-01"]
+    known = by["Transaction time (known_at)"]["runs"]
+    assert [r["label"] for r in known] == ["known before the 2026-02-01 load", "known now"]
+    for sc in s["scenarios"]:  # every derived scenario runs
+        assert all("rows" in r or "error" in r for r in d.compare(sc["cypher"], sc["columns"], sc["runs"])["runs"])
+
+
+def test_scenarios_file(served, tmp_path):  # noqa: F811
+    from governed_ontology.dashboard import load_scenarios
+    f = tmp_path / "s.json"
+    f.write_text(json.dumps([{"title": "t", "cypher": "MATCH (c:Customers) RETURN c.name",
+                              "runs": [{"label": "n", "role": "sales_north", "as_of": "2026-01-15"}]}]))
+    sc = load_scenarios(str(f))
+    assert sc[0]["columns"] == ["result"] and sc[0]["runs"][0]["role"] == "sales_north"
+    assert Data(served["admin"], "shopgraph", sc).scenarios() == {"source": "file", "scenarios": sc}
+    for bad in ([{"title": "t"}], {"title": "t"}, [{"title": "t", "cypher": "x", "runs": [{"as_of": "soon"}]}]):
+        f.write_text(json.dumps(bad))
+        with pytest.raises(DashboardError):
+            load_scenarios(str(f))
+
+
+def test_http_scenarios_and_compare(running):
+    h = {"X-Governed-Ontology": "1", "Content-Type": "application/json"}
+    status, body = call(running + "/api/scenarios", h)
+    assert status == 200 and json.loads(body)["scenarios"]
+    status, body = call(running + "/api/compare", h, json.dumps({
+        "cypher": "MATCH (c:Customers) RETURN c.name, c.region", "columns": "name, region",
+        "runs": [{"role": "sales_north"}, {"role": "support", "known_at": "2026-01-15"}]}).encode())
+    runs = json.loads(body)["runs"]
+    assert status == 200 and len(runs[0]["rows"]) == 2 and set(runs[0]["rows"][0]) == {"name", "region"}
+    status, body = call(running + "/api/query", h, json.dumps({
+        "cypher": "MATCH (c:Customers) RETURN c.name", "role": "sales_north", "known_at": "2000-01-01"}).encode())
+    assert status == 200 and json.loads(body)["rows"] == []
+    assert call(running + "/api/compare", h, b"not json")[0] == 400
