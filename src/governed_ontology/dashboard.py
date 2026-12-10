@@ -60,6 +60,7 @@ def _role(value: str | None) -> str | None:
 
 MAX_RUNS = 6
 MAX_DRAW = 40  # vertices per label drawn in a scenario column
+MAX_EDGES = 400  # edges per edge label among the drawn vertices
 
 
 def load_scenarios(path: str) -> list[dict[str, Any]]:
@@ -280,36 +281,51 @@ class Data:
     def _graph(self, spec: Spec, labels: list[str], run: dict[str, Any]) -> dict[str, Any]:
         """Vertices of the labels and edges between them that the run can see, keyed by source key."""
         def ask(cypher: str, cols: list[str]) -> list[dict[str, Any]]:
-            return self.tools.query(cypher, cols, run["as_of"], MAX_DRAW, role=run["role"],
+            # the LIMIT in the query keeps the database from sending more than is drawn
+            return self.tools.query(cypher, cols, run["as_of"], MAX_EDGES + 1, role=run["role"],
                                     known_at=run["known_at"])["rows"]
 
+        def cypher_list(values: list[str]) -> str:
+            return "[" + ", ".join("'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'" for v in values) + "]"
+
         names = [l for l in labels if l in spec.labels and not spec.labels[l].is_edge]
-        vertices, edges, denied = [], [], []
+        vertices, edges, denied, truncated = [], [], [], []
+        kept: dict[str, list[str]] = {}
         for name in names:
             lab = spec.labels[name]
             group = lab.row_acl.column if lab.row_acl else None
             try:
-                rows = ask(f"MATCH (n:{name}) RETURN properties(n)", ["p"])
+                rows = ask(f"MATCH (n:{name}) RETURN properties(n) ORDER BY n._key LIMIT {MAX_DRAW + 1}", ["p"])
             except ToolError as e:
                 denied.append({"label": name, "reason": str(e)})
                 continue
+            if len(rows) > MAX_DRAW:  # a sample: a missing vertex may be visible, only not drawn
+                truncated.append(name)
+                rows = rows[:MAX_DRAW]
+            kept[name] = []
             for r in rows:
                 p = r["p"] if isinstance(r["p"], dict) else {}
                 shown = {k: v for k, v in p.items() if not k.startswith("_")}
+                kept[name].append(str(p.get("_key")))
                 vertices.append({"label": name, "key": str(p.get("_key")),
                                  "text": str(shown.get("name") or shown.get("title")
                                              or (f"#{shown['id']}" if "id" in shown else p.get("_key"))),
                                  "group": shown.get(group) if group else None, "properties": shown})
         for e in spec.edges():
-            if e.from_label in names and e.to_label in names:
-                try:
-                    rows = ask(f"MATCH (a:{e.from_label})-[:{e.name}]->(b:{e.to_label}) RETURN a._key, b._key",
+            if e.from_label in kept and e.to_label in kept and kept[e.from_label] and kept[e.to_label]:
+                try:  # only the edges between drawn vertices, with their own cap
+                    rows = ask(f"MATCH (a:{e.from_label})-[:{e.name}]->(b:{e.to_label}) "
+                               f"WHERE a._key IN {cypher_list(kept[e.from_label])} "
+                               f"AND b._key IN {cypher_list(kept[e.to_label])} RETURN a._key, b._key LIMIT {MAX_EDGES + 1}",
                                ["a", "b"])
                 except ToolError:
                     continue  # an endpoint label is denied: so is the edge
+                if len(rows) > MAX_EDGES:
+                    truncated.append(e.name)
+                    rows = rows[:MAX_EDGES]
                 edges += [{"label": e.name, "from": [e.from_label, str(r["a"])], "to": [e.to_label, str(r["b"])]}
                           for r in rows]
-        return {"labels": names, "vertices": vertices, "edges": edges, "denied": denied}
+        return {"labels": names, "vertices": vertices, "edges": edges, "denied": denied, "truncated": truncated}
 
     def scenarios(self) -> dict[str, Any]:
         if self._scenarios is not None:

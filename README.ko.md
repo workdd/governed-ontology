@@ -70,7 +70,7 @@ governed-ontology audit --graph shopgraph                                       
 
 `examples/shop/demo.sh` 는 빈 데이터베이스에 합성 쇼핑몰을 만들고, 2026-01-01 에 적재한 뒤 고객 Cyd 를 north 에서 south 로 옮기고 주문을 하나 더해 2026-02-01 에 다시 적재하고, 대시보드를 엽니다. 시나리오마다 같은 쿼리를 칸별로 나란히 실행합니다. 칸마다 그 역할이 그 시점에 볼 수 있는 그래프를 그리고, 흐린 노드는 볼 수 없는 것입니다.
 
-**권한.** sales_north 와 sales_south 는 자기 지역만 봅니다. finance 는 Orders 와 Customers 권한이 있지만 행 ACL 이 고객과 그 고객으로 가는 엣지를 모두 숨깁니다. support 는 Orders 권한이 없어 거부됩니다.
+**권한.** sales_north 와 sales_south 는 자기 지역 고객만 봅니다. Orders 에는 행 ACL 이 없어 주문은 모두 보이지만, 엣지는 볼 수 있는 고객으로 가는 것만 보입니다. finance 는 Orders 와 Customers 권한이 있지만 행 ACL 이 고객과 그 고객으로 가는 엣지를 모두 숨깁니다. support 는 Orders 권한이 없어 거부됩니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="네 칸: sales_north 는 Ada, sales_south 는 Brook 과 Cyd 를 보고, finance 는 주문만 보며, support 는 Orders 가 거부된다" width="100%"></p>
 

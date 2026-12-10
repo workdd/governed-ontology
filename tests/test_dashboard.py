@@ -182,3 +182,14 @@ def test_compare_draws_what_each_run_can_see(served):  # noqa: F811
     assert "Ada" in {v["text"] for v in runs["north in January"]["vertices"]}
     # vertices keep their source key across versions, so the page can put them in the same place
     assert {v["key"] for v in runs["north"]["vertices"]} == {v["key"] for v in runs["north in January"]["vertices"]}
+
+
+def test_drawing_samples_are_marked_and_edges_stay_among_drawn_vertices(served, monkeypatch):  # noqa: F811
+    import governed_ontology.dashboard as dash
+    monkeypatch.setattr(dash, "MAX_DRAW", 1)
+    g = Data(served["admin"], "shopgraph").compare(
+        "MATCH (c:Customers) RETURN c.name", None, [{"role": "sales_north"}], ["Orders", "Customers"])["runs"][0]["graph"]
+    assert set(g["truncated"]) == {"Orders", "Customers"}
+    drawn = {(v["label"], v["key"]) for v in g["vertices"]}
+    assert len(drawn) == 2
+    assert all(tuple(e["from"]) in drawn and tuple(e["to"]) in drawn for e in g["edges"])

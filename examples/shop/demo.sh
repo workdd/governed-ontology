@@ -50,7 +50,7 @@ customers='MATCH (c:Customers) RETURN c.name, c.region ORDER BY c.name'
 cat > "$out" <<JSON
 [
   {"title": "Access: who sees which orders",
-   "description": "Now, four roles. support has no grant on Orders and is denied. finance is granted Orders and Customers but no region role, so the row ACL hides every customer and each edge with a hidden endpoint. sales_north and sales_south see their own region only.",
+   "description": "Now, four roles. support has no grant on Orders and is denied. finance is granted Orders and Customers but no region role, so the row ACL hides every customer and each edge with a hidden endpoint. sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order but only the edges to customers they may see.",
    "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north", "role": "sales_north"}, {"label": "sales_south", "role": "sales_south"},
             {"label": "finance", "role": "finance"}, {"label": "support", "role": "support"}]},

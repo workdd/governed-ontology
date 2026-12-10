@@ -70,7 +70,7 @@ governed-ontology audit --graph shopgraph                                       
 
 `examples/shop/demo.sh` 会在一个空数据库中建立合成商店，于 2026-01-01 加载，然后把客户 Cyd 从 north 移到 south 并新增一个订单，于 2026-02-01 再次加载，最后打开仪表盘。每个场景把同一条查询并排运行；每一栏画出该角色在该时间能看到的图，淡色节点是它看不到的部分。
 
-**访问权限。** sales_north 和 sales_south 只看到自己的地区。finance 有 Orders 和 Customers 的授权，但行 ACL 隐藏了所有客户以及指向他们的边。support 没有 Orders 的授权，被拒绝。
+**访问权限。** sales_north 和 sales_south 只看到本地区的客户；Orders 没有行 ACL，所以两者都能看到所有订单，但只看到指向自己可见客户的边。finance 有 Orders 和 Customers 的授权，但行 ACL 隐藏了所有客户以及指向他们的边。support 没有 Orders 的授权，被拒绝。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="四栏：sales_north 看到 Ada，sales_south 看到 Brook 和 Cyd，finance 只看到订单，support 被拒绝访问 Orders" width="100%"></p>
 

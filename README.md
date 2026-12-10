@@ -70,7 +70,7 @@ The five-minute walkthrough with a synthetic shop database is in the [guide](htt
 
 `examples/shop/demo.sh` sets up the synthetic shop on a fresh database, loads it on 2026-01-01, moves customer Cyd from north to south and adds an order, loads again on 2026-02-01, and opens the dashboard. Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot.
 
-**Access.** sales_north and sales_south see their own region. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
+**Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada, sales_south sees Brook and Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></p>
 
