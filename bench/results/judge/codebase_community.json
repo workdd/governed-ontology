@@ -77,7 +77,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "posts",
@@ -88,7 +88,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "posts",
@@ -99,7 +99,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "posts",
@@ -110,7 +110,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "posts",
@@ -121,7 +121,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "tags",
@@ -132,7 +132,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "tags",
@@ -143,7 +143,7 @@
    "parent_columns": [
     "id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "votes",
@@ -168,7 +168,25 @@
    "method": "name_rule"
   }
  ],
- "llm_calls": 28,
- "seconds": 110.6,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}{key}",
+   "owner{table}{key}",
+   "lasteditor{table}{key}",
+   "related{table}{key}",
+   "excerpt{table}{key}",
+   "wiki{table}{key}"
+  ],
+  "aliases": {
+   "acceptedanswer": "posts",
+   "parent": "posts",
+   "post": "posts",
+   "user": "users"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 22,
+ "seconds": 96.3,
  "errors": []
 }

@@ -5,7 +5,8 @@ The full walkthrough and reference. Back to the [README](../README.md).
 ## Try it in five minutes
 
 ```bash
-pip install governed-ontology
+pip install 'governed-ontology[llm]'
+ant auth login        # or set ANTHROPIC_API_KEY; --llm-naming in step 1 asks Claude
 
 docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
@@ -20,10 +21,11 @@ psql "$ONTOLOGY_DSN" -c 'CREATE ROLE reviewer IN ROLE ontology_owner' \
 **1. Draft the ontology** from the source schema and its grants, including relations that have no foreign key:
 
 ```bash
-governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml
+governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml
 ```
 
 ```
+infer: naming (llm:claude-opus-5-5): patterns=['{table}_{key}'] prefixes=[] aliases=2
 infer: reviews.product_id -> products.id [name_rule, inclusion 100% of 2] accepted
 infer: reviews.written_by -> customers.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
 infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
@@ -114,25 +116,46 @@ labels:
 
 ## Inferring relations
 
-`init --infer` looks for columns that reference another table without a declared foreign key. Three modes, from cheapest to broadest:
+`init` can look for columns that reference another table without a declared foreign key. No naming rule is built in: name candidates come only from the schema's own naming conventions, which Claude reads or you write.
 
-| Mode | Candidates come from | LLM calls |
+| Option | Candidates come from | LLM calls |
 | --- | --- | --- |
-| `--infer` | Name rules | None |
-| `--infer --llm` | Name rules, and values contained in a key; the LLM judges the name-less ones | One per name-less candidate that passes the data check |
-| `--llm-propose` | Name rules, and relations the LLM proposes after reading the schema, to primary, unique or composite keys | One per table |
+| `--naming FILE` | The `naming` section of a file you wrote, or of an earlier spec | None |
+| `--llm-naming` | Naming conventions Claude reads from the schema | One per schema |
+| `--llm` | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
+| `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
+
+`--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
 
 Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.
 
 | Candidate | Found by | Accepted when |
 | --- | --- | --- |
-| `name_rule` | The column is named after the table: `product_id`, `productid`, `product`, `product_ref`, `product_no`, `product_code` for `products` | At least `--threshold` (default 95%) of its distinct values exist in the key |
+| `name_rule` | The column fits a pattern in `naming`, e.g. `cust_no` for `tb_customer.no` under `{table}_{key}` with the alias `cust` | At least `--threshold` (default 95%) of its distinct values exist in the key |
 | `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
 | `llm_proposed` | The LLM reads the table and a catalog of all tables (names, types, keys, comments) | As above, and the proposal's confidence is at least 0.5. The target must be a primary or unique key |
 
-### Schemas that ignore naming conventions
+### Naming conventions
 
-Name rules find `product_id -> products.id`. They do not find `tb_cmp_vm.prj_id -> tb_cmp_project.project_id`, `owner_no -> tb_user.emp_no` (a unique business key) or `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table). `--llm-propose` asks the LLM for exactly these, then the data decides:
+The `naming` section of a spec says how this schema names references. `--llm-naming` writes it, and you can edit it and pass the spec back with `--naming`:
+
+```yaml
+naming:
+  table_prefixes: [tb_cmp_, tb_]          # removed from table names: tb_cmp_project -> project
+  column_patterns: ["{table}_id", "{table}_no"]   # {table}: a stem or alias, {key}: the key column
+  aliases: {prj: tb_cmp_project, owner: tb_user}  # abbreviations and singular forms
+  by: llm:claude-opus-5-5
+```
+
+- Nothing is singularized or abbreviated by code: `customer` for `customers` must be an alias.
+- A pattern without `{table}`, such as `{key}`, matches only a key name exactly one table has, so `id` never points at every table with an `id`.
+- Patterns and aliases that cannot work on the schema (unknown placeholders, unknown tables) are dropped with a message.
+- Each `name_rule` edge records the pattern it fit in its evidence, and `diff` shows a changed `naming` as `(naming)`.
+- On a catalog of more than 300 tables, `--llm-naming` sends the full columns of a sample and the names of the rest.
+
+### Schemas that patterns cannot describe
+
+With the naming above, `prj_id -> tb_cmp_project.project_id` and `owner_no -> tb_user.emp_no` (a unique business key) are found. A pattern cannot describe `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table), nor a column whose name shares nothing with its target. `--llm-propose` asks the LLM for relations like these, then the data decides:
 
 ```bash
 governed-ontology init --schema legacy --graph legacygraph --llm-propose -o ontology.yaml
@@ -153,7 +176,7 @@ Containment alone is weak evidence: small integers such as counts or ratings fit
 ```bash
 pip install 'governed-ontology[llm]'
 ant auth login        # or set ANTHROPIC_API_KEY
-governed-ontology init --schema shop --graph shopgraph --infer --llm -o ontology.yaml
+governed-ontology init --schema shop --graph shopgraph --llm-naming --llm -o ontology.yaml
 ```
 
 By default no row values are sent: the judge gets the schema (names, types, comments) and two counts measured from the data, how many distinct values were checked and how many of them exist in the target key. Add `--llm-samples` to also send up to five example values per candidate. A refusal, an API error or an unreadable answer never accepts a candidate.
@@ -175,7 +198,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 
 | Command | What it does |
 | --- | --- |
-| `init` | Draft a spec from a source schema. `--infer` adds relations without foreign keys, `--llm` lets Claude judge name-less ones |
+| `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |

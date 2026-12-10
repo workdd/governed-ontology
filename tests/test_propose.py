@@ -7,7 +7,7 @@ import pytest
 
 from governed_ontology import db, governance, infer, introspect, loader
 from governed_ontology.cli import apply_spec
-from governed_ontology.infer import Options, Proposal, check_proposal
+from governed_ontology.infer import Naming, Options, Proposal, check_proposal
 from governed_ontology.judge import ClaudeProposer, propose_prompt
 
 LEGACY = """
@@ -71,12 +71,23 @@ def found(cands):
 
 
 @pytest.mark.integration
-def test_rules_alone_miss_unconventional_names(legacy):
+def test_without_naming_nothing_is_found_by_name(legacy):
     with db.connect(legacy) as conn:
         tables = introspect.read_tables(conn, "legacy")
         cands = infer.infer(conn, "legacy", tables, Options())
     assert tables["tb_user"].unique_keys == [["emp_no"]]
     assert found(cands) & TRUTH == set()
+
+
+@pytest.mark.integration
+def test_naming_finds_unconventional_names(legacy):
+    naming = Naming(table_prefixes=["tb_cmp_", "tb_"], column_patterns=["{table}_id", "{table}_no"],
+                    aliases={"prj": "tb_cmp_project", "owner": "tb_user"})
+    with db.connect(legacy) as conn:
+        tables = introspect.read_tables(conn, "legacy")
+        cands = infer.infer(conn, "legacy", tables, Options(naming=naming.cleaned(tables)[0]))
+    # a composite code reference is not a naming pattern; --llm-propose finds that one
+    assert found(cands) == TRUTH - {("tb_cmp_vm", ("status_grp", "status_cd"), "tb_code", ("grp_cd", "cd"))}
 
 
 @pytest.mark.integration

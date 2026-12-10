@@ -49,7 +49,8 @@ def main() -> None:
 @click.option("--schema", default="public", show_default=True)
 @click.option("--graph", required=True)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
-@click.option("--infer", is_flag=True, help="Also infer relations that are not declared as foreign keys.")
+@click.option("--infer", is_flag=True, help="Look for relations not declared as foreign keys. Name candidates need --naming or "
+                   "--llm-naming, value-only ones --llm.")
 @click.option("--threshold", default=0.95, show_default=True, help="Share of values that must exist in the target key.")
 @click.option("--min-distinct", default=3, show_default=True, help="Distinct values needed for a name-less candidate.")
 @click.option("--sample", default=10000, show_default=True, help="Distinct values checked per candidate.")
@@ -57,15 +58,25 @@ def main() -> None:
 @click.option("--llm-propose", is_flag=True,
               help="Let Claude propose relations from the schema, including to unique and composite keys; "
                    "every proposal is checked against the data (needs the llm extra).")
+@click.option("--naming", "naming_file", type=click.Path(exists=True, dir_okay=False),
+              help="Naming conventions for name candidates: a YAML file with a `naming` section, such as an "
+                   "earlier spec. Without --naming or --llm-naming there are no name candidates.")
+@click.option("--llm-naming", is_flag=True, help="Let Claude read the schema's naming conventions, once per schema.")
 @click.option("--llm-model", default="claude-opus-5-5", show_default=True)
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
-         min_distinct: int, sample: int, llm: bool, llm_propose: bool, llm_model: str, llm_samples: bool) -> None:
+         min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
+         llm_model: str, llm_samples: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
+    if naming_file and llm_naming:
+        raise click.UsageError("use --naming or --llm-naming, not both")
     with db.connect(source) as conn:
         tables = introspect.read_tables(conn, schema)
         spec, warnings = introspect.draft_spec(tables, graph, schema)
-        if infer or llm or llm_propose:
+        if infer or llm or llm_propose or naming_file or llm_naming:
+            naming = _naming(tables, naming_file, llm_naming, llm_model)
+            if naming:
+                spec.naming = naming.to_dict()
             judge = proposer = None
             if llm:
                 from .judge import ClaudeJudge
@@ -73,7 +84,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
             if llm_propose:
                 from .judge import ClaudeProposer
                 proposer = ClaudeProposer(model=llm_model)
-            opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample,
+            opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample, naming=naming,
                                      judge=judge, proposer=proposer, send_samples=llm_samples)
             cands = infer_mod.infer(conn, schema, tables, opts)
             for e in opts.errors:
@@ -91,6 +102,39 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(f"wrote {output}: {len(spec.vertices())} vertex and {len(spec.edges())} edge labels", err=True)
     else:
         click.echo(text, nl=False)
+
+
+def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> "infer_mod.Naming":
+    """Naming conventions from a file or from Claude, cleaned against the tables and reported."""
+    if naming_file:
+        import yaml
+        data = yaml.safe_load(Path(naming_file).read_text()) or {}
+        if not isinstance(data, dict) or not isinstance(data.get("naming"), dict):
+            raise click.UsageError(f"{naming_file} has no `naming` section")
+        n = data["naming"]
+        if any(not isinstance(n.get(k) or [], list) for k in ("table_prefixes", "column_patterns")) \
+                or not isinstance(n.get("aliases") or {}, dict):
+            raise click.UsageError(f"{naming_file}: naming.table_prefixes and naming.column_patterns must be lists, "
+                                   "naming.aliases a mapping")
+        naming = infer_mod.Naming.from_dict(n)
+        naming.by = naming.by or "file"
+    elif llm_naming:
+        from .judge import ClaudeNamer
+        try:
+            naming = ClaudeNamer(model=model).read(tables)
+        except RuntimeError as e:
+            click.echo(f"infer: naming not read ({e}); no name candidates", err=True)
+            return infer_mod.Naming()
+    else:
+        click.echo("infer: no naming conventions (--naming or --llm-naming), so no name candidates; "
+                   "value-only candidates need --llm", err=True)
+        return infer_mod.Naming()
+    naming, dropped = naming.cleaned(tables)
+    for d in dropped:
+        click.echo(f"infer: naming: dropped {d}", err=True)
+    click.echo(f"infer: naming ({naming.by}): patterns={naming.column_patterns} prefixes={naming.table_prefixes} "
+               f"aliases={len(naming.aliases)}", err=True)
+    return naming
 
 
 @main.command()

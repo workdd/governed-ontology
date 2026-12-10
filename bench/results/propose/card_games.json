@@ -2,7 +2,8 @@
  "db": "card_games",
  "arm": "propose",
  "relations": [],
+ "naming": null,
  "llm_calls": 6,
- "seconds": 39.0,
+ "seconds": 38.2,
  "errors": []
 }

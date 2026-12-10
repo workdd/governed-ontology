@@ -19,16 +19,17 @@ Both tools find relations that a schema does not declare, so that is where we me
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="Precision, recall and F1 per arm on BIRD dev" width="100%"></p>
 
-- With an LLM, governed-ontology finds more of the declared keys (recall 0.82 to 0.84 against 0.74) at similar precision.
-- `--llm-propose` gets there with 65 LLM calls, one per table; Auto Ontology used 388, but its calls and time also build terms, metrics and descriptions that governed-ontology does not make.
-- Name rules alone, with no LLM at all, find 59% at precision 0.93. The LLM arms were measured before these rules ([#27](https://github.com/workdd/governed-ontology/issues/27)) were added.
+- Reading the schema's naming conventions once per database (`--llm-naming`, 10 LLM calls in all) finds 88% of the declared keys at precision 0.93. Auto Ontology finds 74% at precision 0.89 with 388 calls, though its calls also build terms, metrics and descriptions that governed-ontology does not make.
+- `--llm-propose`, one call per table (68), finds one more key: recall 0.89.
+- Adding the LLM judge (`--llm`) to naming changed nothing here: 367 more calls, the same 64 keys found.
+- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The Auto Ontology run is the earlier one; it was not run again.
 
 Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
 | Built for | Context for text-to-SQL agents: terms, mappings, metrics, lineage | A graph whose access and history PostgreSQL enforces |
-| Relations | A model proposes foreign key candidates, kept when the data confirms them | Name rules, or an LLM that judges or proposes; every candidate must pass a value inclusion check |
+| Relations | A model proposes foreign key candidates, kept when the data confirms them | The schema's naming conventions read by an LLM once, or an LLM that judges or proposes; every candidate must pass a value inclusion check |
 | Access | MCP calls run with the signed-in user's permissions in the app | GRANT, row-level security and row ACLs on every label, checked per role by `audit` |
 | Time | Not described in its README | Valid-time versions on every row; `as_of` reads any past instant |
 | Change review | Experts certify terms in the UI or API | Spec versions proposed and approved by different database roles, enforced by triggers |
@@ -41,7 +42,7 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 | | |
 | --- | --- |
 | **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
-| **Relations nobody declared** | Columns that reference another table without a foreign key are found by name and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
+| **Relations nobody declared** | Columns that reference another table without a foreign key are found by the schema's own naming conventions, which Claude reads once or you write, and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
@@ -50,10 +51,11 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 ## Quick start
 
 ```bash
-pip install governed-ontology            # "governed-ontology[llm]" for Claude, "[mcp]" for the MCP server
+pip install 'governed-ontology[llm]'          # "[mcp]" too for the MCP server
+ant auth login                                  # or ANTHROPIC_API_KEY: --llm-naming asks Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
 export ONTOLOGY_DSN=postgresql://...          # PostgreSQL with AGE, where the graph lives
-governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # draft from schema and grants
+governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants
 # edit ontology.yaml: set governance.approvers (and row ACLs) before proposing
 governed-ontology ontology install                                                 # governance tables, once
 governed-ontology ontology propose ontology.yaml                                   # review ...
@@ -115,7 +117,7 @@ Where permissions come from, how access is taken away, and the `as_of` timeline:
 
 | | |
 | --- | --- |
-| [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--infer`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
+| [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--llm-naming`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
 | [Access control and versioning](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
 | [Benchmark](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | How the BIRD comparison is run and scored |
 | [Design notes](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | In Korean |

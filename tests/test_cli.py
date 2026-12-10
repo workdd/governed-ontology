@@ -94,3 +94,31 @@ def test_walkthrough(database, tmp_path):
     assert "[ACCESS WIDENED]" in run("diff", str(spec_file), str(v2)).output
     drift = run("grants", "--source", database, str(v2), ok=False)
     assert drift.exit_code == 1 and "cannot read source table payments" in drift.output
+
+
+def test_init_naming_from_a_file(database, tmp_path):
+    out_file = tmp_path / "ontology.yaml"
+    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file)]
+    out = run(*args, "--infer")
+    assert "no naming conventions" in out.output and "0 relation(s) added" in out.output
+    assert "naming" not in yaml.safe_load(out_file.read_text())
+
+    naming_file = tmp_path / "naming.yaml"
+    naming_file.write_text(yaml.safe_dump({"naming": {
+        "column_patterns": ["{table}_{key}", "{tbl}_x"], "aliases": {"product": "products"}}}))
+    out = run(*args, "--naming", str(naming_file))
+    assert "dropped pattern '{tbl}_x'" in out.output
+    assert "REVIEWS_PRODUCT" in out.output
+    d = yaml.safe_load(out_file.read_text())
+    assert d["naming"] == {"table_prefixes": [], "column_patterns": ["{table}_{key}"],
+                           "aliases": {"product": "products"}, "by": "file"}
+    assert d["labels"]["REVIEWS_PRODUCT"]["inferred"]["pattern"] == "{table}_{key}"
+
+    # the spec just written works as the naming file of the next run
+    out = run(*args, "--naming", str(out_file))
+    assert "REVIEWS_PRODUCT" in out.output
+    naming_file.write_text(yaml.safe_dump({"naming": {"aliases": ["product"]}}))
+    bad = run(*args, "--naming", str(naming_file), ok=False)
+    assert bad.exit_code != 0 and "must be lists" in bad.output
+    bad = run(*args, "--naming", str(naming_file), "--llm-naming", ok=False)
+    assert bad.exit_code != 0 and "not both" in bad.output

@@ -1,0 +1,192 @@
+{
+ "db": "codebase_community",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "badges",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "comments",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "comments",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posthistory",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posthistory",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "postlinks",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "postlinks",
+   "columns": [
+    "relatedpostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "acceptedanswerid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "owneruserid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "lasteditoruserid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "posts",
+   "columns": [
+    "parentid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "tags",
+   "columns": [
+    "excerptpostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "tags",
+   "columns": [
+    "wikipostid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "postid"
+   ],
+   "parent": "posts",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "votes",
+   "columns": [
+    "userid"
+   ],
+   "parent": "users",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}{key}",
+   "owner{table}{key}",
+   "lasteditor{table}{key}",
+   "related{table}{key}",
+   "excerpt{table}{key}",
+   "wiki{table}{key}"
+  ],
+  "aliases": {
+   "acceptedanswer": "posts",
+   "parent": "posts",
+   "post": "posts",
+   "user": "users"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 14.2,
+ "errors": []
+}

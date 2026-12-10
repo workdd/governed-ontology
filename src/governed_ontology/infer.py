@@ -2,16 +2,18 @@
 
 Two kinds of candidate, both checked against the data:
 
-* ``name_rule``: the column name points at a table, e.g. ``product_id`` or
-  ``product`` for ``products.id``. Accepted when enough of its values exist in
-  the target key.
+* ``name_rule``: the column name fits one of the schema's naming conventions
+  (:class:`Naming`), e.g. ``cust_no`` for ``tb_customer.no`` under the pattern
+  ``{table}_{key}`` and the alias ``cust``. The conventions are not built in:
+  they come from the spec, a file, or an LLM that read the schema. Accepted
+  when enough of its values exist in the target key.
 * ``value_only``: the name says nothing, but the values are contained in a
   key of the same type category. Such containment is often a coincidence
   (small integers fit many keys), so these are accepted only when a judge,
   usually an LLM, says the columns mean the same thing.
 * ``llm_proposed``: an LLM read the schema and proposed the relation. Real
   schemas rarely follow naming conventions (prefixes, abbreviations, code
-  tables, business keys), so this finds what name rules cannot. The parent side
+  tables, business keys), so this finds what naming patterns cannot. The parent side
   may be a primary key, a unique key or a composite key. Every proposal is
   still checked against the data and kept only above the inclusion threshold.
 
@@ -71,6 +73,7 @@ class Candidate:
     columns: list[str] = field(default_factory=list)  # child columns; [column] when empty
     parent_columns: list[str] = field(default_factory=list)  # parent key columns; [parent_key] when empty
     proposed: "Verdict | None" = None  # an LLM proposal that agrees with a rule candidate
+    pattern: str = ""  # the naming pattern a name_rule candidate fits
 
     def __post_init__(self) -> None:
         self.columns = list(self.columns) or [self.column]
@@ -90,6 +93,8 @@ class Candidate:
             "inclusion": round(self.inclusion, 4),
             "values_checked": self.distinct,
         }
+        if self.pattern:
+            ev["pattern"] = self.pattern
         v = self.verdict or self.proposed
         if v:
             ev.update({"judge": v.judge, "confidence": v.confidence, "reason": v.reason})
@@ -140,32 +145,95 @@ class Options:
     sample: int = 10000  # distinct child values checked per candidate
     min_confidence: float = 0.5
     judge: Judge | None = None
+    naming: Naming | None = None  # the only source of name candidates
     proposer: Proposer | None = None  # --llm-propose: an LLM proposes candidates; no value_only scan
     send_samples: bool = False  # send example values to the LLM; off by default
     errors: list[str] = field(default_factory=list)
     candidates: list[Candidate] = field(default_factory=list)
 
 
-def singular(name: str) -> str:
-    if name.endswith("ies"):
-        return name[:-3] + "y"
-    if name.endswith(("ses", "xes", "ches", "shes")):
-        return name[:-2]
-    if name.endswith("s") and not name.endswith("ss"):
-        return name[:-1]
-    return name
+_PLACEHOLDER = re.compile(r"\{(\w*)\}")
+_PATTERN_TEXT = re.compile(r"^[A-Za-z0-9_{}]+$")
 
 
-def name_matches(column: str, parent: str, key: str) -> bool:
-    col, key = column.lower(), key.lower()
-    stems = {parent.lower(), singular(parent.lower())}
-    forms = set()
-    for stem in stems:
-        forms |= {f"{stem}_{key}", f"{stem}{key}", stem, f"{stem}_ref", f"{stem}_no", f"{stem}_code"}
-    return col in forms
+@dataclass
+class Naming:
+    """A schema's naming conventions: the only source of name candidates.
 
+    * ``table_prefixes``: removed from a table name to get its stem (``tb_customer`` -> ``customer``).
+    * ``column_patterns``: how a referencing column is named, with ``{table}`` (a stem or alias of
+      the referenced table) and ``{key}`` (its key column), e.g. ``{table}_{key}`` or ``{table}_cd``.
+    * ``aliases``: other stems of a table, such as a singular form or an abbreviation
+      (``cust`` -> ``tb_customer``). Nothing is singularized or abbreviated by code.
 
-GENERIC_KEYS = {"id", "code", "cd", "no", "num", "name", "seq", "key", "type"}
+    A pattern without ``{table}``, such as ``{key}``, only matches a key name that exactly one table
+    has as its key, so ``id`` never points at every table that has an ``id``.
+    """
+    table_prefixes: list[str] = field(default_factory=list)
+    column_patterns: list[str] = field(default_factory=list)
+    aliases: dict[str, str] = field(default_factory=dict)
+    by: str = ""  # who wrote it: "llm:<model>", "file", or empty
+
+    def __bool__(self) -> bool:
+        return bool(self.column_patterns)
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any] | None) -> "Naming":
+        d = d or {}
+        return cls(table_prefixes=[str(x) for x in d.get("table_prefixes") or []],
+                   column_patterns=[str(x) for x in d.get("column_patterns") or []],
+                   aliases={str(k): str(v) for k, v in (d.get("aliases") or {}).items()},
+                   by=str(d.get("by") or ""))
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"table_prefixes": list(self.table_prefixes),
+                               "column_patterns": list(self.column_patterns),
+                               "aliases": dict(sorted(self.aliases.items()))}
+        if self.by:
+            out["by"] = self.by
+        return out
+
+    def cleaned(self, tables: dict[str, Table]) -> tuple["Naming", list[str]]:
+        """Drop entries that cannot work on these tables; say what was dropped."""
+        dropped: list[str] = []
+        pats = []
+        for p in dict.fromkeys(self.column_patterns):
+            names = _PLACEHOLDER.findall(p)
+            if not _PATTERN_TEXT.match(p) or not names or set(names) - {"table", "key"} \
+                    or p.count("{") != len(names) or p.count("}") != len(names):
+                dropped.append(f"pattern {p!r}: use letters, digits, _ and the placeholders {{table}}, {{key}}")
+            else:
+                pats.append(p)
+        aliases = {}
+        lower = {t.lower(): t for t in tables}
+        for a, t in self.aliases.items():
+            if t.lower() not in lower:
+                dropped.append(f"alias {a!r}: unknown table {t!r}")
+            elif not a.strip():
+                dropped.append(f"alias for {t!r} is empty")
+            else:
+                aliases[a] = lower[t.lower()]
+        prefixes = [x for x in dict.fromkeys(self.table_prefixes) if x]
+        return Naming(prefixes, pats, aliases, self.by), dropped
+
+    def stems(self, table: str) -> set[str]:
+        t = table.lower()
+        out = {t}
+        out |= {t[len(p):] for p in self.table_prefixes if t.startswith(p.lower()) and len(t) > len(p)}
+        out |= {a.lower() for a, target in self.aliases.items() if target.lower() == t}
+        return out
+
+    def match(self, column: str, table: str, key: str, key_is_unique_name: bool) -> str | None:
+        """The pattern the column fits as a reference to table.key, if any."""
+        col, k = column.lower(), key.lower()
+        for p in self.column_patterns:
+            pl = p.lower()
+            if "{table}" in pl:
+                if any(pl.replace("{table}", s).replace("{key}", k) == col for s in self.stems(table)):
+                    return p
+            elif key_is_unique_name and pl.replace("{key}", k) == col:
+                return p
+        return None
 
 
 def _declared(tables: dict[str, Table]) -> set[tuple[str, str]]:
@@ -176,11 +244,20 @@ def _declared_sets(tables: dict[str, Table]) -> set[tuple[str, tuple[str, ...]]]
     return {(t.name, tuple(fk.columns)) for t in tables.values() for fk in t.foreign_keys}
 
 
-def find_candidates(tables: dict[str, Table], value_only: bool = True) -> list[Candidate]:
+def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
+                    value_only: bool = True) -> list[Candidate]:
+    """Name candidates from ``naming``, and value-only candidates for the rest.
+
+    Without naming there are no name candidates at all.
+    """
+    naming = naming or Naming()
     declared = _declared(tables)
     parents = [t for t in tables.values() if len(t.primary_key) == 1]
-    # single-column unique keys other than the primary key: matched by an identical, specific name
+    # single-column unique keys other than the primary key
     unique = [(t, k[0]) for t in tables.values() for k in t.unique_keys if len(k) == 1 and k != t.primary_key]
+    key_owners: dict[str, int] = {}
+    for t, k in [(p, p.primary_key[0]) for p in parents] + unique:
+        key_owners[k.lower()] = key_owners.get(k.lower(), 0) + 1
     out: list[Candidate] = []
     # a child without a primary key (a junction table) still references other tables;
     # add_to_spec maps it to an edge between two of them
@@ -192,30 +269,29 @@ def find_candidates(tables: dict[str, Table], value_only: bool = True) -> list[C
             if cat not in COMPARABLE:
                 continue
             in_pk = col in child.primary_key
+            lone_key = in_pk and len(child.primary_key) == 1
             for parent in parents:
                 key = parent.primary_key[0]
                 if in_pk and parent.name == child.name:
                     continue  # a key compared with itself
                 if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
-                # the column is named exactly like a specific parent key (results.raceId -> races.raceId);
-                # a lone primary key only by the table-name rule, or two such tables would point at each other
-                same_name = (col.lower() == key.lower() and key.lower() not in GENERIC_KEYS
-                             and not (in_pk and len(child.primary_key) == 1))
-                method = "name_rule" if name_matches(col, parent.name, key) or same_name else "value_only"
-                # A single-column primary key (usually "id") is contained in many
-                # other keys by coincidence. Columns of a composite key, as in a
-                # junction table, stay eligible; a lone key only by name.
-                if in_pk and len(child.primary_key) == 1 and method != "name_rule":
+                # a lone key only fits a pattern naming the table, or two such tables would point at each other
+                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key)
+                if pattern is None and lone_key:
+                    continue  # "id" is contained in many other keys by coincidence
+                if pattern is None and not value_only:
                     continue
-                if method == "value_only" and not value_only:
-                    continue
-                out.append(Candidate(child.name, col, parent.name, key, method))
+                method = "name_rule" if pattern else "value_only"
+                out.append(Candidate(child.name, col, parent.name, key, method, pattern=pattern or ""))
             for parent, key in unique:
-                if parent.name == child.name or col.lower() != key.lower() or key.lower() in GENERIC_KEYS:
+                if parent.name == child.name:
                     continue
-                if key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
-                    out.append(Candidate(child.name, col, parent.name, key, "name_rule"))
+                if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
+                    continue
+                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key)
+                if pattern:
+                    out.append(Candidate(child.name, col, parent.name, key, "name_rule", pattern=pattern))
     return out
 
 
@@ -305,7 +381,7 @@ def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5) -> 
 
 def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts: Options) -> list[Candidate]:
     """Measure every candidate and decide which ones become relations."""
-    cands = find_candidates(tables, value_only=opts.proposer is None)
+    cands = find_candidates(tables, opts.naming, value_only=opts.proposer is None)
     if opts.proposer is not None:
         by_pair = {c.pair: c for c in cands}
         for p in proposed_candidates(conn, schema, tables, opts):

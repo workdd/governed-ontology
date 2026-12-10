@@ -1,0 +1,108 @@
+{
+ "db": "student_club",
+ "arm": "naming",
+ "relations": [
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "attendance",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "budget",
+   "columns": [
+    "link_to_event"
+   ],
+   "parent": "event",
+   "parent_columns": [
+    "event_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "expense",
+   "columns": [
+    "link_to_budget"
+   ],
+   "parent": "budget",
+   "parent_columns": [
+    "budget_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "income",
+   "columns": [
+    "link_to_member"
+   ],
+   "parent": "member",
+   "parent_columns": [
+    "member_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "zip"
+   ],
+   "parent": "zip_code",
+   "parent_columns": [
+    "zip_code"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "member",
+   "columns": [
+    "link_to_major"
+   ],
+   "parent": "major",
+   "parent_columns": [
+    "major_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "link_to_{table}",
+   "{table}"
+  ],
+  "aliases": {
+   "zip": "zip_code"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.3,
+ "errors": []
+}

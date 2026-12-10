@@ -11,7 +11,7 @@
    "parent_columns": [
     "event_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "attendance",
@@ -22,7 +22,7 @@
    "parent_columns": [
     "member_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "budget",
@@ -33,7 +33,7 @@
    "parent_columns": [
     "event_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "expense",
@@ -44,7 +44,7 @@
    "parent_columns": [
     "member_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "expense",
@@ -55,7 +55,7 @@
    "parent_columns": [
     "budget_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "income",
@@ -66,7 +66,7 @@
    "parent_columns": [
     "member_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "member",
@@ -77,7 +77,7 @@
    "parent_columns": [
     "zip_code"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "member",
@@ -88,10 +88,21 @@
    "parent_columns": [
     "major_id"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   }
  ],
- "llm_calls": 8,
- "seconds": 25.9,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "link_to_{table}",
+   "{table}"
+  ],
+  "aliases": {
+   "zip": "zip_code"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 6.3,
  "errors": []
 }

@@ -1,4 +1,5 @@
-"""LLM judges for value-only relation candidates, and LLM proposers of relations.
+"""LLM judges for value-only relation candidates, LLM proposers of relations, and an LLM
+that reads a schema's naming conventions.
 
 The judge sees table and column names, types and comments. Example values are
 sent only when the caller opts in, because a governance tool should not move
@@ -9,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from .infer import Candidate, Proposal, Verdict, describe
+from .infer import Candidate, Naming, Proposal, Verdict, describe
 from .introspect import Table
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -212,5 +213,100 @@ class ClaudeProposer:
             return [Proposal(list(r["columns"]), str(r["parent_table"]), list(r["parent_columns"]),
                              max(0.0, min(1.0, float(r["confidence"]))), str(r["reason"]))
                     for r in data["relations"]]
+        except (ValueError, KeyError, TypeError) as e:
+            raise RuntimeError("unreadable answer") from e
+
+
+NAMING_SYSTEM = (
+    "You read relational schemas and describe how this schema names columns that reference other tables. "
+    "Return conventions, not a list of relations: they are applied to every table by code, and every match "
+    "is checked against the data afterwards. "
+    "table_prefixes: prefixes the schema puts in front of table names (e.g. tb_), which references leave out. "
+    "column_patterns: how a referencing column is named, using {table} for the referenced table's stem or "
+    "alias and {key} for its key column, e.g. {table}_{key}, {table}{key}, {table}_cd, {table}. "
+    "Use a pattern with only {key} (the column is named exactly like the referenced key) only when key names "
+    "in this schema are specific, such as raceId, not id. "
+    "aliases: stems that references use for a table other than its name without prefix, such as a singular "
+    "form (customer for customers) or an abbreviation (cust for tb_customer); nothing is singularized or "
+    "abbreviated by code, so list every stem you see used. The table must be a name from the catalog. "
+    "Include only conventions the schema actually shows; return empty lists when it shows none."
+)
+
+NAMING_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "table_prefixes": {"type": "array", "items": {"type": "string"}},
+        "column_patterns": {"type": "array", "items": {"type": "string"}},
+        "aliases": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"alias": {"type": "string"}, "table": {"type": "string"}},
+                "required": ["alias", "table"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["table_prefixes", "column_patterns", "aliases"],
+    "additionalProperties": False,
+}
+
+NAMING_MAX_TABLES = 300  # a larger catalog is sampled; conventions repeat across tables
+
+
+def naming_prompt(tables: dict[str, Table], max_tables: int = NAMING_MAX_TABLES) -> str:
+    names = sorted(tables)
+    shown = names if len(names) <= max_tables else names[:: max(1, len(names) // max_tables)][:max_tables]
+    head = "Catalog" if len(shown) == len(names) else f"Catalog ({len(shown)} of {len(names)} tables)"
+    parts = [head + ":\n" + "\n".join(catalog_entry(tables[n]) for n in shown)]
+    if len(shown) < len(names):
+        parts.append("Other table names: " + ", ".join(n for n in names if n not in set(shown)))
+    parts.append("What naming conventions do references between these tables follow?")
+    return "\n\n".join(parts)
+
+
+def parse_naming(data: dict, by: str) -> Naming:
+    return Naming(table_prefixes=[str(x) for x in data["table_prefixes"]],
+                  column_patterns=[str(x) for x in data["column_patterns"]],
+                  aliases={str(a["alias"]): str(a["table"]) for a in data["aliases"]},
+                  by=by)
+
+
+class ClaudeNamer:
+    """Read naming conventions with Claude, once per schema. A failed call raises."""
+
+    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "low", client=None):
+        if client is None:
+            try:
+                import anthropic
+            except ImportError as e:  # pragma: no cover - depends on the optional extra
+                raise RuntimeError("install the llm extra: pip install 'governed-ontology[llm]'") from e
+            client = anthropic.Anthropic()
+        self.client, self.model, self.effort = client, model, effort
+
+    def read(self, tables: dict[str, Table]) -> Naming:
+        import anthropic
+
+        try:
+            response = self.client.beta.messages.create(
+                model=self.model,
+                max_tokens=8000,
+                system=NAMING_SYSTEM,
+                messages=[{"role": "user", "content": naming_prompt(tables)}],
+                output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": NAMING_SCHEMA}},
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+            )
+        except TypeError as e:
+            if "authentication method" in str(e):
+                raise RuntimeError(NO_CREDENTIALS) from e
+            raise
+        except anthropic.APIError as e:
+            raise RuntimeError(f"API error: {type(e).__name__}") from e
+        if response.stop_reason in ("refusal", "max_tokens"):
+            raise RuntimeError(f"no usable answer ({response.stop_reason})")
+        text = next((b.text for b in response.content if b.type == "text"), None)
+        try:
+            return parse_naming(json.loads(text or ""), f"llm:{response.model}")
         except (ValueError, KeyError, TypeError) as e:
             raise RuntimeError("unreadable answer") from e

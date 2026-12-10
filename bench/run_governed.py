@@ -1,8 +1,8 @@
 """Run governed-ontology relation inference on the loaded BIRD databases.
 
 Arms:
-  rules    init --infer                 name rules and value inclusion, no LLM
-  judge    init --infer --llm           an LLM judges name-less candidates
+  naming   init --llm-naming            an LLM reads the naming conventions once, then value inclusion
+  judge    init --llm-naming --llm      as naming, and an LLM judges name-less candidates
   propose  init --llm-propose           an LLM proposes relations per table
 
 The LLM goes through an OpenAI-compatible endpoint (the same local proxy the
@@ -22,7 +22,8 @@ import httpx
 
 from governed_ontology import db, infer, introspect
 from governed_ontology.infer import Options, Proposal, Verdict
-from governed_ontology.judge import PROPOSE_SCHEMA, PROPOSE_SYSTEM, SCHEMA, SYSTEM, prompt, propose_prompt
+from governed_ontology.judge import (NAMING_SCHEMA, NAMING_SYSTEM, PROPOSE_SCHEMA, PROPOSE_SYSTEM, SCHEMA, SYSTEM,
+                                     naming_prompt, parse_naming, prompt, propose_prompt)
 
 ENDPOINT = "http://127.0.0.1:8899/v1/chat/completions"
 
@@ -68,6 +69,8 @@ class ProxyProposer:
 
 
 def run(dsn: str, name: str, arm: str) -> dict:
+    if arm not in ("naming", "judge", "propose"):
+        raise SystemExit(f"unknown arm {arm}")
     proxy = Proxy()
     opts = Options()
     if arm == "judge":
@@ -75,15 +78,25 @@ def run(dsn: str, name: str, arm: str) -> dict:
     elif arm == "propose":
         opts.proposer = ProxyProposer(proxy)
     t = time.time()
+    naming = None
     with db.connect(f"{dsn}/bird_{name}") as conn:
         tables = introspect.read_tables(conn, "public")
+        if arm in ("naming", "judge"):
+            try:
+                raw = parse_naming(proxy.ask(NAMING_SYSTEM, naming_prompt(tables), NAMING_SCHEMA), "claude-via-proxy")
+            except Exception as e:  # noqa: BLE001 - a failed naming call is an error, not empty conventions
+                return {"db": name, "arm": arm, "relations": [], "naming": None, "llm_calls": proxy.calls,
+                        "seconds": round(time.time() - t, 1), "errors": [f"naming failed ({type(e).__name__})"]}
+            opts.naming, dropped = raw.cleaned(tables)
+            opts.errors += [f"naming: dropped {d}" for d in dropped]
+            naming = opts.naming.to_dict()
         cands = infer.infer(conn, "public", tables, opts)
     # a judge call that failed is not a "no": record it so score.py leaves the database out
     failed = [f"{c.child}.{c.column} -> {c.parent}: {c.verdict.reason}" for c in cands
               if c.verdict is not None and c.verdict.failed]
     found = [{"child": c.child, "columns": list(c.columns), "parent": c.parent,
               "parent_columns": list(c.parent_columns), "method": c.method} for c in cands if c.accepted]
-    return {"db": name, "arm": arm, "relations": found, "llm_calls": proxy.calls,
+    return {"db": name, "arm": arm, "relations": found, "naming": naming, "llm_calls": proxy.calls,
             "seconds": round(time.time() - t, 1), "errors": opts.errors + failed}
 
 

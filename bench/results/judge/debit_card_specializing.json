@@ -11,7 +11,7 @@
    "parent_columns": [
     "customerid"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "transactions_1k",
@@ -22,7 +22,7 @@
    "parent_columns": [
     "gasstationid"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "transactions_1k",
@@ -33,7 +33,7 @@
    "parent_columns": [
     "productid"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   },
   {
    "child": "yearmonth",
@@ -44,10 +44,18 @@
    "parent_columns": [
     "customerid"
    ],
-   "method": "value_only"
+   "method": "name_rule"
   }
  ],
- "llm_calls": 9,
- "seconds": 33.0,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 6,
+ "seconds": 25.8,
  "errors": []
 }

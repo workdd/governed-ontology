@@ -19,16 +19,17 @@
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="BIRD dev 에서 방식별 precision, recall, F1" width="100%"></p>
 
-- LLM 을 쓰면 governed-ontology 가 선언된 키를 더 많이 찾습니다(recall 0.82~0.84, Auto Ontology 0.74). precision 은 비슷합니다.
-- `--llm-propose` 는 테이블당 한 번, LLM 호출 65번으로 이 결과를 냅니다. Auto Ontology 는 388번을 썼지만, 그 호출과 시간에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
-- LLM 없이 이름 규칙만으로도 59% 를 precision 0.93 으로 찾습니다. LLM 방식은 이 규칙([#27](https://github.com/workdd/governed-ontology/issues/27))이 들어가기 전에 측정했습니다.
+- 데이터베이스마다 명명 관례를 한 번 읽으면(`--llm-naming`, 전체 LLM 호출 10번) 선언된 키의 88% 를 precision 0.93 으로 찾습니다. Auto Ontology 는 388번 호출로 74% 를 precision 0.89 로 찾습니다. 다만 그 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
+- 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾습니다. recall 0.89 입니다.
+- 명명 관례에 LLM 판정(`--llm`)을 더해도 결과가 같았습니다. 호출만 367번 늘고 찾은 키는 같은 64개입니다.
+- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. Auto Ontology 결과는 이전 실행 결과이며 다시 돌리지 않았습니다.
 
 방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
 | 목적 | text-to-SQL 에이전트를 위한 맥락: 용어, 매핑, 지표, 계보 | 접근 권한과 이력을 PostgreSQL 이 강제하는 그래프 |
-| 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | 이름 규칙, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
+| 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | LLM 이 한 번 읽은 스키마의 명명 관례, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
 | 접근 권한 | 앱에서 로그인한 사용자 권한으로 MCP 호출 실행 | 모든 라벨에 GRANT, 행 수준 보안, 행 ACL. `audit` 가 역할별로 검사 |
 | 시점 | README 에 설명 없음 | 모든 행에 유효 시점 버전. `as_of` 로 과거 어느 시점이든 조회 |
 | 변경 검토 | 전문가가 UI 나 API 로 용어를 인증 | 서로 다른 DB 역할이 스펙 버전을 제안하고 승인. 트리거가 강제 |
@@ -41,7 +42,7 @@
 | | |
 | --- | --- |
 | **원본에서 온톨로지 생성** | 테이블은 버텍스 라벨, 외래 키는 엣지 라벨이 되고, 원본의 `SELECT` 권한이 각 라벨의 읽기 권한자가 됩니다. |
-| **선언되지 않은 관계** | 외래 키 없이 다른 테이블을 참조하는 컬럼을 이름으로 찾고 데이터로 확인합니다. 이름만으로 알 수 없는 컬럼은 Claude 가 판정할 수 있습니다. 추론한 엣지마다 근거가 검토 단계까지 따라갑니다. |
+| **선언되지 않은 관계** | 외래 키 없이 다른 테이블을 참조하는 컬럼을 스키마의 명명 관례(Claude 가 한 번 읽거나 사람이 씀)로 찾고 데이터로 확인합니다. 이름만으로 알 수 없는 컬럼은 Claude 가 판정할 수 있습니다. 추론한 엣지마다 근거가 검토 단계까지 따라갑니다. |
 | **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
@@ -50,10 +51,11 @@
 ## 빠른 시작
 
 ```bash
-pip install governed-ontology            # Claude 를 쓰려면 "governed-ontology[llm]", MCP 서버는 "[mcp]"
+pip install 'governed-ontology[llm]'          # MCP 서버도 쓰려면 "[mcp]" 추가
+ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 이 Claude 를 호출합니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 AGE 설치 PostgreSQL
-governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # 스키마와 권한으로 초안 생성
+governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성
 # ontology.yaml 편집: 제안 전에 governance.approvers (와 행 ACL) 를 정한다
 governed-ontology ontology install                                                 # 거버넌스 테이블, 한 번만
 governed-ontology ontology propose ontology.yaml                                   # 검토 요청 ...
@@ -115,7 +117,7 @@ stateDiagram-v2
 
 | | |
 | --- | --- |
-| [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--infer`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
+| [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
 | [접근 제어와 버전 관리](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
 | [벤치마크](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 비교 실행과 채점 방법 |
 | [설계 노트](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 한국어 |

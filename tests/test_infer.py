@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pytest
 
 from governed_ontology import db, infer, introspect
-from governed_ontology.infer import Candidate, Options, Verdict, name_matches, singular
+from governed_ontology.infer import Candidate, Naming, Options, Verdict
 from governed_ontology.introspect import Table
-from governed_ontology.judge import ClaudeJudge, prompt
+from governed_ontology.judge import ClaudeJudge, ClaudeNamer, naming_prompt, prompt
 from governed_ontology.spec import Spec, diff
 
 
@@ -22,11 +22,30 @@ class FakeJudge:
         return Verdict(ok, 0.9 if ok else 0.2, "names agree" if ok else "coincidence", "fake")
 
 
-def test_name_rules():
-    assert singular("categories") == "category" and singular("boxes") == "box" and singular("class") == "class"
-    for col in ("product_id", "productid", "product", "products_id", "product_ref", "product_no"):
-        assert name_matches(col, "products", "id"), col
-    assert not name_matches("written_by", "products", "id")
+SHOP_NAMING = Naming(column_patterns=["{table}_{key}"], aliases={"product": "products", "customer": "customers"})
+
+
+def test_naming_is_the_only_source_of_name_matches():
+    n = Naming(table_prefixes=["tb_"], column_patterns=["{table}_{key}", "{table}_cd", "{key}"],
+               aliases={"cust": "tb_customer"})
+    for col in ("customer_no", "cust_no", "CUST_NO", "tb_customer_no", "cust_cd"):
+        assert n.match(col, "tb_customer", "no", False), col
+    assert n.match("customers_no", "tb_customer", "no", False) is None  # nothing is pluralized or singularized
+    assert n.match("cust_no", "tb_customer", "NO", False) == "{table}_{key}"  # case is ignored
+    # a pattern without {table} only fits a key name that one table owns
+    assert n.match("raceId", "races", "raceId", True) == "{key}"
+    assert n.match("raceId", "races", "raceId", False) is None
+    # no naming, no name matches
+    assert Naming().match("product_id", "products", "id", True) is None and not Naming()
+
+
+def test_naming_is_cleaned_against_the_tables():
+    tables = {"tb_customer": _t("tb_customer", {"no": "integer"}, ["no"])}
+    n, dropped = Naming(table_prefixes=["tb_", "", "tb_"], column_patterns=["{table}_{key}", "{tbl}_id", "{table}-x", "no_placeholder", "{table}_{key}"],
+                        aliases={"cust": "TB_CUSTOMER", "acct": "tb_account"}).cleaned(tables)
+    assert n.column_patterns == ["{table}_{key}"] and n.table_prefixes == ["tb_"]
+    assert n.aliases == {"cust": "tb_customer"}
+    assert len(dropped) == 4 and any("tb_account" in d for d in dropped)
 
 
 @pytest.mark.integration
@@ -34,7 +53,7 @@ def test_infer_on_shop(database):
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")
         judge = FakeJudge()
-        cands = infer.infer(conn, "shop", tables, Options(judge=judge))
+        cands = infer.infer(conn, "shop", tables, Options(judge=judge, naming=SHOP_NAMING))
         spec, _ = introspect.draft_spec(tables, "shopgraph", "shop")
         added = infer.add_to_spec(spec, tables, cands)
 
@@ -55,7 +74,7 @@ def test_infer_on_shop(database):
     assert sorted(added) == ["REVIEWS_PRODUCT", "REVIEWS_WRITTEN_BY"]
     edge = spec.labels["REVIEWS_PRODUCT"]
     assert (edge.from_label, edge.to_label, edge.from_columns, edge.to_columns) == ("Reviews", "Products", ["id"], ["product_id"])
-    assert edge.inferred == {"method": "name_rule", "inclusion": 1.0, "values_checked": 2}
+    assert edge.inferred == {"method": "name_rule", "inclusion": 1.0, "values_checked": 2, "pattern": "{table}_{key}"}
     assert spec.labels["REVIEWS_WRITTEN_BY"].inferred["confidence"] == 0.9
 
     again = Spec.from_yaml(spec.to_yaml())
@@ -91,7 +110,7 @@ def test_inferred_edges_load_and_respect_access(database):
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")
         spec, _ = introspect.draft_spec(tables, "shopgraph", "shop")
-        infer.add_to_spec(spec, tables, infer.infer(conn, "shop", tables, Options(judge=FakeJudge())))
+        infer.add_to_spec(spec, tables, infer.infer(conn, "shop", tables, Options(judge=FakeJudge(), naming=SHOP_NAMING)))
         apply_spec(conn, spec)
         loader.load(conn, conn, spec)
         with conn.transaction(), db.as_role(conn, "support"):
@@ -183,8 +202,7 @@ def test_key_types_must_match_in_sql_and_in_the_graph():
     assert infer.key_compatible("uuid", "uuid") and infer.key_compatible("date", "date")
 
 
-def test_name_rule_ignores_key_case_and_threshold_is_not_rounded():
-    assert name_matches("product_id", "products", "ID")
+def test_threshold_is_not_rounded():
     c = Candidate("a", "b", "c", "d", "name_rule", distinct=20001, contained=19000)
     assert c.inclusion < 0.95 and c.evidence()["inclusion"] == 0.95
 
@@ -200,7 +218,8 @@ def test_junction_table_keys_are_candidates():
         "user_roles": _t("user_roles", {"user_id": "integer", "role_id": "integer"}, ["user_id", "role_id"]),
         "scores": _t("scores", {"id": "integer", "value": "double precision"}, ["id"]),
     }
-    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables)}
+    naming = Naming(column_patterns=["{table}_{key}"], aliases={"user": "users", "role": "roles"})
+    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables, naming)}
     assert ("user_roles", "user_id", "users", "name_rule") in got
     assert ("user_roles", "role_id", "roles", "name_rule") in got
     # a lone "id" key is not guessed against other keys by value, nor against itself
@@ -210,17 +229,18 @@ def test_junction_table_keys_are_candidates():
 
 
 
-def test_same_name_as_a_specific_parent_key():
+def test_key_only_pattern_needs_a_key_name_one_table_owns():
     tables = {
         "races": _t("races", {"raceId": "integer"}, ["raceId"]),
         "results": _t("results", {"resultId": "integer", "raceId": "integer", "id": "integer"}, ["resultId"]),
         "circuits": _t("circuits", {"id": "integer"}, ["id"]),
-        "laps": _t("laps", {"raceId": "integer"}, ["raceId"]),  # its own lone key: not pointed at races by name
+        "seasons": _t("seasons", {"id": "integer"}, ["id"]),
+        "laps": _t("laps", {"lapId": "integer"}, ["lapId"]),
     }
-    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables, value_only=False)}
-    assert ("results", "raceId", "races", "name_rule") in got
-    assert not any(col == "id" and parent == "circuits" for _, col, parent, _ in got)  # generic key
-    assert not any(child == "laps" for child, *_ in got)
+    naming = Naming(column_patterns=["{key}"])
+    got = {(c.child, c.column, c.parent, c.method) for c in infer.find_candidates(tables, naming, value_only=False)}
+    assert got == {("results", "raceId", "races", "name_rule")}  # "id" has two owners, a lone key points nowhere
+    assert infer.find_candidates(tables, value_only=False) == []  # no naming, no name candidates
 
 
 def test_key_less_table_references_become_one_edge():
@@ -230,7 +250,7 @@ def test_key_less_table_references_become_one_edge():
         "hero_power": _t("hero_power", {"hero_id": "integer", "power_id": "integer", "level": "integer"}, []),
         "log": _t("log", {"hero_id": "integer"}, []),
     }
-    got = infer.find_candidates(tables, value_only=False)
+    got = infer.find_candidates(tables, Naming(column_patterns=["{table}_{key}"]), value_only=False)
     assert {(c.child, c.column) for c in got} >= {("hero_power", "hero_id"), ("hero_power", "power_id"), ("log", "hero_id")}
     spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
     assert any(w.startswith("hero_power: no primary key") for w in warnings)
@@ -256,7 +276,7 @@ def test_key_less_table_counts_declared_and_inferred_references():
                             column_types={"hero_id": ("integer", "N"), "power_id": ("integer", "N")}),
     }
     spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
-    got = infer.find_candidates(tables, value_only=False)
+    got = infer.find_candidates(tables, Naming(column_patterns=["{table}_{key}"]), value_only=False)
     assert {(c.child, c.column) for c in got} == {("hero_power", "power_id")}  # the declared one is not guessed
     for c in got:
         c.accepted = True
@@ -285,9 +305,9 @@ def test_failed_comparison_skips_only_that_candidate(database):
         tables = introspect.read_tables(conn, "shop")
         bad = Candidate("reviews", "no_such_column", "products", "id", "name_rule")
         orig = infer.find_candidates
-        infer.find_candidates = lambda t, **k: [bad] + orig(t, **k)
+        infer.find_candidates = lambda t, *a, **k: [bad] + orig(t, *a, **k)
         try:
-            cands = infer.infer(conn, "shop", tables, Options())
+            cands = infer.infer(conn, "shop", tables, Options(naming=SHOP_NAMING))
         finally:
             infer.find_candidates = orig
     assert not bad.accepted and "could not compare" in bad.reason
@@ -318,3 +338,57 @@ def test_diff_shows_a_changed_target():
         return s
     changes = [str(c) for c in diff(spec("B"), spec("C"))]
     assert any("endpoints" in c and "-> C" in c and "[INFERRED]" in c for c in changes)
+
+
+def test_claude_namer_request_and_parse():
+    tables = {"tb_customer": _t("tb_customer", {"no": "integer"}, ["no"]),
+              "tb_order": _t("tb_order", {"no": "integer", "cust_no": "integer"}, ["no"])}
+    client = FakeClient(reply({"table_prefixes": ["tb_"], "column_patterns": ["{table}_{key}"],
+                               "aliases": [{"alias": "cust", "table": "tb_customer"}]}))
+    n = ClaudeNamer(client=client).read(tables)
+    assert (n.table_prefixes, n.column_patterns, n.aliases) == (["tb_"], ["{table}_{key}"], {"cust": "tb_customer"})
+    assert n.by == "llm:claude-opus-5-5"
+    call = client.calls[0]
+    assert call["output_config"]["format"]["type"] == "json_schema" and "tb_order" in call["messages"][0]["content"]
+    got = infer.find_candidates(tables, n.cleaned(tables)[0], value_only=False)
+    assert [(c.child, c.column, c.parent, c.pattern) for c in got] == [("tb_order", "cust_no", "tb_customer", "{table}_{key}")]
+
+
+@pytest.mark.parametrize("response", [
+    reply({"x": 1}, stop="refusal"),
+    reply(None, stop="max_tokens"),
+    SimpleNamespace(stop_reason="end_turn", model="m", content=[SimpleNamespace(type="text", text="nope")]),
+    reply({"table_prefixes": [], "column_patterns": []}),  # aliases missing
+])
+def test_claude_namer_raises_on_failure(response):
+    with pytest.raises(RuntimeError):
+        ClaudeNamer(client=FakeClient(response)).read({"a": _t("a", {"id": "integer"}, ["id"])})
+
+
+def test_naming_prompt_samples_a_large_catalog():
+    tables = {f"t{i:04}": _t(f"t{i:04}", {"id": "integer"}, ["id"]) for i in range(1000)}
+    text = naming_prompt(tables, max_tables=50)
+    assert "50 of 1000 tables" in text and "t0999" in text  # every name is still listed
+    assert text.count("\n- t") == 50
+
+
+def test_spec_keeps_naming_and_diff_reports_it():
+    base = Spec(graph="graph1", version=1)
+    assert "naming" not in base.to_dict()  # specs written before naming keep their digest
+    named = Spec.from_yaml(base.to_yaml())
+    named.naming = Naming(column_patterns=["{table}_{key}"], by="file").to_dict()
+    again = Spec.from_yaml(named.to_yaml())
+    assert again.naming == named.naming and again.digest() != base.digest()
+    changes = diff(base, again)
+    assert [(c.label, c.widens_access) for c in changes] == [("(naming)", False)]
+    assert "patterns=['{table}_{key}']" in str(changes[0])
+    bad = base.to_dict() | {"naming": {"rules": []}}
+    with pytest.raises(Exception, match="naming"):
+        Spec.from_dict(bad)
+
+
+def test_spec_copies_naming():
+    old = Spec(graph="graph1", version=1, naming={"column_patterns": ["{table}_{key}"], "aliases": {"a": "t"}})
+    new = Spec.from_dict(old.to_dict())
+    new.naming["aliases"]["b"] = "t"
+    assert old.naming["aliases"] == {"a": "t"} and [c.label for c in diff(old, new)] == ["(naming)"]

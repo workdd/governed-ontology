@@ -1,6 +1,6 @@
 {
  "db": "formula_1",
- "arm": "rules",
+ "arm": "naming",
  "relations": [
   {
    "child": "constructorresults",
@@ -212,7 +212,21 @@
    "method": "name_rule"
   }
  ],
- "llm_calls": 0,
- "seconds": 2.3,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}id"
+  ],
+  "aliases": {
+   "circuit": "circuits",
+   "constructor": "constructors",
+   "driver": "drivers",
+   "race": "races"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 11.0,
  "errors": []
 }

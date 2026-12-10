@@ -2,7 +2,18 @@
  "db": "card_games",
  "arm": "judge",
  "relations": [],
- "llm_calls": 30,
- "seconds": 121.8,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}{key}"
+  ],
+  "aliases": {
+   "set": "sets"
+  },
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 31,
+ "seconds": 124.8,
  "errors": []
 }

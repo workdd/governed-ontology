@@ -1,6 +1,6 @@
 {
  "db": "debit_card_specializing",
- "arm": "rules",
+ "arm": "naming",
  "relations": [
   {
    "child": "transactions_1k",
@@ -47,7 +47,15 @@
    "method": "name_rule"
   }
  ],
- "llm_calls": 0,
- "seconds": 0.2,
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "claude-via-proxy"
+ },
+ "llm_calls": 1,
+ "seconds": 5.9,
  "errors": []
 }

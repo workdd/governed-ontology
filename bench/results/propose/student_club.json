@@ -91,7 +91,8 @@
    "method": "llm_proposed"
   }
  ],
+ "naming": null,
  "llm_calls": 8,
- "seconds": 28.0,
+ "seconds": 30.7,
  "errors": []
 }

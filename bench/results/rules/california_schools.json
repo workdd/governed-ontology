@@ -1,8 +1,0 @@
-{
- "db": "california_schools",
- "arm": "rules",
- "relations": [],
- "llm_calls": 0,
- "seconds": 1.5,
- "errors": []
-}
