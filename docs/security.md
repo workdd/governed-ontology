@@ -188,6 +188,54 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 
 **Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher.
 
+## Threat model
+
+governed-ontology is alpha software (0.1). This section says whom it trusts, what it keeps from a reader, and what a reader can still learn. Report a way around it as [SECURITY.md](../SECURITY.md) says, not in a public issue.
+
+### Who is trusted
+
+| Role | Trusted with | Why |
+| --- | --- | --- |
+| Superuser | Everything | PostgreSQL does not apply row-level security to superusers. |
+| Owner of the graph's label tables (the role that loads) | Every row, every version, `as_of` ignored | Table owners bypass RLS. Load as the owner, read as reader roles. |
+| Operator running `apply` | Changing grants and policies | `apply` writes them. It applies only the newest certified version, once. |
+| Approvers named by the policy in force | Changing the ontology, together | A version needs `min_approvals` votes from them, never from its proposer. One approver alone cannot certify unless `min_approvals` is 1. |
+| Roles in `vle_roles` | The whole graph's structure | Variable-length paths and graph stats read AGE's cache, which ignores RLS. |
+| Claude (optional `init --llm*` flags) | Schema names, types, comments and two counts; row values only with `--llm-samples` | Only `init` calls it. It never sees the graph or a reader's query. |
+
+### Reader roles: the attacker this tool is built for
+
+A reader is any role that is none of the above. It may run any SQL and any Cypher its grants allow, set `search_path`, `governed_ontology.as_of` and `governed_ontology.known_at`, and create objects in a schema it owns.
+
+**A reader cannot:**
+
+| Attempt | What happens | Checked by |
+| --- | --- | --- |
+| Read a label it has no grant for | Permission error on `MATCH (n:Label)`; the rows are skipped on `MATCH (n)` | `test_label_and_row_level_access`, `test_unlabeled_match_respects_label_grants` |
+| Read a row its row ACL hides, at any time | The row is filtered by RLS before any of the reader's own conditions run | `test_label_and_row_level_access`, `audit` |
+| Learn a hidden row's value from an error, such as dividing by zero when `name = 'Brook'` | The filter never runs on hidden rows, so no error | `test_an_error_in_a_reader_where_clause_cannot_reveal_a_hidden_row` |
+| Reach a hidden vertex through an edge | The edge is hidden unless both endpoints are visible | `test_label_and_row_level_access` |
+| Walk a path through hidden vertices, or read graph stats | `age_vle` and the stats functions are denied | `test_variable_length_paths_are_denied_for_untrusted_roles`, `test_global_graph_stats_are_denied_for_untrusted_roles` |
+| Shadow `pg_has_role` or `nullif` with a function of its own | The policy helpers pin `search_path` | `test_search_path_shadowing_cannot_bypass_row_acl` |
+| Keep access the spec took away, or a grant made by hand | `apply` revokes it, PUBLIC included | `test_a_grant_made_by_hand_outside_any_spec_is_revoked`, `test_removing_a_role_from_vle_roles_revokes_it`, `test_public_grant_on_a_retired_label_is_revoked` |
+| Write to the graph | Readers get no write privileges | `audit` reports grants the spec does not list |
+| Approve its own proposal, name its own approvers, lower `min_approvals` or forge an approval | Triggers in the database reject it | `test_governance_flow`, `test_a_proposal_cannot_choose_its_own_approvers`, `test_a_proposal_cannot_lower_min_approvals`, `test_search_path_shadowing_cannot_forge_an_approval` |
+| Read who proposed or approved what | The governance tables are readable only by proposers and approvers | `test_governance_tables_are_readable_only_by_proposer_and_approvers` |
+| Read column statistics of a label | `pg_stats` returns nothing for a table under active RLS | Checked by hand on PostgreSQL 16 |
+
+**A reader can still learn** (metadata that PostgreSQL shows to every role; checked by hand on PostgreSQL 16 with AGE 1.6.0):
+
+| What | Where it shows | Example from the shop demo |
+| --- | --- | --- |
+| About how many rows a label holds, hidden ones included | `pg_class.reltuples` after `ANALYZE`, and row estimates in `EXPLAIN` | `sales_north` sees 1 current customer; `reltuples` says 5 |
+| That rows it cannot see exist | Gaps in the graph ids it can see, which AGE takes from a sequence per label | |
+| The name of every label, including ones it has no grant for | `ag_catalog.ag_label` | |
+| How the policies decide, but not the values they compare | `pg_policies`, and the filter in `EXPLAIN` output | |
+| Every role name and who is a member of which role | `pg_roles`, `pg_auth_members` | The row ACL roles `region_north`, `region_south` |
+| Slower or faster answers depending on hidden data | Query timing | Not measured |
+
+If the existence or count of rows is itself secret, keep those rows in a separate graph or database the reader cannot connect to.
+
 ## Limits
 
 - Superusers and table owners bypass RLS, so they also ignore `as_of`. Load as the owner, query as reader roles.
