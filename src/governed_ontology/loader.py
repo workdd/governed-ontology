@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
 import psycopg
@@ -102,9 +102,9 @@ def _open_versions(conn: psycopg.Connection, graph: str, label: Label) -> dict[s
 
 
 def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: dict, at: str,
-           now: str | None = None) -> None:
+           now: str) -> None:
     """End a version at valid time at; now is the wall-clock time of the load that closes it."""
-    props = dict(props, _valid_to=at, _closed_at=now or datetime.now(timezone.utc).isoformat())
+    props = dict(props, _valid_to=at, _closed_at=now)
     conn.execute(
         f"UPDATE {qi(graph)}.{qi(label)} SET properties = %s::ag_catalog.agtype WHERE id = %s::ag_catalog.graphid",
         (db.dumps(props), gid),
@@ -113,10 +113,8 @@ def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: di
 
 def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
          ontology_version: int | None = None) -> LoadStats:
-    as_of = as_of or datetime.now(timezone.utc)
-    if as_of.tzinfo is None:
+    if as_of is not None and as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
-    at = as_of.isoformat()
     g = spec.graph
     stats = LoadStats()
 
@@ -125,9 +123,18 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (g,))
         # transaction time of this load, read after the lock: a load that waited for another
         # must stamp a later time than everything that load wrote
-        now = graph_conn.execute("SELECT clock_timestamp()").fetchone()[0].isoformat()
+        clock = graph_conn.execute("SELECT clock_timestamp()").fetchone()[0]
+        now = clock.isoformat()
+        # without a given time, valid time is the database's clock too: readers filter on the
+        # database's now(), so a client clock ahead of it would put fresh rows in the future
+        given = as_of is not None
+        as_of = as_of or clock
+        at = as_of.isoformat()
         last = graph_conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s", (g,)).fetchone()[0]
         if last is not None and as_of <= last:
+            if not given:  # an earlier load was stamped ahead of this database's clock, e.g. by a client clock
+                raise ValueError(f"the last load {last.isoformat()} is later than the database clock {at}; "
+                                 "load again after that time, or pass an --as-of later than it")
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
         db.ensure_graph(graph_conn, g)
         for l in spec.labels.values():

@@ -274,7 +274,7 @@ def render(spec_file: str) -> None:
 @DSN
 @click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True)
 @click.option("--graph", required=True)
-@click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now.")
+@click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
               help="Use this spec instead of the applied version (no governance).")
 def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None) -> None:
@@ -298,7 +298,7 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
 @DSN
 @click.option("--graph", required=True)
 @click.option("--role", "roles", multiple=True, help="Role to probe. Default: every reader in the spec.")
-@click.option("--as-of", "as_of")
+@click.option("--as-of", "as_of", help="Check visibility at this time (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False))
 def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_file: str | None) -> None:
     """Query the graph as each role and report rows it should not see."""

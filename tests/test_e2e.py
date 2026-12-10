@@ -1,6 +1,6 @@
 """End-to-end against a real PostgreSQL 16 + AGE 1.6 container."""
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import psycopg
 import pytest
@@ -155,6 +155,28 @@ def test_unchanged_load_creates_nothing(loaded):
     conn, spec = loaded
     stats = loader.load(conn, conn, spec, T2)
     assert stats.created == {} and stats.closed == {}
+
+
+def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):
+    """A client clock ahead of the database must not put just-loaded rows in the database's future."""
+    class Ahead(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.now(tz) + timedelta(hours=1)
+    monkeypatch.setattr(loader, "datetime", Ahead)
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec)
+        assert names(conn, "sales_north") == ["Ada", "Cyd"]
+
+
+def test_load_after_a_load_stamped_ahead_of_the_database_clock_says_so(loaded):
+    conn, spec = loaded
+    loader.load(conn, conn, spec, datetime.now(timezone.utc) + timedelta(hours=1))  # as an old client clock might have
+    with pytest.raises(ValueError, match="later than the database clock"):
+        loader.load(conn, conn, spec)
 
 
 def test_snapshot_for_path_queries(loaded):

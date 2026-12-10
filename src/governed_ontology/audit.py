@@ -18,7 +18,7 @@ database, so a wrong policy or a stray grant cannot hide its own mistake:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 
 import psycopg
 
@@ -143,7 +143,8 @@ def _reachable(conn: psycopg.Connection, spec: Spec, vertices: set[int], edges: 
 
 
 def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
-    at = as_of or datetime.now(timezone.utc)
+    # the database's clock, the one readers' queries filter on, not the client's
+    at = as_of or conn.execute("SELECT clock_timestamp()").fetchone()[0]
     results: list[ProbeResult] = []
     for role in roles:
         unknown: set[int] = set()
