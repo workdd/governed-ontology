@@ -1,0 +1,134 @@
+# governed-ontology
+
+[English](README.md) | [한국어](README.ko.md) | **简体中文**
+
+[![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
+
+**从关系型数据库在 [Apache AGE](https://age.apache.org/) 上构建本体图谱，并对其进行治理：** 每个节点谁可以看到，图谱在任意日期是什么样子，每次变更由谁批准。
+
+<p align="center"><img src="docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
+
+**范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
+
+## 与 NVIDIA Auto Ontology 的对比
+
+两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：10 个公开的 [BIRD](https://bird-bench.github.io/) dev 数据库，删除其外键并作为标准答案（73 个列对），所有 LLM 调用都使用同一个 Claude 模型。
+
+<p align="center"><img src="bench/relations.svg" alt="BIRD dev 上各方法的 precision、recall 和 F1" width="100%"></p>
+
+- 使用 LLM 时，governed-ontology 找到更多已声明的键（recall 0.82 至 0.84，Auto Ontology 为 0.74），precision 相近。
+- `--llm-propose` 每张表调用一次 LLM，共 65 次调用；Auto Ontology 用了 388 次，但其调用和耗时还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
+- 仅用名称规则、完全不用 LLM，就能以 precision 0.93 找到 59%。LLM 方法是在加入这些规则（[#27](https://github.com/workdd/governed-ontology/issues/27)）之前测量的。
+
+方法、注意事项和复现命令：[bench/README.md](bench/README.md)。
+
+| | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
+| --- | --- | --- |
+| 用途 | 为 text-to-SQL 智能体提供上下文：术语、映射、指标、血缘 | 由 PostgreSQL 强制执行访问权限和历史的图谱 |
+| 关系 | 模型提出外键候选，经数据确认后保留 | 名称规则，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
+| 访问权限 | MCP 调用以应用中已登录用户的权限运行 | 每个标签上的 GRANT、行级安全和行 ACL，由 `audit` 按角色检查 |
+| 时间 | README 中未说明 | 每一行都有有效时间版本；`as_of` 可读取任意过去时刻 |
+| 变更审核 | 专家在 UI 或 API 中认证术语 | 规格版本由不同的数据库角色提出和批准，由触发器强制执行 |
+| 运行形态 | Web 应用、后端、采集和 MCP 服务 | 连接到你的数据库的一个 Python 包 |
+
+当智能体需要通过 SQL 回答业务问题时，请使用 Auto Ontology。当图谱必须只向每个用户展示其有权查看的内容，并且按其询问的时间点展示时，请使用 governed-ontology。
+
+## 功能
+
+| | |
+| --- | --- |
+| **从源数据生成本体** | 表成为顶点标签，外键成为边标签，源数据库的 `SELECT` 授权成为每个标签的读者。 |
+| **无人声明的关系** | 没有外键却引用另一张表的列，按名称找出并用数据确认；名称看不出含义的列可以交给 Claude 判定。每条推断出的边都带着证据进入审核。 |
+| **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 |
+| **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
+| **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
+| **泄露审计** | `audit` 以每个角色的身份查询图谱，与已批准规格允许的范围比较，并报告规格中未列出的授权。 |
+
+## 快速开始
+
+```bash
+pip install git+https://github.com/workdd/governed-ontology
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
+export ONTOLOGY_DSN=postgresql://...          # 安装了 AGE 的 PostgreSQL，图谱所在处
+governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # 根据模式和授权生成草稿
+# 编辑 ontology.yaml：提出之前设置 governance.approvers（以及行 ACL）
+governed-ontology ontology install                                                 # 治理表，只需一次
+governed-ontology ontology propose ontology.yaml                                   # 提交审核 ...
+ONTOLOGY_DSN=postgresql://reviewer@... \
+governed-ontology ontology approve --graph shopgraph --version 1                   # ... 由审批角色批准
+governed-ontology apply --graph shopgraph                                          # 标签与访问策略
+governed-ontology load  --graph shopgraph --as-of 2026-01-01                       # 带版本的行
+governed-ontology audit --graph shopgraph                                          # 按角色检查泄露
+```
+
+使用合成商店数据库的五分钟演练见[指南](docs/guide.md#try-it-in-five-minutes)。
+
+## 访问权限与版本一览
+
+**角色能看到哪些行。** 读者的每次 Cypher 读取都在 PostgreSQL 中经过相同的检查，无论查询形式如何。
+
+```mermaid
+flowchart TD
+  q["角色执行 Cypher：MATCH (n)、MATCH (n:Label)、()-[e]->() 或路径"] --> g{"GRANT：该角色或其所属角色是否为此标签的读者？"}
+  g -- "否" --> deny1["拒绝：带标签的匹配报权限错误，不带标签的匹配跳过该行"]
+  g -- "是" --> acl{"行 ACL：角色是否为该行角色 region_{value} 的成员？"}
+  acl -- "否，或值为 NULL 且 if_missing 为 deny" --> hide1["隐藏该行"]
+  acl -- "是，或值为 NULL 且 if_missing 为 readers，或标签没有行 ACL" --> vt{"有效时间：_valid_from ≤ as_of，且 _valid_to 不存在（仍有效）或 as_of < _valid_to？"}
+  vt -- "否" --> hide2["隐藏该行：该时刻它不存在"]
+  vt -- "是" --> edge{"该行是边吗？"}
+  edge -- "否" --> ok["返回该行"]
+  edge -- "是" --> ends{"两端顶点按同样规则是否可见？"}
+  ends -- "否" --> hide3["隐藏该边，不泄露被隐藏顶点的 id"]
+  ends -- "是" --> ok
+  q -. "可变长度路径或图统计" .-> vle{"角色是否在某个图谱的 vle_roles 中？"}
+  vle -- "否" --> deny2["拒绝：已撤销 EXECUTE"]
+  vle -- "是" --> trusted["执行：被信任可查看整个图谱"]
+  classDef pass fill:#e6f4ea,stroke:#34a853,color:#111
+  classDef block fill:#fce8e6,stroke:#d93025,color:#111
+  class ok,trusted pass
+  class deny1,deny2,hide1,hide2,hide3 block
+```
+
+**本体版本如何流转。** 每一步都由触发器强制执行，客户端无法跳过。
+
+```mermaid
+stateDiagram-v2
+  [*] --> review: ontology propose（版本必须更新）
+  review --> review: 由现行策略指定的角色批准，提出者不可
+  review --> certified: 有效票数 ≥ min_approvals（新旧策略中更严格者）
+  review --> rejected_stale: 更新的版本先被认证
+  certified --> superseded: 更新的版本被认证
+  certified --> applied: apply，与 apply_log 同一事务，按图谱加锁
+  applied --> superseded: 更新的版本被认证
+  superseded --> [*]
+  rejected_stale --> [*]
+  state "无法再被批准" as rejected_stale
+  state "已认证并已应用" as applied
+```
+
+权限从何而来、如何收回访问权限，以及 `as_of` 时间线：[docs/security.md](docs/security.md)。
+
+## 文档
+
+| | |
+| --- | --- |
+| [指南](docs/guide.md) | 演练、本体规格、关系推断（`--infer`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
+| [访问控制与版本管理](docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
+| [基准测试](bench/README.md) | BIRD 对比如何运行和评分 |
+| [设计笔记](docs/design.md) | 韩文 |
+
+指南、安全文档和基准测试文档为英文。
+
+## 开发
+
+```bash
+uv sync
+uv run pytest        # 集成测试会在 Docker 中启动 apache/age:release_PG16_1.6.0
+```
+
+## 许可证
+
+Apache-2.0
