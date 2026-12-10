@@ -1,15 +1,15 @@
 # governed-ontology
 
-**English** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
+**English** | [한국어](https://github.com/workdd/governed-ontology/blob/main/README.ko.md) | [简体中文](https://github.com/workdd/governed-ontology/blob/main/README.zh-CN.md)
 
 [![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/workdd/governed-ontology/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 
 **Build an ontology graph on [Apache AGE](https://age.apache.org/) from your relational database, and govern it:** who may see each node, what the graph looked like on any date, and who approved each change.
 
-<p align="center"><img src="docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
 
@@ -17,13 +17,13 @@
 
 Both tools find relations that a schema does not declare, so that is where we measured them: 10 public [BIRD](https://bird-bench.github.io/) dev databases with their foreign keys removed and used as the answer key (73 column pairs), the same Claude model behind every LLM call.
 
-<p align="center"><img src="bench/relations.svg" alt="Precision, recall and F1 per arm on BIRD dev" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/relations.svg" alt="Precision, recall and F1 per arm on BIRD dev" width="100%"></p>
 
 - With an LLM, governed-ontology finds more of the declared keys (recall 0.82 to 0.84 against 0.74) at similar precision.
 - `--llm-propose` gets there with 65 LLM calls, one per table; Auto Ontology used 388, but its calls and time also build terms, metrics and descriptions that governed-ontology does not make.
 - Name rules alone, with no LLM at all, find 59% at precision 0.93. The LLM arms were measured before these rules ([#27](https://github.com/workdd/governed-ontology/issues/27)) were added.
 
-Method, caveats and the commands to reproduce: [bench/README.md](bench/README.md).
+Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Use Auto Ontology when agents must answer business questions over SQL. Use gover
 ## Quick start
 
 ```bash
-pip install git+https://github.com/workdd/governed-ontology
+pip install governed-ontology            # "governed-ontology[llm]" for Claude, "[mcp]" for the MCP server
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
 export ONTOLOGY_DSN=postgresql://...          # PostgreSQL with AGE, where the graph lives
 governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # draft from schema and grants
@@ -64,7 +64,7 @@ governed-ontology load  --graph shopgraph --as-of 2026-01-01                    
 governed-ontology audit --graph shopgraph                                          # leak check per role
 ```
 
-The five-minute walkthrough with a synthetic shop database is in the [guide](docs/guide.md#try-it-in-five-minutes).
+The five-minute walkthrough with a synthetic shop database is in the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes).
 
 ## Access and versions at a glance
 
@@ -109,16 +109,16 @@ stateDiagram-v2
   state "certified and applied" as applied
 ```
 
-Where permissions come from, how access is taken away, and the `as_of` timeline: [docs/security.md](docs/security.md).
+Where permissions come from, how access is taken away, and the `as_of` timeline: [docs/security.md](https://github.com/workdd/governed-ontology/blob/main/docs/security.md).
 
 ## Documentation
 
 | | |
 | --- | --- |
-| [Guide](docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--infer`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
-| [Access control and versioning](docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
-| [Benchmark](bench/README.md) | How the BIRD comparison is run and scored |
-| [Design notes](docs/design.md) | In Korean |
+| [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--infer`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
+| [Access control and versioning](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
+| [Benchmark](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | How the BIRD comparison is run and scored |
+| [Design notes](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | In Korean |
 
 ## Development
 
