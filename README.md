@@ -1,5 +1,7 @@
 # governed-ontology
 
+**English** | [한국어](README.ko.md) | [简体中文](README.zh-CN.md)
+
 [![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
