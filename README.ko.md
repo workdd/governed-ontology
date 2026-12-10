@@ -26,7 +26,7 @@ AGE 라벨 테이블에 행 수준 보안을 켜는 것만으로는 부족합니
 
 - **라벨 없는 `MATCH (n)`.** 부모 테이블 `_ag_label_vertex` 를 읽는데, 여기에는 라벨 테이블의 정책이 적용되지 않습니다.
 - **`MATCH ()-[e]->()`.** 부모 엣지 테이블을 읽고, 한쪽 끝이 숨겨진 엣지도 그 버텍스의 id 를 돌려줍니다.
-- **가변 길이 경로와 그래프 통계** (`[*2]`, `vertex_stats`, `age_graph_stats`). AGE 의 전역 그래프 캐시를 읽는데, 이 캐시는 행 수준 보안을 무시하므로 경로가 숨은 버텍스를 지나갑니다.
+- **가변 길이 경로와 그래프 통계** (`[*2]`, `vertex_stats`, `age_graph_stats`). AGE 의 전역 그래프 캐시를 읽는데, 이 캐시는 행 수준 보안을 무시하므로 경로가 숨은 버텍스를 지나갑니다. AGE master 는 [apache/age#2561](https://github.com/apache/age/pull/2561) 로 고쳤지만, 아직 어느 릴리스에도 들어가지 않았습니다(1.8.0 까지 해당).
 
 governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 번째 경로의 함수는 실행 권한을 회수합니다. `audit` 는 승인된 스펙의 읽기 역할마다 그래프를 조회해 스펙이 허용하는 범위와 비교합니다. 다른 역할은 `--role` 로 추가합니다. 측정 결과: [접근 정책을 생성하는 이유](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)
 
