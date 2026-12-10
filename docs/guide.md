@@ -224,16 +224,18 @@ governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://1
 
 One page, read-only, served on the loopback interface only. Every number is queried as a database role.
 
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-ontology.png" alt="The ontology diagram in Overview: five labels and four edges with visible counts, Customers marked with its row ACL" width="80%"></p>
+
 | Section | Shows |
 | --- | --- |
-| Overview | Applied version, last load, and per label the rows the selected role can see at the selected time |
-| Scenarios | One query run side by side under several roles, `as_of` and `known_at` values, each column with the settings it ran under and its rows or its permission error |
+| Overview | The ontology as a diagram, each label readable or locked for the selected role; applied version, last load, and per label the rows the role can see at the selected time |
+| Scenarios | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is drawn faded, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
 | Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
 | Time | Each load and how many vertices the selected role could see as of it |
 | Query | Read-only Cypher as the selected role, As of and Known at |
 
-Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, runs: [{label, role, as_of, known_at}]}`. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
+Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}`; `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
 To see all of this on the synthetic shop in one command, on a fresh database: `examples/shop/demo.sh`. It applies the shop, loads it on 2026-01-01, moves customer Cyd from north to south and adds an order, loads again on 2026-02-01, and opens the dashboard with three scenarios: access by role, valid time and transaction time.
 

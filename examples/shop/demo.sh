@@ -50,20 +50,20 @@ customers='MATCH (c:Customers) RETURN c.name, c.region ORDER BY c.name'
 cat > "$out" <<JSON
 [
   {"title": "Access: who sees which orders",
-   "description": "Now, four roles. support has no grant on Orders and is denied. finance is granted Orders and Customers but no region role, so the row ACL hides every customer and each edge with a hidden endpoint. sales_north and sales_south see their own region only.",
-   "cypher": "$orders", "columns": ["customer", "region", "order_id"],
+   "description": "Now, four roles. support has no grant on Orders and is denied. finance is granted Orders and Customers but no region role, so the row ACL hides every customer and each edge with a hidden endpoint. sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order but only the edges to customers they may see.",
+   "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north", "role": "sales_north"}, {"label": "sales_south", "role": "sales_south"},
             {"label": "finance", "role": "finance"}, {"label": "support", "role": "support"}]},
   {"title": "Valid time: as_of",
    "description": "Cyd moved from north to south on 2026-02-01. As of January Cyd is in sales_north's view; as of February in sales_south's. One setting, governed_ontology.as_of, reads the past.",
-   "cypher": "$customers", "columns": ["customer", "region"],
+   "cypher": "$customers", "columns": ["customer", "region"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north, January", "role": "sales_north", "as_of": "2026-01-15"},
             {"label": "sales_north, February", "role": "sales_north", "as_of": "2026-02-15"},
             {"label": "sales_south, January", "role": "sales_south", "as_of": "2026-01-15"},
             {"label": "sales_south, February", "role": "sales_south", "as_of": "2026-02-15"}]},
   {"title": "Transaction time: known_at",
    "description": "The same question, sales_north's orders as of 2026-02-15, asked twice: as the graph stood before the February load ran, and now. A report produced before that load showed Cyd and no order 103; known_at reproduces it.",
-   "cypher": "$orders", "columns": ["customer", "region", "order_id"],
+   "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "before the February load", "role": "sales_north", "as_of": "2026-02-15", "known_at": "$before_feb"},
             {"label": "now", "role": "sales_north", "as_of": "2026-02-15"}]}
 ]

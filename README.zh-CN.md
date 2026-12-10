@@ -68,6 +68,24 @@ governed-ontology audit --graph shopgraph                                       
 
 使用合成商店数据库的五分钟演练见[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)。
 
+## 在仪表盘中查看
+
+`examples/shop/demo.sh` 会在一个空数据库中建立合成商店，于 2026-01-01 加载，然后把客户 Cyd 从 north 移到 south 并新增一个订单，于 2026-02-01 再次加载，最后打开仪表盘。每个场景把同一条查询并排运行；每一栏画出该角色在该时间能看到的图，淡色节点是它看不到的部分。
+
+**访问权限。** sales_north 和 sales_south 只看到本地区的客户；Orders 没有行 ACL，所以两者都能看到所有订单，但只看到指向自己可见客户的边。finance 有 Orders 和 Customers 的授权，但行 ACL 隐藏了所有客户以及指向他们的边。support 没有 Orders 的授权，被拒绝。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="四栏：sales_north 看到 Ada，sales_south 看到 Brook 和 Cyd，finance 只看到订单，support 被拒绝访问 Orders" width="100%"></p>
+
+**有效时间（`as_of`）。** 一月时 Cyd 在 sales_north 的视图中；从二月起在 sales_south 的视图中。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="四栏：sales_north 和 sales_south 的一月与二月，Cyd 从 north 栏移到 south 栏" width="100%"></p>
+
+**事务时间（`known_at`）。** 对 2026-02-15 的同一个问题，分别按二月加载运行之前的图谱和现在的图谱提问：在那次加载之前生成的报告里有 Cyd，没有订单 103。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="两栏：二月加载之前 sales_north 看到 Cyd 和订单 102；现在改为看到 Ada 的订单 103" width="100%"></p>
+
+仪表盘、场景文件和本体结构图：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
+
 ## 访问权限与版本一览
 
 **角色能看到哪些行。** 读者的每次 Cypher 读取都在 PostgreSQL 中经过相同的检查，无论查询形式如何。
