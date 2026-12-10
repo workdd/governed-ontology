@@ -195,6 +195,6 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 - `as_of` is a view filter, not a security boundary: anyone can set it.
 - `MATCH (n:Label)` on a label the role has no grant for raises a permission error instead of returning nothing.
 - Property-level hiding is not supported.
-- The edge policy looks up both endpoints. On large graphs, index `id`, `start_id` and `end_id`.
-- Only valid time is queryable. `_loaded_at` keeps load time for a later transaction-time axis.
+- The edge policy looks up both endpoints. On large graphs, run `apply --indexes`, and run `apply` once as a superuser (`apply --reapply` for a version that is already applied, for example after upgrading): it marks AGE's `graphid_eq` LEAKPROOF (it only compares two integers), and without that the planner cannot use the indexes under row-level security. On 2,000 customers and 10,000 orders, a reader's one-customer query went from 14 s to 5 ms ([#34](https://github.com/workdd/governed-ontology/issues/34)).
+- Rows loaded before `_loaded_at` existed count as known from the start under `known_at`.
 - Tested on PostgreSQL 16 with AGE 1.6.0.

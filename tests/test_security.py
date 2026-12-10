@@ -397,3 +397,23 @@ def test_label_shapes_need_a_role_the_session_can_use(database):
         with pytest.raises(psycopg.errors.RaiseException, match="cannot act as"):
             c.execute("SELECT governed_ontology.label_shapes_for('shopgraph', 'finance')")
         assert "Payments" not in (c.execute("SELECT governed_ontology.label_shapes('shopgraph')").fetchone()[0] or {})
+
+
+def test_reader_joins_use_the_id_indexes_under_the_row_policy(database):
+    """#34: the row check is written into the policy and graphid_eq is LEAKPROOF, so a reader's
+    join can look up endpoints by index instead of scanning every row through a function."""
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec, indexes=True)
+        loader.load(conn, conn, spec, T1)
+        assert conn.execute("SELECT proleakproof FROM pg_proc WHERE oid = "
+                            "'ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid)'::regprocedure").fetchone()[0]
+        quals = [q for (q,) in conn.execute("SELECT qual FROM pg_policies WHERE schemaname = 'shopgraph'")]
+        assert quals and not any("row_ok" in q for q in quals)
+        with conn.transaction(), db.as_role(conn, "sales_north"):
+            conn.execute("SET LOCAL enable_seqscan = off")
+            plan = "\n".join(r[0] for r in conn.execute(
+                "EXPLAIN SELECT * FROM ag_catalog.cypher('shopgraph', $$ "
+                "MATCH (o:Orders)-[e:ORDERS_CUSTOMER]->(c:Customers) RETURN e $$) AS (e ag_catalog.agtype)"))
+        assert "Index Cond: (id = " in plan or "Index Cond: (end_id = " in plan or "Index Cond: (start_id = " in plan, plan

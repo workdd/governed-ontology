@@ -180,7 +180,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
-| `apply` | Create labels and apply the policy of the newest certified version |
+| `apply` | Create labels and apply the policy of the newest certified version. `--indexes` indexes the id columns the policy looks up; `--reapply` applies an already-applied version again with the installed release (after upgrading) |
 | `load` | Load the source as a new point-in-time version |
 | `audit` | Run labeled, unlabeled, edge and variable-length probes as each role against what the approved spec allows, and list grants the spec does not. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
