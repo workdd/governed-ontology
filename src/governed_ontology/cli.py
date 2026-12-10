@@ -187,7 +187,10 @@ def status(dsn: str, graph: str) -> None:
 @click.option("--graph", required=True)
 @click.option("--indexes", is_flag=True,
               help="Also index id, start_id and end_id of every label, which the access policy looks up.")
-def apply(dsn: str, graph: str, indexes: bool) -> None:
+@click.option("--reapply", is_flag=True,
+              help="If the newest certified version is already applied, apply its policy again with this "
+                   "release's SQL (after an upgrade); no new apply_log row.")
+def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
     """Apply the newest certified version: labels and access policy."""
     with db.connect(dsn) as conn, conn.transaction():
         # one transaction under a per-graph lock: the policy and its apply_log row commit together or not at all
@@ -195,12 +198,16 @@ def apply(dsn: str, graph: str, indexes: bool) -> None:
         try:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:
-            if not (indexes and "already applied" in str(e)):
+            if not ((indexes or reapply) and "already applied" in str(e)):
                 raise click.ClickException(str(e)) from e
-            # nothing new to apply: only index the applied version's labels, no new apply_log row
+            # nothing new to apply: the applied version again, no new apply_log row
             spec = governance.applied_spec(conn, graph)
-            made = sum(len(db.ensure_indexes(conn, graph, l.name, l.is_edge)) for l in spec.labels.values())
-            click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
+            if reapply:
+                made = apply_spec(conn, spec, indexes=indexes)
+                click.echo(f"{graph} v{spec.version} applied again" + (f", {made} indexes created" if indexes else ""))
+            else:
+                made = sum(len(db.ensure_indexes(conn, graph, l.name, l.is_edge)) for l in spec.labels.values())
+                click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
             return
         made = apply_spec(conn, spec, indexes=indexes)
         governance.record_apply(conn, spec)

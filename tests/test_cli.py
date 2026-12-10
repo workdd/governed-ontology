@@ -61,6 +61,16 @@ def test_walkthrough(database, tmp_path):
         from governed_ontology import db as gdb
         assert gdb.ensure_indexes(c, "shopgraph", "ORDERS_CUSTOMER", True) == []  # nothing twice
     assert "already applied" in run("apply", "--dsn", database, "--graph", "shopgraph", ok=False).output
+    # --reapply rewrites the applied version's policy, e.g. after an upgrade or a change by hand
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute('DROP POLICY governed_ontology_read ON shopgraph."Customers"')
+        c.execute('CREATE POLICY governed_ontology_read ON shopgraph."Customers" FOR SELECT USING (true)')
+        logged = c.execute("SELECT count(*) FROM governed_ontology.apply_log").fetchone()[0]
+    assert "applied again" in run("apply", "--dsn", database, "--graph", "shopgraph", "--reapply").output
+    with psycopg.connect(database, autocommit=True) as c:
+        qual = c.execute("SELECT qual FROM pg_policies WHERE schemaname = 'shopgraph' AND tablename = 'Customers'").fetchone()[0]
+        assert "member_of" in qual
+        assert c.execute("SELECT count(*) FROM governed_ontology.apply_log").fetchone()[0] == logged
 
     loaded = run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
     assert "created" in loaded.output and "Customers=3" in loaded.output
