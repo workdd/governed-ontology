@@ -18,8 +18,7 @@ from typing import Any
 
 import psycopg
 
-from . import db, governance
-from .policy import qi
+from . import backend, db, governance
 from .spec import Spec, SpecError, _label_from_dict, diff as spec_diff
 
 # Cypher clauses that write. The transaction is READ ONLY as well; this check
@@ -82,20 +81,15 @@ class Tools:
     def labels(self) -> list[dict[str, Any]]:
         """Labels of the graph that the current role may read, with their shape from the applied spec."""
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT l.name, l.kind FROM ag_catalog.ag_label l JOIN ag_catalog.ag_graph g ON g.graphid = l.graph "
-                "WHERE g.name = %s AND l.name NOT LIKE '\\_ag\\_label\\_%%' "
-                "AND has_table_privilege(l.relation, 'SELECT') ORDER BY l.kind DESC, l.name",
-                (self.graph,),
-            ).fetchall()
+            rows = backend.for_connection(conn).readable_labels(self.graph)
             try:
                 # only the shapes of labels this role may read: a reader cannot read the spec itself
                 shapes = {n: _label_from_dict(n, d) for n, d in governance.label_shapes(conn, self.graph).items()}
             except (governance.GovernanceError, psycopg.Error, SpecError):
                 shapes = {}
         out = []
-        for name, kind in rows:
-            item: dict[str, Any] = {"label": name, "kind": "edge" if kind == "e" else "vertex"}
+        for name, is_edge in rows:
+            item: dict[str, Any] = {"label": name, "kind": "edge" if is_edge else "vertex"}
             l = shapes.get(name)
             if l is not None:
                 item["properties"] = list(l.properties) or None
@@ -127,24 +121,11 @@ class Tools:
         max_rows = max(1, min(int(max_rows), MAX_ROWS))
         with self._connect() as conn:
             try:
-                with conn.transaction():
-                    conn.execute("SET TRANSACTION READ ONLY")
-                    if role is not None:
-                        conn.execute(f"SET LOCAL ROLE {qi(role)}")
-                    if as_of is not None:
-                        conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
-                    if known_at is not None:
-                        conn.execute("SELECT set_config('governed_ontology.known_at', %s, true)", (known_at,))
-                    rows = db.cypher(conn, self.graph, cypher, columns)
-            except psycopg.errors.InsufficientPrivilege as e:
-                raise ToolError(f"permission denied: {e.diag.message_primary}") from e
-            except psycopg.errors.InvalidParameterValue as e:
-                raise ToolError(e.diag.message_primary or str(e)) from e
-            except (psycopg.errors.SyntaxError, psycopg.errors.InvalidParameterValue,
-                    psycopg.errors.DatatypeMismatch, psycopg.errors.UndefinedObject,
-                    psycopg.errors.ReadOnlySqlTransaction, psycopg.errors.FeatureNotSupported) as e:
-                raise ToolError(e.diag.message_primary or str(e)) from e
-            except ValueError as e:
+                rows = backend.for_connection(conn).query(cypher, columns, graph=self.graph, role=role,
+                                                          as_of=as_of, known_at=known_at)
+            except backend.PermissionDenied as e:
+                raise ToolError(f"permission denied: {e}") from e
+            except backend.QueryError as e:
                 raise ToolError(str(e)) from e
         data = [{c: _agtype(v) for c, v in zip(columns, r)} for r in rows[:max_rows]]
         out = {"rows": data, "truncated": len(rows) > max_rows, "as_of": as_of or known_at or "now"}

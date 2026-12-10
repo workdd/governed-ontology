@@ -147,3 +147,13 @@ def test_draft_skips_what_it_cannot_map():
     assert any("does not reference the primary key" in w for w in warnings)
     assert any("c: no primary key" in w for w in warnings)
     assert any("target c is not a vertex" in w for w in warnings)
+
+
+def test_backend_lookup():
+    from governed_ontology import backend
+
+    assert isinstance(backend.for_connection(object()), backend.AgeBackend)
+    with pytest.raises(ValueError, match="unknown graph backend 'neo4j'; known: age"):
+        backend.for_connection(object(), "neo4j")
+    assert issubclass(backend.PermissionDenied, backend.BackendError)
+    assert issubclass(backend.QueryError, backend.BackendError)

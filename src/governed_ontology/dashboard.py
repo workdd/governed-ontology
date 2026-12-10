@@ -29,8 +29,7 @@ from urllib.parse import parse_qs, urlparse
 
 import psycopg
 
-from . import audit as audit_mod
-from . import db, governance
+from . import backend, db, governance
 from .mcp_server import Tools, ToolError, _json
 from .policy import qi
 from .spec import SpecError, Spec, diff as spec_diff
@@ -127,14 +126,9 @@ class Data:
         """Rows of a label visible to the role at the time; None when the role may not read it."""
         pattern = f"()-[n:{label}]->()" if edge else f"(n:{label})"
         try:
-            with conn.transaction():
-                conn.execute("SET TRANSACTION READ ONLY")
-                if role:
-                    conn.execute(f"SET LOCAL ROLE {qi(role)}")
-                if at:
-                    conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (at.isoformat(),))
-                row = db.cypher(conn, self.graph, f"MATCH {pattern} RETURN count(n)", ["c"])
-        except psycopg.errors.InsufficientPrivilege:
+            row = backend.for_connection(conn).query(f"MATCH {pattern} RETURN count(n)", ["c"], graph=self.graph,
+                                                     role=role or None, as_of=at.isoformat() if at else None)
+        except backend.PermissionDenied:
             return None
         return int(str(row[0][0])) if row else 0
 
@@ -202,7 +196,7 @@ class Data:
             audit_error = None
             if with_audit:
                 try:
-                    for res in audit_mod.run(conn, spec, [r for r in roles], at):
+                    for res in backend.for_connection(conn).audit(spec, [r for r in roles], at):
                         cell = leaks.setdefault(res.role, {})
                         cell[res.probe] = ("denied" if res.denied else
                                            f"leak {len(res.leaked)}" if res.leaked else

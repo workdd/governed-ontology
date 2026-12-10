@@ -8,9 +8,7 @@ from pathlib import Path
 
 import click
 
-from . import audit as audit_mod
-from . import db, governance, infer as infer_mod, introspect, loader, policy
-from . import snapshot as snapshot_mod
+from . import backend, db, governance, infer as infer_mod, introspect
 from .spec import Spec, diff as spec_diff
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
@@ -28,15 +26,7 @@ def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
 
     With indexes, also index the id columns the policy looks up; returns how many were created.
     """
-    made = 0
-    with conn.transaction():
-        db.ensure_graph(conn, spec.graph)
-        for l in spec.labels.values():
-            db.ensure_label(conn, spec.graph, l.name, l.is_edge)
-            if indexes:
-                made += len(db.ensure_indexes(conn, spec.graph, l.name, l.is_edge))
-        conn.execute(policy.render(spec, transaction=False))
-    return made
+    return backend.for_connection(conn).apply(spec, indexes=indexes)
 
 
 @click.group()
@@ -250,7 +240,7 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
                 made = apply_spec(conn, spec, indexes=indexes)
                 click.echo(f"{graph} v{spec.version} applied again" + (f", {made} indexes created" if indexes else ""))
             else:
-                made = sum(len(db.ensure_indexes(conn, graph, l.name, l.is_edge)) for l in spec.labels.values())
+                made = backend.for_connection(conn).ensure_indexes(spec)
                 click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
             return
         made = apply_spec(conn, spec, indexes=indexes)
@@ -267,7 +257,7 @@ def policy_cmd() -> None:
 @click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
 def render(spec_file: str) -> None:
     """Print the policy SQL for a spec without applying it."""
-    click.echo(policy.render(Spec.load(spec_file)), nl=False)
+    click.echo(backend.AgeBackend.render(Spec.load(spec_file)), nl=False)
 
 
 @main.command()
@@ -288,7 +278,7 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         else:
             spec = governance.applied_spec(conn, graph)
             version = spec.version
-        stats = loader.load(conn, src, spec, _ts(as_of), ontology_version=version)
+        stats = backend.for_connection(conn).load(src, spec, _ts(as_of), ontology_version=version)
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
@@ -305,8 +295,9 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
-        results = audit_mod.run(conn, spec, targets, _ts(as_of))
-        drift = audit_mod.grant_drift(conn, spec)
+        store = backend.for_connection(conn)
+        results = store.audit(spec, targets, _ts(as_of))
+        drift = store.grant_drift(spec)
     for r in results:
         click.echo(str(r))
     for d in drift:
@@ -327,7 +318,7 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
     """Copy the graph as of one instant into a new graph with the same policy."""
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
-        snapshot_mod.snapshot(conn, spec, _ts(as_of), target)
+        backend.for_connection(conn).snapshot(spec, _ts(as_of), target)
     click.echo(f"created {target} as of {as_of}")
 
 
