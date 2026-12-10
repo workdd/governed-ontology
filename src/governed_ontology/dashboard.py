@@ -59,6 +59,7 @@ def _role(value: str | None) -> str | None:
 
 
 MAX_RUNS = 6
+MAX_DRAW = 40  # vertices per label drawn in a scenario column
 
 
 def load_scenarios(path: str) -> list[dict[str, Any]]:
@@ -75,7 +76,10 @@ def load_scenarios(path: str) -> list[dict[str, Any]]:
         if not isinstance(sc, dict) or not sc.get("title") or not sc.get("cypher") or not sc.get("runs"):
             raise DashboardError(f"scenario {i}: needs title, cypher and runs")
         cols = sc.get("columns") or ["result"]
-        out.append({"title": str(sc["title"]), "description": str(sc.get("description", "")),
+        labels = sc.get("labels") or []
+        if not isinstance(labels, list) or not all(isinstance(l, str) and _IDENT.match(l) for l in labels):
+            raise DashboardError(f"scenario {i}: labels is a list of label names")
+        out.append({"title": str(sc["title"]), "description": str(sc.get("description", "")), "labels": labels,
                     "cypher": str(sc["cypher"]), "columns": cols if isinstance(cols, list) else str(cols).split(","),
                     "runs": [_run(r) for r in sc["runs"]][:MAX_RUNS]})
     return out
@@ -247,10 +251,19 @@ class Data:
         except ToolError as e:
             raise DashboardError(str(e)) from e
 
-    def compare(self, cypher: str, columns: list[str] | None, runs: list[Any]) -> dict[str, Any]:
-        """The same query once per run; a run that is denied shows its error instead of rows."""
+    def compare(self, cypher: str, columns: list[str] | None, runs: list[Any],
+                labels: list[str] | None = None) -> dict[str, Any]:
+        """The same query once per run; a run that is denied shows its error instead of rows.
+
+        With labels, each run also gets the vertices of those labels and the edges between them
+        that it can see, for the page to draw.
+        """
         if not runs:
             raise DashboardError("give at least one run")
+        spec = None
+        if labels:
+            with db.connect(self.dsn) as conn:
+                spec = self._spec(conn)
         out = []
         for run in [_run(r) for r in runs][:MAX_RUNS]:
             res: dict[str, Any] = {**run, "settings": settings(run)}
@@ -259,8 +272,44 @@ class Data:
                 res.update(rows=q["rows"], truncated=q.get("truncated", False))
             except ToolError as e:
                 res["error"] = str(e)
+            if spec is not None:
+                res["graph"] = self._graph(spec, labels, run)
             out.append(res)
         return {"runs": out}
+
+    def _graph(self, spec: Spec, labels: list[str], run: dict[str, Any]) -> dict[str, Any]:
+        """Vertices of the labels and edges between them that the run can see, keyed by source key."""
+        def ask(cypher: str, cols: list[str]) -> list[dict[str, Any]]:
+            return self.tools.query(cypher, cols, run["as_of"], MAX_DRAW, role=run["role"],
+                                    known_at=run["known_at"])["rows"]
+
+        names = [l for l in labels if l in spec.labels and not spec.labels[l].is_edge]
+        vertices, edges, denied = [], [], []
+        for name in names:
+            lab = spec.labels[name]
+            group = lab.row_acl.column if lab.row_acl else None
+            try:
+                rows = ask(f"MATCH (n:{name}) RETURN properties(n)", ["p"])
+            except ToolError as e:
+                denied.append({"label": name, "reason": str(e)})
+                continue
+            for r in rows:
+                p = r["p"] if isinstance(r["p"], dict) else {}
+                shown = {k: v for k, v in p.items() if not k.startswith("_")}
+                vertices.append({"label": name, "key": str(p.get("_key")),
+                                 "text": str(shown.get("name") or shown.get("title")
+                                             or (f"#{shown['id']}" if "id" in shown else p.get("_key"))),
+                                 "group": shown.get(group) if group else None, "properties": shown})
+        for e in spec.edges():
+            if e.from_label in names and e.to_label in names:
+                try:
+                    rows = ask(f"MATCH (a:{e.from_label})-[:{e.name}]->(b:{e.to_label}) RETURN a._key, b._key",
+                               ["a", "b"])
+                except ToolError:
+                    continue  # an endpoint label is denied: so is the edge
+                edges += [{"label": e.name, "from": [e.from_label, str(r["a"])], "to": [e.to_label, str(r["b"])]}
+                          for r in rows]
+        return {"labels": names, "vertices": vertices, "edges": edges, "denied": denied}
 
     def scenarios(self) -> dict[str, Any]:
         if self._scenarios is not None:
@@ -281,13 +330,15 @@ class Data:
         # a plain reader's spec has no reader lists: the roles it can act as, as Data.roles offers
         readers = self.roles()
         count = "MATCH (n) RETURN labels(n), count(*)"
-        out = [{"title": "Access by role", "cypher": count, "columns": ["label", "n"],
+        first = spec.edges()[0] if spec.edges() else None
+        draw = [first.from_label, first.to_label] if first else [l.name for l in spec.vertices()][:2]
+        out = [{"title": "Access by role", "cypher": count, "columns": ["label", "n"], "labels": draw,
                 "description": "The same query as each reader of the applied spec. Grants decide which labels "
                                "a role may read, row ACLs which rows.",
                 "runs": [{"label": r, "role": r, "as_of": None, "known_at": None} for r in readers][:MAX_RUNS]}]
         if readers and loads:
             role = readers[0]
-            out.append({"title": "Valid time (as_of)", "cypher": count, "columns": ["label", "n"],
+            out.append({"title": "Valid time (as_of)", "cypher": count, "columns": ["label", "n"], "labels": draw,
                         "description": f"As {role}, the graph as it was at each load's valid time.",
                         "runs": [{"label": f"as of {t.date()}", "role": role, "as_of": t.isoformat(), "known_at": None}
                                  for t, _ in loads][-MAX_RUNS:]})
@@ -296,6 +347,7 @@ class Data:
                      "known_at": at.isoformat()} for t, at in loads[1:]][-(MAX_RUNS - 1):]
             runs.append({"label": "known now", "role": role, "as_of": last, "known_at": None})
             out.append({"title": "Transaction time (known_at)", "cypher": count, "columns": ["label", "n"],
+                        "labels": draw,
                         "description": f"As {role}, valid time {loads[-1][0].date()}, as the graph stood before "
                                        "each later load ran and now.",
                         "runs": runs})
@@ -382,7 +434,8 @@ def make_handler(data: Data, port: int):
                 cols = body.get("columns") or ""
                 cols = [c.strip() for c in (cols if isinstance(cols, list) else cols.split(",")) if c.strip()] or None
                 if path == "/api/compare":
-                    self._json(200, data.compare(body.get("cypher", ""), cols, body.get("runs") or []))
+                    labels = [l for l in (body.get("labels") or []) if isinstance(l, str) and _IDENT.match(l)]
+                    self._json(200, data.compare(body.get("cypher", ""), cols, body.get("runs") or [], labels))
                 else:
                     self._json(200, data.query(body.get("cypher", ""), body.get("as_of"), body.get("role"), cols,
                                                body.get("known_at")))

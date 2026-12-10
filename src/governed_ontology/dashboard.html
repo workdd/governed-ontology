@@ -67,6 +67,13 @@
   .run .count { font-size: 12px; margin-bottom: 4px; }
   .run table { margin-top: 0; }
   .run td, .run th { padding: 4px 6px; }
+  .run .tags { padding: 0 12px 6px; }
+  .run .note { padding: 4px 12px 8px; font-size: 13px; }
+  .run details { padding: 0 12px 8px; font-size: 12px; color: var(--muted); }
+  .run details summary { cursor: pointer; }
+  .lock { color: var(--bad); }
+  .legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
 </style>
 </head>
 <body>
@@ -95,6 +102,7 @@
     <p class="sub">What the selected role sees in this graph at the selected time. Counts come from the database, after grants and row-level security.</p>
     <div id="rls-warn"></div>
     <div class="cards" id="cards" style="margin-top:8px"></div>
+    <div class="chart" id="schema" style="margin-top:12px"></div>
     <table id="labels"></table>
   </section>
 
@@ -110,6 +118,7 @@
       <span class="muted" id="sc-note"></span>
     </div>
     <div class="runs" id="sc-runs"></div>
+    <div class="legend" id="sc-legend"></div>
   </section>
 
   <section id="access">
@@ -216,9 +225,10 @@ async function overview() {
     const edg = visible.filter(l => l.kind === "edge").reduce((s, l) => s + l.visible, 0);
     const card = (k, v, s) => el("div", { class: "card" }, el("div", { class: "k" }, k), el("div", { class: "v" }, v),
                                  s ? el("div", { class: "s" }, s) : null);
-    $("rls-warn").replaceChildren(o.bypasses_rls ? el("div", { class: "err" },
-      `${o.viewing_as} is a superuser or has BYPASSRLS: row ACLs and the time filter do not apply, so counts include ` +
-      "rows of every region and every closed version. Pick a reader role in View as to see what users see.") : "");
+    $("rls-warn").replaceChildren(o.bypasses_rls ? el("div", { class: "muted" },
+      `${o.viewing_as} bypasses row-level security, so these counts include every row and every past version. ` +
+      "Pick a role in View as to see what that role sees.") : "");
+    $("schema").replaceChildren(schema(o));
     $("cards").replaceChildren(
       card("Applied version", o.applied_version ?? "none", o.approvers.length ? "approvers " + o.approvers.join(", ") : ""),
       card("Labels readable", `${visible.length} / ${o.labels.length}`, `as ${o.viewing_as}`),
@@ -362,6 +372,133 @@ async function query() {
   } catch (e) { fail($("qresult"), e); $("qnote").textContent = ""; }
 }
 
+const NS = "http://www.w3.org/2000/svg";
+function S(tag, attrs, ...kids) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  for (const k of kids.flat()) if (k !== null && k !== undefined) e.append(k instanceof Node ? k : String(k));
+  return e;
+}
+const PALETTE = ["#2563c9", "#c2410c", "#2f7d4f", "#7c3aed", "#b45309", "#0f766e", "#be185d"];
+function marker(svg, id, color) {
+  svg.append(S("defs", {}, S("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 7, markerHeight: 7,
+    orient: "auto-start-reverse" }, S("path", { d: "M0,0 L10,5 L0,10 z", fill: color }))));
+}
+// the point where a line from the centre of a w x h box towards (dx, dy) leaves the box
+function edgeOf(x, y, w, h, dx, dy) {
+  const t = Math.min(dx ? (w / 2) / Math.abs(dx) : Infinity, dy ? (h / 2) / Math.abs(dy) : Infinity);
+  return [x + dx * t, y + dy * t];
+}
+
+// the ontology: vertex labels and edge labels, each readable or locked for the role in View as
+function schema(o) {
+  const vs = o.labels.filter(l => l.kind === "vertex"), es = o.labels.filter(l => l.kind === "edge");
+  const W = 760, H = vs.length > 2 ? 440 : 200, bw = 150, bh = 56, cx = W / 2, cy = H / 2 + 10;
+  const rx = W / 2 - bw / 2 - 12, ry = Math.max(0, H / 2 - bh / 2 - 34);
+  const pos = {};
+  vs.forEach((l, i) => { const a = (vs.length > 2 ? -Math.PI / 2 : Math.PI) + 2 * Math.PI * i / vs.length;
+                         pos[l.label] = [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+  const names = [];
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  marker(svg, "a-on", "#37352f"); marker(svg, "a-off", "#c9c9c6");
+  svg.append(S("text", { x: 4, y: 16, "font-size": 13, fill: "#787774" },
+    `Ontology as ${o.viewing_as}${o.as_of === "now" ? "" : ", as of " + o.as_of.slice(0, 10)}`));
+  for (const e of es) {
+    const a = pos[e.from], b = pos[e.to];
+    if (!a || !b) continue;
+    const on = e.visible !== null, dx = b[0] - a[0], dy = b[1] - a[1];
+    const [x1, y1] = edgeOf(a[0], a[1], bw + 8, bh + 8, dx, dy), [x2, y2] = edgeOf(b[0], b[1], bw + 8, bh + 8, -dx, -dy);
+    svg.append(S("line", { x1, y1, x2, y2, stroke: on ? "#37352f" : "#c9c9c6", "stroke-width": 1.5,
+      "stroke-dasharray": on ? "" : "5 4", "marker-end": `url(#${on ? "a-on" : "a-off"})` }));
+    names.push(S("text", { x: (x1 + x2) / 2, y: (y1 + y2) / 2 + 4, "text-anchor": "middle", "font-size": 11,
+      fill: on ? "#37352f" : "#9b9a97", stroke: "#fff", "stroke-width": 5, "paint-order": "stroke" },
+      on ? `${e.label} (${e.visible})` : `🔒 ${e.label}`));
+  }
+  for (const l of vs) {
+    const [x, y] = pos[l.label], on = l.visible !== null;
+    svg.append(S("g", {},
+      S("rect", { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh, rx: 8, fill: on ? "#e7f3ec" : "#f1f1ef",
+                  stroke: on ? "#2f7d4f" : "#c9c9c6", "stroke-dasharray": on ? "" : "5 4" }),
+      S("text", { x, y: y - 8, "text-anchor": "middle", "font-size": 14, "font-weight": 600,
+                  fill: on ? "#37352f" : "#9b9a97" }, (on ? "" : "🔒 ") + l.label),
+      S("text", { x, y: y + 9, "text-anchor": "middle", "font-size": 11, fill: "#787774" },
+        on ? `${l.visible} visible` : "no access"),
+      l.row_acl ? S("text", { x, y: y + 23, "text-anchor": "middle", "font-size": 10, fill: "#9a6700" },
+                    `row ACL by ${l.row_acl}`) : null));
+  }
+  svg.append(...names);  // edge names over the boxes, so none is hidden
+  return svg;
+}
+
+// every vertex and edge any run of the scenario saw, so each column can show what it lacks
+function unionOf(runs) {
+  const labels = runs.find(r => r.graph)?.graph.labels || [];
+  const keys = Object.fromEntries(labels.map(l => [l, new Map()])), edges = new Map(), groups = new Set();
+  for (const r of runs) {
+    if (!r.graph) continue;
+    for (const v of r.graph.vertices) {
+      if (!keys[v.label].has(v.key)) keys[v.label].set(v.key, v.text);
+      if (v.group !== null && v.group !== undefined) groups.add(String(v.group));
+    }
+    for (const e of r.graph.edges) edges.set(JSON.stringify([e.from, e.to]), e);
+  }
+  const num = k => { const m = /-?\d+(\.\d+)?/.exec(k); return m ? parseFloat(m[0]) : NaN; };
+  for (const l of labels) keys[l] = new Map([...keys[l]].sort((a, b) =>
+    (num(a[0]) - num(b[0])) || a[0].localeCompare(b[0])));
+  const color = Object.fromEntries([...groups].sort().map((g, i) => [g, PALETTE[i % PALETTE.length]]));
+  return { labels, keys, edges, color };
+}
+
+function drawRun(run, u) {
+  const cw = 112, gap = 52, rh = 34, top = 34, nh = 26, pad = 8;
+  const rows = Math.max(1, ...u.labels.map(l => u.keys[l].size));
+  const W = pad * 2 + u.labels.length * cw + (u.labels.length - 1) * gap, H = top + rows * rh + 6;
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
+  marker(svg, "r-on", "#37352f");
+  const at = {}, seen = new Map(), denied = new Set((run.graph?.denied || []).map(d => d.label));
+  for (const v of run.graph?.vertices || []) seen.set(v.label + "|" + v.key, v);
+  u.labels.forEach((l, i) => {
+    const x = pad + i * (cw + gap);
+    svg.append(S("text", { x: x + cw / 2, y: 18, "text-anchor": "middle", "font-size": 12, "font-weight": 600,
+                           fill: denied.has(l) ? "#b42318" : "#787774" }, (denied.has(l) ? "🔒 " : "") + l));
+    [...u.keys[l].keys()].forEach((k, j) => { at[l + "|" + k] = [x, top + j * rh]; });
+  });
+  for (const [id, e] of u.edges) {
+    const a = at[e.from.join("|")], b = at[e.to.join("|")];
+    if (!a || !b) continue;
+    const on = (run.graph?.edges || []).some(x => JSON.stringify([x.from, x.to]) === id);
+    svg.append(S("line", { x1: a[0] + cw, y1: a[1] + nh / 2, x2: b[0] - 2, y2: b[1] + nh / 2,
+      stroke: on ? "#37352f" : "#e3e3e0", "stroke-width": on ? 1.5 : 1, "stroke-dasharray": on ? "" : "4 4",
+      "marker-end": on ? "url(#r-on)" : "" }));
+  }
+  for (const l of u.labels) for (const [k, text] of u.keys[l]) {
+    const [x, y] = at[l + "|" + k], v = seen.get(l + "|" + k);
+    const fill = v ? (v.group != null ? u.color[String(v.group)] : "#5f5e5a") : "#fff";
+    const g = S("g", {},
+      S("rect", { x, y, width: cw, height: nh, rx: 6, fill, stroke: v ? fill : "#d3d3d0",
+                  "stroke-dasharray": v ? "" : "4 3" }),
+      S("text", { x: x + cw / 2, y: y + 17, "text-anchor": "middle", "font-size": 12, fill: v ? "#fff" : "#b5b4b0" },
+        v ? v.text + (v.group != null ? ` (${v.group})` : "") : text),
+      S("title", {}, v ? JSON.stringify(v.properties) : "not visible in this column"));
+    svg.append(g);
+  }
+  return svg;
+}
+
+function runTags(r) {
+  return [tag(r.role ? `role ${r.role}` : "login role", "info"),
+          tag(r.as_of ? `as of ${r.as_of.slice(0, 10)}` : "as of now", "off"),
+          r.known_at ? tag(`known at ${r.known_at.slice(0, 19).replace("T", " ")}`, "warn") : null];
+}
+function runNote(r) {
+  if (r.error) {
+    const m = /permission denied for (?:table|relation) "?([\w]+)"?/.exec(r.error);
+    return m ? el("div", { class: "note lock" }, `🔒 Denied: this role has no grant on ${m[1]}`)
+             : el("div", { class: "err", style: "margin:4px 12px 8px" }, r.error);
+  }
+  return el("div", { class: "note muted" }, `${r.rows.length} row(s) returned${r.truncated ? ", truncated" : ""}`);
+}
+
 function scenarioTabs() {
   $("sc-tabs").replaceChildren(...state.scenarios.map((sc, i) => {
     const b = el("button", { class: i === state.sc ? "on" : "" }, sc.title);
@@ -390,17 +527,25 @@ async function runScenario() {
   $("sc-note").textContent = "running";
   try {
     const res = await fetch("/api/compare", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
-      body: JSON.stringify({ cypher: $("sc-cypher").value, columns: $("sc-columns").value, runs: sc.runs }) });
+      body: JSON.stringify({ cypher: $("sc-cypher").value, columns: $("sc-columns").value, runs: sc.runs,
+                             labels: sc.labels || [] }) });
     const out = await res.json();
     if (gen !== state.scGen) return;
     if (!res.ok) throw new Error(out.error || res.statusText);
+    const u = unionOf(out.runs);
     $("sc-runs").replaceChildren(...out.runs.map(r => el("div", { class: "run" },
       el("div", { class: "head" }, r.label),
-      el("div", { class: "set" }, el("pre", {}, r.settings.join("\n"))),
-      el("div", { class: "body" },
-        r.error ? el("div", { class: "err" }, r.error)
-          : [el("div", { class: "count" }, tag(`${r.rows.length} row(s)${r.truncated ? "+" : ""}`, r.rows.length ? "info" : "off")),
-             r.rows.length ? resultTable(r.rows) : el("div", { class: "muted" }, "No rows visible")]))));
+      el("div", { class: "tags" }, runTags(r)),
+      r.graph ? el("div", { class: "body" }, drawRun(r, u)) : null,
+      runNote(r),
+      !r.error && r.rows.length ? el("details", {}, el("summary", {}, "Rows"), resultTable(r.rows)) : null,
+      el("details", {}, el("summary", {}, "SQL"), el("pre", {}, r.settings.join("\n"))))));
+    $("sc-legend").replaceChildren(...(u.labels.length ? [
+      ...Object.entries(u.color).map(([g, c]) => el("span", {}, el("span", { class: "sw", style: `background:${c}` }), g)),
+      el("span", {}, el("span", { class: "sw", style: "background:#5f5e5a" }), "visible"),
+      el("span", {}, el("span", { class: "sw", style: "background:#fff;border:1px dashed #c9c9c6" }),
+         "not visible to this column (another column sees it)"),
+      el("span", {}, "🔒 label not granted")] : []));
     $("sc-note").textContent = "";
   } catch (e) { if (gen === state.scGen) { fail($("sc-runs"), e); $("sc-note").textContent = ""; } }
 }

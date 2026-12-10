@@ -146,7 +146,8 @@ def test_scenarios_file(served, tmp_path):  # noqa: F811
     sc = load_scenarios(str(f))
     assert sc[0]["columns"] == ["result"] and sc[0]["runs"][0]["role"] == "sales_north"
     assert Data(served["admin"], "shopgraph", sc).scenarios() == {"source": "file", "scenarios": sc}
-    for bad in ([{"title": "t"}], {"title": "t"}, [{"title": "t", "cypher": "x", "runs": [{"as_of": "soon"}]}]):
+    for bad in ([{"title": "t"}], {"title": "t"}, [{"title": "t", "cypher": "x", "runs": [{"as_of": "soon"}]}],
+                [{"title": "t", "cypher": "x", "runs": [{}], "labels": ["a b"]}]):
         f.write_text(json.dumps(bad))
         with pytest.raises(DashboardError):
             load_scenarios(str(f))
@@ -165,3 +166,19 @@ def test_http_scenarios_and_compare(running):
         "cypher": "MATCH (c:Customers) RETURN c.name", "role": "sales_north", "known_at": "2000-01-01"}).encode())
     assert status == 200 and json.loads(body)["rows"] == []
     assert call(running + "/api/compare", h, b"not json")[0] == 400
+
+
+def test_compare_draws_what_each_run_can_see(served):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    runs = {r["label"]: r["graph"] for r in d.compare("MATCH (c:Customers) RETURN c.name", None, [
+        {"label": "north", "role": "sales_north"}, {"label": "support", "role": "support"},
+        {"label": "north in January", "role": "sales_north", "as_of": "2026-01-15"}], ["Orders", "Customers"])["runs"]}
+    north = runs["north"]
+    assert north["labels"] == ["Orders", "Customers"] and north["denied"] == []
+    assert sorted(v["text"] for v in north["vertices"] if v["label"] == "Customers") == ["Ada L.", "Cyd"]
+    assert {v["group"] for v in north["vertices"] if v["label"] == "Customers"} == {"north"}
+    assert north["edges"] and all(e["to"][0] == "Customers" for e in north["edges"])
+    assert [x["label"] for x in runs["support"]["denied"]] == ["Orders"] and runs["support"]["edges"] == []
+    assert "Ada" in {v["text"] for v in runs["north in January"]["vertices"]}
+    # vertices keep their source key across versions, so the page can put them in the same place
+    assert {v["key"] for v in runs["north"]["vertices"]} == {v["key"] for v in runs["north in January"]["vertices"]}
