@@ -3,7 +3,8 @@
     python bench/policy_explain.py DSN [CUSTOMERS]   # DSN: a superuser on a database with age
 
 Builds the same graph as bench/index_effect.py with indexes, then prints, as Markdown:
-which comparison functions the planner may push below the row policy (LEAKPROOF),
+which comparison functions the planner may push below the row policy (LEAKPROOF; apply
+marks graphid_eq when run as a superuser),
 the cost of the row check alone, and EXPLAIN ANALYZE of the reader's queries.
 """
 
@@ -80,11 +81,6 @@ def main() -> None:
         for name, q in queries.items():
             print(f"\n### {name}\n\n```\n{explain(conn, graph, q)}\n```")
 
-        # graphid equality cannot fail or reveal anything; once LEAKPROOF, the planner may use it
-        # in index scans below the row policy
-        conn.execute("ALTER FUNCTION ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid) LEAKPROOF")
-        for name, q in queries.items():
-            print(f"\n### {name}, graphid_eq LEAKPROOF\n\n```\n{explain(conn, graph, q)}\n```")
 
 
 if __name__ == "__main__":

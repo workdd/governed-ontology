@@ -20,6 +20,10 @@ Why each piece exists (verified on PG16 + AGE 1.6.0, see docs/design.md):
   unless the spec says ``if_missing: readers``.
 * Helper functions pin ``search_path`` so a caller cannot shadow
   ``pg_has_role`` or other catalog functions from a schema of their own.
+* The row condition is written into each policy rather than called through ``row_ok``:
+  functions that pin ``search_path`` cannot be inlined, and calling them cost about
+  170 µs a row against 2 µs written out. ``graphid_eq`` is marked LEAKPROOF so joins
+  under the policy can use the id indexes (issue #34).
 * Access decisions use role membership, never a session setting, because any
   user can change their own settings. The point-in-time setting
   ``governed_ontology.as_of`` is a view filter, not a security boundary.
@@ -86,6 +90,18 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
      AND governed_ontology.known_valid_at(p, governed_ontology.as_of(), governed_ontology.known_at())
 $f$;
 
+-- graphid equality compares two integers: it cannot fail or reveal anything. Marked LEAKPROOF,
+-- the planner may use it in index scans below the row policy; without it every join under RLS
+-- scans whole tables (issue #34). Only a superuser may set it.
+DO $l$ BEGIN
+  IF (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) THEN
+    ALTER FUNCTION ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid) LEAKPROOF;
+  ELSIF NOT (SELECT proleakproof FROM pg_proc
+             WHERE oid = 'ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid)'::regprocedure) THEN
+    RAISE NOTICE 'governed_ontology: ask a superuser to run ALTER FUNCTION ag_catalog.graphid_eq(ag_catalog.graphid, ag_catalog.graphid) LEAKPROOF; without it, reader queries scan whole tables';
+  END IF;
+END $l$;
+
 -- every role the current role belongs to; a policy calls it once per query, as an InitPlan
 CREATE OR REPLACE FUNCTION governed_ontology.member_of() RETURNS text[]
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
@@ -127,7 +143,7 @@ def row_check() -> str:
     """The row condition of row_ok, written out for a policy.
 
     row_ok calls SQL functions that pin search_path, which the planner cannot inline, so each
-    row paid about ten function calls (about 290 µs a row, issue #34). Written into the policy,
+    row paid about ten function calls (170 to 290 µs a row in CI, issue #34). Written into the policy,
     the names are resolved once when the policy is created, so a caller's search_path cannot
     change them, and the settings and role memberships are read once per query as InitPlans.
     """
