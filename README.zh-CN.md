@@ -21,14 +21,14 @@
 
 - 使用 LLM 时，governed-ontology 找到更多已声明的键（recall 0.82 至 0.84，Auto Ontology 为 0.74），precision 相近。
 - `--llm-propose` 每张表调用一次 LLM，共 65 次调用；Auto Ontology 用了 388 次，但其调用和耗时还包括生成术语、指标和描述，这些是 governed-ontology 不生成的。
-- 仅用名称规则、完全不用 LLM，就能以 precision 0.93 找到 59%。LLM 方法是在加入这些规则（[#27](https://github.com/workdd/governed-ontology/issues/27)）之前测量的。
+- 以上数字是在代码内置名称规则时测量的。自 [#38](https://github.com/workdd/governed-ontology/issues/38) 起不再有内置规则：名称候选只来自 LLM 从模式中读出的命名约定（`--llm-naming`）或由你编写的约定。各方法将重新测量。
 
 方法、注意事项和复现命令：[bench/README.md](bench/README.md)。
 
 | | [NVIDIA Auto Ontology](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md) | governed-ontology |
 | --- | --- | --- |
 | 用途 | 为 text-to-SQL 智能体提供上下文：术语、映射、指标、血缘 | 由 PostgreSQL 强制执行访问权限和历史的图谱 |
-| 关系 | 模型提出外键候选，经数据确认后保留 | 名称规则，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
+| 关系 | 模型提出外键候选，经数据确认后保留 | 由 LLM 读取一次的模式命名约定，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
 | 访问权限 | MCP 调用以应用中已登录用户的权限运行 | 每个标签上的 GRANT、行级安全和行 ACL，由 `audit` 按角色检查 |
 | 时间 | README 中未说明 | 每一行都有有效时间版本；`as_of` 可读取任意过去时刻 |
 | 变更审核 | 专家在 UI 或 API 中认证术语 | 规格版本由不同的数据库角色提出和批准，由触发器强制执行 |
@@ -41,7 +41,7 @@
 | | |
 | --- | --- |
 | **从源数据生成本体** | 表成为顶点标签，外键成为边标签，源数据库的 `SELECT` 授权成为每个标签的读者。 |
-| **无人声明的关系** | 没有外键却引用另一张表的列，按名称找出并用数据确认；名称看不出含义的列可以交给 Claude 判定。每条推断出的边都带着证据进入审核。 |
+| **无人声明的关系** | 没有外键却引用另一张表的列，按模式自身的命名约定（由 Claude 读取一次或由你编写）找出并用数据确认；名称看不出含义的列可以交给 Claude 判定。每条推断出的边都带着证据进入审核。 |
 | **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 |
 | **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
 | **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
@@ -53,7 +53,7 @@
 pip install git+https://github.com/workdd/governed-ontology
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
 export ONTOLOGY_DSN=postgresql://...          # 安装了 AGE 的 PostgreSQL，图谱所在处
-governed-ontology init --schema shop --graph shopgraph --infer -o ontology.yaml   # 根据模式和授权生成草稿
+governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 根据模式和授权生成草稿
 # 编辑 ontology.yaml：提出之前设置 governance.approvers（以及行 ACL）
 governed-ontology ontology install                                                 # 治理表，只需一次
 governed-ontology ontology propose ontology.yaml                                   # 提交审核 ...
@@ -115,7 +115,7 @@ stateDiagram-v2
 
 | | |
 | --- | --- |
-| [指南](docs/guide.md) | 演练、本体规格、关系推断（`--infer`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
+| [指南](docs/guide.md) | 演练、本体规格、关系推断（`--llm-naming`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
 | [访问控制与版本管理](docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
 | [基准测试](bench/README.md) | BIRD 对比如何运行和评分 |
 | [设计笔记](docs/design.md) | 韩文 |

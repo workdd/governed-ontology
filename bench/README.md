@@ -16,8 +16,8 @@ schema does not declare?
 
 | Arm | Command |
 | --- | --- |
-| governed: rules | `init --infer` |
-| governed: rules + LLM judge | `init --infer --llm` |
+| governed: LLM naming | `init --llm-naming` |
+| governed: LLM naming + LLM judge | `init --llm-naming --llm` |
 | governed: `--llm-propose` | `init --llm-propose` |
 | NVIDIA Auto Ontology | `ingest` + `compile` |
 
@@ -41,7 +41,7 @@ uv run --no-project -p 3.12 --with sentence-transformers --with torch python ben
 AO_CALL_LOG=ao_calls.jsonl uv run --no-project -p 3.12 --with httpx --with numpy python bench/auto_ontology/model_proxy.py &
 
 # 3. governed-ontology arms
-uv run --with httpx python bench/run_governed.py postgresql://postgres@127.0.0.1:5544 bench/results rules   # also: judge, propose
+uv run --with httpx python bench/run_governed.py postgresql://postgres@127.0.0.1:5544 bench/results naming   # also: judge, propose
 
 # 4. NVIDIA Auto Ontology
 git clone https://github.com/NVIDIA/auto-ontology && git -C auto-ontology checkout 3997bd8e8206c074bd41e477429b77c1c21c7e98

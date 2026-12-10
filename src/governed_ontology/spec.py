@@ -87,6 +87,7 @@ class Spec:
     approvers: list[str] = field(default_factory=list)
     min_approvals: int = 1
     vle_roles: list[str] = field(default_factory=list)
+    naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
 
     # ---- construction -------------------------------------------------
     @classmethod
@@ -105,6 +106,7 @@ class Spec:
             approvers=list(gov.get("approvers") or []),
             min_approvals=int(gov.get("min_approvals", 1)),
             vle_roles=list(pol.get("vle_roles") or []),
+            naming=dict(d.get("naming") or {}),
         )
         for name, ld in (d.get("labels") or {}).items():
             spec.labels[name] = _label_from_dict(name, ld)
@@ -120,14 +122,17 @@ class Spec:
         return cls.from_dict(yaml.safe_load(text))
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        d: dict[str, Any] = {
             "graph": self.graph,
             "version": self.version,
             "source": {"schema": self.schema},
             "governance": {"approvers": list(self.approvers), "min_approvals": self.min_approvals},
             "policy": {"vle_roles": list(self.vle_roles)},
-            "labels": {n: l.to_dict() for n, l in self.labels.items()},
         }
+        if self.naming:  # left out when empty, so specs written before it keep their digest
+            d["naming"] = self.naming
+        d["labels"] = {n: l.to_dict() for n, l in self.labels.items()}
+        return d
 
     def to_yaml(self) -> str:
         return yaml.safe_dump(self.to_dict(), sort_keys=False, allow_unicode=True)
@@ -154,6 +159,12 @@ class Spec:
             raise SpecError(f"graph name {self.graph!r} must be an identifier of 3+ characters")
         if self.min_approvals < 1:
             raise SpecError("governance.min_approvals must be >= 1")
+        if not isinstance(self.naming, dict) or any(
+                k not in ("table_prefixes", "column_patterns", "aliases", "by") for k in self.naming):
+            raise SpecError("naming may only hold table_prefixes, column_patterns, aliases and by")
+        if not isinstance(self.naming.get("aliases") or {}, dict) or any(
+                not isinstance(self.naming.get(k) or [], list) for k in ("table_prefixes", "column_patterns")):
+            raise SpecError("naming: table_prefixes and column_patterns are lists, aliases is a mapping")
         for l in self.labels.values():
             if not IDENT.match(l.name):
                 raise SpecError(f"label {l.name!r} is not a plain identifier")
@@ -265,7 +276,22 @@ def diff(old: Spec, new: Spec) -> list[Change]:
     added_v = set(new.vle_roles) - set(old.vle_roles)
     if set(new.vle_roles) != set(old.vle_roles):
         out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
+    if old.naming != new.naming:  # changes which candidates inference makes, not who sees what
+        out.append(Change("changed", "(naming)", f"{_naming_str(old.naming)} -> {_naming_str(new.naming)}"))
     return out
+
+
+def _naming_str(n: dict[str, Any]) -> str:
+    if not n:
+        return "none"
+    parts = [f"patterns={n.get('column_patterns') or []}"]
+    if n.get("table_prefixes"):
+        parts.append(f"prefixes={n['table_prefixes']}")
+    if n.get("aliases"):
+        parts.append(f"aliases={len(n['aliases'])}")
+    if n.get("by"):
+        parts.append(f"by={n['by']}")
+    return ", ".join(parts)
 
 
 def _evidence_str(ev: dict[str, Any]) -> str:
