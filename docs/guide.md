@@ -125,7 +125,7 @@ labels:
 | `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
 | `--llm` (optional) | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
 
-Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10.
+Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
 
 `--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
 
