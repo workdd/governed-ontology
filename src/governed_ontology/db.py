@@ -86,6 +86,10 @@ def to_agtype_value(v: Any) -> Any:
         return int(v) if v == v.to_integral_value() else float(v)
     if isinstance(v, (datetime, date)):
         return v.isoformat()
+    if isinstance(v, dict):
+        return {str(k): to_agtype_value(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [to_agtype_value(x) for x in v]
     return str(v)
 
 
