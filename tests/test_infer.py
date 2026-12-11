@@ -257,8 +257,8 @@ def test_key_less_table_references_become_one_edge():
     for c in got:
         c.accepted = c.method == "name_rule"
     added = infer.add_to_spec(spec, tables, got, warnings)
-    assert "HEROPOWER" in added
-    e = spec.labels["HEROPOWER"]
+    assert "HERO_POWER" in added
+    e = spec.labels["HERO_POWER"]
     assert (e.from_label, e.to_label, e.from_columns, e.to_columns) == ("Hero", "Power", ["hero_id"], ["power_id"])
     assert e.properties == ["level"] and e.inferred["junction"]
     assert not any(w.startswith("hero_power:") for w in warnings)
@@ -280,8 +280,8 @@ def test_key_less_table_counts_declared_and_inferred_references():
     assert {(c.child, c.column) for c in got} == {("hero_power", "power_id")}  # the declared one is not guessed
     for c in got:
         c.accepted = True
-    assert infer.add_to_spec(spec, tables, got, warnings) == ["HEROPOWER"]
-    e = spec.labels["HEROPOWER"]
+    assert infer.add_to_spec(spec, tables, got, warnings) == ["HERO_POWER"]
+    e = spec.labels["HERO_POWER"]
     assert (e.from_label, e.from_columns, e.to_label, e.to_columns) == ("Hero", ["hero_id"], "Power", ["power_id"])
     assert e.properties == [] and e.inferred["from"] == {"method": "declared"}
     assert _evidence_str(e.inferred).startswith("junction (from: method=declared; to: method=name_rule")
@@ -295,7 +295,7 @@ def test_declared_junction_table_is_drafted_as_an_edge():
                      [ForeignKey("f1", ["a_id"], "a", ["id"]), ForeignKey("f2", ["b_id"], "b", ["id"])]),
     }
     spec, warnings = introspect.draft_spec(tables, "testgraph", "public")
-    e = spec.labels["AB"]
+    e = spec.labels["A_B"]
     assert e.is_edge and (e.from_label, e.to_label) == ("A", "B") and e.properties == ["since"]
     assert not warnings
 

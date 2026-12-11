@@ -29,7 +29,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from .introspect import ForeignKey, Table, edge_name, label_name
+from .introspect import ForeignKey, Table, edge_name, label_name, link_name
 from .policy import qi
 from .spec import Label, Spec
 
@@ -489,7 +489,7 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
             if warnings is not None:
                 warnings.append(f"{table}: references a unique key, not a primary key; skipped")
             continue
-        name = label_name(table).upper()
+        name = link_name(table)
         while name in spec.labels:
             name += "_"
         spec.labels[name] = Label(
