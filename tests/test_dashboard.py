@@ -105,6 +105,22 @@ def test_http_guards(running):
     assert status == 400 and b"only read" in body
 
 
+def test_allowed_host_accepts_a_forwarded_loopback_port(served):  # noqa: F811
+    server = serve(served["admin"], "shopgraph", port=0, allowed_hosts=("localhost:9000",))
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert call(url + "/", {"Host": "localhost:9000"})[0] == 200
+        assert call(url + "/", {"Host": "localhost:9001"})[0] == 403
+        assert call(url + "/", {"Host": "evil.example:9000"})[0] == 403
+    finally:
+        server.shutdown()
+        server.server_close()
+    for bad in ("evil.example:9000", "0.0.0.0:9000", "localhost", "localhost:http", "localhost:70000"):
+        with pytest.raises(ValueError, match="loopback"):
+            serve(served["admin"], "shopgraph", port=0, allowed_hosts=(bad,))
+
+
 def test_compare_runs_one_query_per_role_and_time(served):  # noqa: F811
     d = Data(served["admin"], "shopgraph")
     runs = d.compare("MATCH (c:Customers) RETURN c.name", None, [
