@@ -301,18 +301,24 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
 @click.option("--as-of", "as_of", help="Check visibility at this time (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False))
 def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_file: str | None) -> None:
-    """Query the graph as each role and report rows it should not see."""
+    """Query the graph as each role and report rows it should not see.
+
+    A throwaway role with no grant is always probed too: it must see nothing.
+    """
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
         results = audit_mod.run(conn, spec, targets, _ts(as_of))
+        results += audit_mod.run_without_grants(conn, spec, _ts(as_of))
         drift = audit_mod.grant_drift(conn, spec)
     for r in results:
         click.echo(str(r))
     for d in drift:
         click.echo(f"DRIFT {d}")
     leaks = [r for r in results if not r.ok]
-    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}, {len(drift)} grant drift(s)")
+    skipped = sum(r.skipped for r in results)
+    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}, {len(drift)} grant drift(s)"
+               + (f", {skipped} skipped" if skipped else ""))
     if leaks or drift:
         sys.exit(2)
 

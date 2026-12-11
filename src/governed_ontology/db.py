@@ -107,9 +107,18 @@ def as_role(conn: psycopg.Connection, role: str, as_of: str | None = None,
     """
     if conn.info.transaction_status == psycopg.pq.TransactionStatus.IDLE and conn.autocommit:
         raise RuntimeError("as_role must run inside a transaction")
+    prev_role, prev_as_of, prev_known_at = conn.execute(
+        "SELECT CASE WHEN current_user = session_user THEN NULL ELSE current_user::text END, "
+        "current_setting('governed_ontology.as_of', true), current_setting('governed_ontology.known_at', true)"
+    ).fetchone()
     conn.execute(f"SET LOCAL ROLE {qi(role)}")
     if as_of:
         conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
     if known_at:
         conn.execute("SELECT set_config('governed_ontology.known_at', %s, true)", (known_at,))
     yield
+    # Releasing a savepoint keeps SET LOCAL until the outer transaction ends: put the
+    # role and settings back, so code after this block does not run as the role.
+    conn.execute(f"SET LOCAL ROLE {qi(prev_role)}" if prev_role else "SET LOCAL ROLE NONE")
+    conn.execute("SELECT set_config('governed_ontology.as_of', %s, true), "
+                 "set_config('governed_ontology.known_at', %s, true)", (prev_as_of or "", prev_known_at or ""))
