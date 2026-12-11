@@ -245,6 +245,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
+| `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
@@ -367,3 +368,28 @@ Claude Desktop (`claude_desktop_config.json`):
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
 - Agent skills: copy `skills/governed-ontology-query` (querying over MCP) and `skills/governed-ontology-build` (building and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
+
+## Use it from a service (REST API)
+
+`governed-ontology api` offers the MCP tools over HTTP for services and agents that do not speak MCP. Like the MCP server, it logs in as one database user and never changes role, so every caller sees what that login sees: run one API per audience, each with its own login role.
+
+```bash
+export ONTOLOGY_DSN=postgresql://nina:secret@db:5432/app
+export GOVERNED_ONTOLOGY_API_TOKEN=$(openssl rand -hex 24)   # required unless --host is loopback
+governed-ontology api --graph shopgraph --host 0.0.0.0 --port 8080
+
+curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v1/query \
+  -d '{"cypher": "MATCH (c:Customers) RETURN c.name", "columns": ["name"], "as_of": "2026-01-15"}'
+```
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /healthz` | Whether the database answers; no token, no detail |
+| `GET /openapi.json` | The OpenAPI 3.1 document |
+| `GET /v1/whoami`, `GET /v1/labels` | The login and the labels it may read |
+| `POST /v1/query` | Read-only Cypher: `cypher`, `columns`, `as_of`, `known_at`, `max_rows` (up to 1000) |
+| `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |
+| `POST /v1/propose` | A spec in YAML, for review. Only with `--allow-propose`; a person approves |
+
+A permission error is 403, a refused or malformed request 400, a missing or wrong token 401. There is no "view as": a caller cannot ask for another role. Put TLS in front of it (an ingress or a reverse proxy); the server speaks plain HTTP.
+

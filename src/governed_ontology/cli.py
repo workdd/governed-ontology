@@ -435,6 +435,33 @@ def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
 @main.command()
 @DSN
 @click.option("--graph", required=True)
+@click.option("--host", default="127.0.0.1", show_default=True,
+              help="Address to listen on. Anything but loopback needs GOVERNED_ONTOLOGY_API_TOKEN.")
+@click.option("--port", type=int, default=8080, show_default=True)
+@click.option("--allow-propose", is_flag=True, help="Offer POST /v1/propose. Approve and apply are never offered.")
+def api(dsn: str, graph: str, host: str, port: int, allow_propose: bool) -> None:
+    """Serve a read-only REST API (OpenAPI at /openapi.json), as the DSN's own role.
+
+    Every caller sees what that login sees; run one API per audience with its own login role.
+    With GOVERNED_ONTOLOGY_API_TOKEN set, every request but /healthz needs "Authorization: Bearer <token>".
+    """
+    import os
+
+    from .api import serve
+    try:
+        server = serve(dsn, graph, host, port, os.environ.get("GOVERNED_ONTOLOGY_API_TOKEN") or None, allow_propose)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(f"serving {graph} on http://{host}:{server.server_address[1]} (OpenAPI: /openapi.json)", err=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
 @click.option("--port", type=int, default=8765, show_default=True)
 @click.option("--scenarios", type=click.Path(exists=True, dir_okay=False),
               help="JSON file of side-by-side scenarios; default: derived from the spec and the load log.")
