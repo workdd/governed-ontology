@@ -96,6 +96,65 @@ def test_walkthrough(database, tmp_path):
     assert drift.exit_code == 1 and "cannot read source table payments" in drift.output
 
 
+def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
+                  "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
+    v1 = tmp_path / "v1.yaml"
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(v1))
+    d = yaml.safe_load(v1.read_text())
+    d["governance"]["approvers"] = ["ontology_owner"]
+    v1.write_text(yaml.safe_dump(d, sort_keys=False))
+    run("ontology", "install", "--dsn", database)
+    run("ontology", "propose", "--dsn", database, str(v1))
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "1")
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
+
+    v2 = tmp_path / "v2.yaml"
+    d["version"] = 2
+    original = d["labels"]["ORDERS_CUSTOMER"]
+    d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]  # same name, now orders -> products
+    v2.write_text(yaml.safe_dump(d, sort_keys=False))
+    proposed = run("ontology", "propose", "--dsn", database, str(v2))
+    assert "apply will refuse" in proposed.output and "ORDERS_CUSTOMER" in proposed.output
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "2")
+    refused = run("apply", "--dsn", database, "--graph", "shopgraph", ok=False)
+    assert refused.exit_code != 0 and "ORDERS_CUSTOMER: endpoints" in refused.output
+    assert "new label name" in refused.output
+    with psycopg.connect(database, autocommit=True) as c:
+        assert c.execute("SELECT max(version) FROM governed_ontology.apply_log").fetchone()[0] == 1
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'editor') THEN "
+                  "CREATE ROLE editor NOLOGIN; END IF; END $$")
+
+    # retire the label, then bring the name back with the new meaning: still refused
+    d["labels"].pop("ORDERS_CUSTOMER")
+    d["version"] = 3
+    v3 = tmp_path / "v3.yaml"
+    v3.write_text(yaml.safe_dump(d, sort_keys=False))
+    run("ontology", "propose", "--dsn", database, str(v3))
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "3")
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    d["version"] = 4
+    d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]
+    v4 = tmp_path / "v4.yaml"
+    v4.write_text(yaml.safe_dump(d, sort_keys=False))
+    # a proposer who cannot read the applied versions or the labels still gets the proposal in
+    proposed = run("ontology", "propose", "--dsn", as_role(database, "editor"), str(v4))
+    assert "proposed shopgraph v4" in proposed.output and "could not check" in proposed.output
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "4")
+    refused = run("apply", "--dsn", database, "--graph", "shopgraph", ok=False)
+    assert refused.exit_code != 0 and "ORDERS_CUSTOMER: endpoints" in refused.output
+    # the same name with its original meaning comes back fine
+    d["version"] = 5
+    d["labels"]["ORDERS_CUSTOMER"] = original
+    v5 = tmp_path / "v5.yaml"
+    v5.write_text(yaml.safe_dump(d, sort_keys=False))
+    run("ontology", "propose", "--dsn", database, str(v5))
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "5")
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+
+
 def test_init_naming_from_a_file(database, tmp_path):
     out_file = tmp_path / "ontology.yaml"
     args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file)]

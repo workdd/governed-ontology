@@ -59,6 +59,9 @@ class GraphBackend(Protocol):
     def readable_labels(self, graph: str) -> list[tuple[str, bool]]:
         """(label, is_edge) for each label of graph the current login may read."""
 
+    def labels_with_rows(self, graph: str, labels: list[str]) -> set[str]:
+        """The labels of graph, among those given, that hold at least one row (any version)."""
+
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
         """Query as each role and compare with what the spec allows."""
 
@@ -132,6 +135,16 @@ class AgeBackend:
             (graph,),
         ).fetchall()
         return [(name, kind == "e") for name, kind in rows]
+
+    def labels_with_rows(self, graph: str, labels: list[str]) -> set[str]:
+        out = set()
+        for name in labels:
+            table = f"{qi(graph)}.{qi(name)}"
+            if self.conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0] is None:
+                continue
+            if self.conn.execute(f"SELECT EXISTS (SELECT 1 FROM {table})").fetchone()[0]:
+                out.add(name)
+        return out
 
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
         return audit_mod.run(self.conn, spec, roles, as_of)
