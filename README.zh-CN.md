@@ -14,7 +14,7 @@
 
 **[在线演示](https://workdd.github.io/governed-ontology/)**：在仪表盘中查看访问权限和时间场景，由 CI 在真实的 PostgreSQL 上生成。
 
-**状态：alpha (0.1)。** 已在 PostgreSQL 16 与 AGE 1.6.0 上测试。读者角色无论用哪种 Cypher 形式都无法读取隐藏的行、边或路径，也无法通过报错推断隐藏的值。但 PostgreSQL 向所有角色公开的目录元数据仍然可见：大致行数、标签名、策略内容和角色名。超级用户、表的所有者以及 `vle_roles` 中的角色被信任可查看整个图谱。`init` 的 LLM 选项仍处于实验阶段。详见[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)；如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
+**状态：alpha (0.2)。** 已在 PostgreSQL 16 与 AGE 1.6.0 上测试。读者角色无论用哪种 Cypher 形式都无法读取隐藏的行、边或路径，也无法通过报错推断隐藏的值。但 PostgreSQL 向所有角色公开的目录元数据仍然可见：大致行数、标签名、策略内容和角色名。超级用户、表的所有者以及 `vle_roles` 中的角色被信任可查看整个图谱。`init` 的 LLM 选项仍处于实验阶段。详见[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)；如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
 
