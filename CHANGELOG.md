@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (unreleased)
+## 0.2.1 (2026-12-12)
 
 Fixes from a review of the 0.2.0 changes.
 
