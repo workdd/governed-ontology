@@ -295,6 +295,27 @@ def test_valid_from_takes_each_rows_change_time_from_the_source(database):
                           .fetchone()[0])["valid_from_fallback"] == {"Customers": 2}
 
 
+
+def test_prune_deletes_ended_versions_and_the_edges_into_them(loaded):
+    from governed_ontology import prune
+    conn, spec = loaded
+    conn.execute("UPDATE shop.customers SET name = 'Ada L' WHERE id = 1")
+    loader.load(conn, conn, spec, T2)
+    T3 = T2 + timedelta(days=1)
+    total = lambda t: conn.execute(f'SELECT count(*) FROM shopgraph."{t}"').fetchone()[0]  # noqa: E731
+    before = {t: total(t) for t in ("Customers", "ORDERS_CUSTOMER", "Orders")}
+    dry = prune.prune(conn, "shopgraph", T3)
+    assert dry == {"Customers": 1, "ORDERS_CUSTOMER": 1}  # Ada's first version and the edge to it
+    assert {t: total(t) for t in before} == before  # counting deletes nothing
+    assert prune.prune(conn, "shopgraph", T3, apply=True) == dry
+    assert total("Customers") == before["Customers"] - 1 and total("Orders") == before["Orders"]
+    assert names(conn, "sales_north", BETWEEN) == ["Cyd"]  # January's Ada is gone
+    assert names(conn, "sales_north") == ["Ada L", "Cyd"]
+    assert prune.prune(conn, "shopgraph", T3) == {}
+    from governed_ontology import status
+    assert any("were pruned" in n for n in status.check(conn, "shopgraph").notes)
+
+
 def test_a_load_that_read_an_older_applied_version_is_refused(database):
     with db.connect(database) as conn:
         roles(conn)

@@ -325,3 +325,12 @@ def test_status_reports_a_stale_graph(database, tmp_path):
     assert "v2 was applied after the last load (v1)" in stale.output
     bad = run("status", "--dsn", database, "--graph", "shopgraph", "--max-age", "soon", ok=False)
     assert bad.exit_code == 2 and "30m, 6h, 1d or 2w" in bad.output
+
+
+def test_prune_counts_unless_told_yes(database):
+    dry = run("prune", "--dsn", database, "--graph", "shopgraph", "--before", "2026-01-01").output
+    assert "would prune 0 versions" in dry and "--yes" in dry
+    done = run("prune", "--dsn", database, "--graph", "shopgraph", "--before", "2026-01-01", "--yes").output
+    assert done.startswith("pruned 0 versions")
+    with psycopg.connect(database, autocommit=True) as c:
+        assert c.execute("SELECT count(*) FROM governed_ontology.prune_log").fetchone()[0] == 1

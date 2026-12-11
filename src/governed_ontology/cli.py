@@ -506,3 +506,28 @@ def graph_status(dsn: str, graph: str, max_age: str | None, as_json: bool) -> No
         click.echo("ok" if st.ok else "stale")
     if not st.ok:
         sys.exit(1)
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--before", required=True, help="Delete versions whose valid time ended before this instant (ISO 8601).")
+@click.option("--yes", is_flag=True, help="Delete. Without it, only count what would be deleted.")
+def prune(dsn: str, graph: str, before: str, yes: bool) -> None:
+    """Delete versions that ended before a date, and edges into them. Open versions stay.
+
+    Queries as of an instant before --before then miss what was deleted, and known_at can no
+    longer show those versions. Each run is recorded in governed_ontology.prune_log.
+    """
+    from . import prune as prune_mod
+    at = _ts(before)
+    with db.connect(dsn) as conn:
+        try:
+            counts = prune_mod.prune(conn, graph, at, apply=yes)
+        except ValueError as e:
+            raise click.ClickException(str(e)) from e
+    total = sum(counts.values())
+    detail = ", ".join(f"{k} {v}" for k, v in counts.items()) or "nothing"
+    if yes:
+        click.echo(f"pruned {total} versions of {graph} that ended before {at.isoformat()}: {detail}")
+    else:
+        click.echo(f"would prune {total} versions of {graph} that ended before {at.isoformat()}: {detail}. "
+                   "Run again with --yes to delete them.")

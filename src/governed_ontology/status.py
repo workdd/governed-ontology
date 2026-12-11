@@ -65,6 +65,10 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
         st.problems.append(f"the last load ran {_human(age)} ago, more than {_human(max_age)}")
     if st.applied_version is not None and row[3] is not None and row[3] != st.applied_version:
         st.problems.append(f"v{st.applied_version} was applied after the last load (v{row[3]}); load again")
+    from .prune import last_prune
+    pruned = last_prune(conn, graph)
+    if pruned is not None:
+        st.notes.append(f"versions that ended before {pruned.isoformat()} were pruned; earlier as_of queries miss them")
     fallback = (row[4] or {}).get("valid_from_fallback")
     if fallback:
         st.notes.append(f"the last load started some versions at the load time instead of valid_from: {fallback}")
