@@ -69,6 +69,7 @@ def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:
 
 
 @click.group()
+@click.version_option(package_name="governed-ontology")
 def main() -> None:
     """Build Apache AGE graphs with inherited permissions and point-in-time history."""
 

@@ -393,3 +393,31 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 
 A permission error is 403, a refused or malformed request 400, a missing or wrong token 401. There is no "view as": a caller cannot ask for another role. Put TLS in front of it (an ingress or a reverse proxy); the server speaks plain HTTP.
 
+## Deploy (container and Helm)
+
+The image holds the CLI, the REST API and the MCP server; releases push it to `ghcr.io/workdd/governed-ontology`, and `docker build -t governed-ontology .` builds it from a checkout. It runs as a non-root user.
+
+```bash
+docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.2.0 status --graph shopgraph
+```
+
+`charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL with AGE that runs elsewhere:
+
+| Part | Values | Runs |
+| --- | --- | --- |
+| REST API | `api.enabled` (on), `api.port`, `api.allowPropose` | A Deployment and a Service; readiness on `/healthz` |
+| Load | `load.enabled`, `load.schedule` | A CronJob running `load`, one at a time |
+| Freshness | `status.enabled`, `status.schedule`, `status.maxAge` | A CronJob running `status --max-age`; its Job fails on a stale graph, so Job alerts see it |
+
+The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner) and `ONTOLOGY_SOURCE_DSN`.
+
+```bash
+kubectl create secret generic shopgraph --from-literal=ONTOLOGY_DSN=postgresql://nina:...@db/app \
+  --from-literal=GOVERNED_ONTOLOGY_API_TOKEN="$(openssl rand -hex 24)" \
+  --from-literal=LOAD_DSN=postgresql://graph_owner:...@db/app --from-literal=ONTOLOGY_SOURCE_DSN=postgresql://...
+helm install shopgraph charts/governed-ontology --set graph=shopgraph --set existingSecret=shopgraph \
+  --set load.enabled=true --set status.enabled=true
+```
+
+Pods run as non-root with a read-only root filesystem and no capabilities. Proposing, approving and applying stay with people and the CLI; the chart never applies a spec.
+

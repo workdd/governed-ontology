@@ -28,3 +28,21 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist/ }
       - uses: pypa/gh-action-pypi-publish@release/v1
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: |
+          v="${GITHUB_REF_NAME#v}"
+          docker build -t "ghcr.io/workdd/governed-ontology:$v" -t ghcr.io/workdd/governed-ontology:latest .
+          docker push "ghcr.io/workdd/governed-ontology:$v"
+          docker push ghcr.io/workdd/governed-ontology:latest

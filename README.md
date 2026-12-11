@@ -105,7 +105,7 @@ Method, caveats and the commands to reproduce: [bench/README.md](https://github.
 | Access | MCP calls run with the signed-in user's permissions in the app | GRANT, row-level security and row ACLs on every label, checked per role by `audit` |
 | Time | Not described in its README | Valid-time versions on every row; `as_of` reads any past instant |
 | Change review | Experts certify terms in the UI or API | Spec versions proposed and approved by different database roles, enforced by triggers |
-| Runs as | Web app, backend, ingestion and MCP services | One Python package against your database |
+| Runs as | Web app, backend, ingestion and MCP services | One Python package against your database; a container image and a Helm chart for the REST API and scheduled loads |
 
 Use Auto Ontology when agents must answer business questions over SQL. Use governed-ontology when a graph must show each user only what they may see, at the time they ask about.
 

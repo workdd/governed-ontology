@@ -1,0 +1,14 @@
+{{- if .Values.api.enabled }}
+The REST API for graph {{ .Values.graph }} answers as the login in ONTOLOGY_DSN of Secret {{ .Values.existingSecret }}.
+
+  kubectl port-forward svc/{{ include "go.fullname" . }}-api 8080:{{ .Values.api.service.port }}
+  curl -H "Authorization: Bearer $TOKEN" localhost:8080/v1/whoami
+
+Put TLS in front of it (an Ingress) before exposing it beyond the cluster.
+{{- end }}
+{{- if .Values.load.enabled }}
+Loads run on "{{ .Values.load.schedule }}" as the login in LOAD_DSN.
+{{- end }}
+{{- if .Values.status.enabled }}
+The freshness check runs on "{{ .Values.status.schedule }}"; its Job fails when the last load is older than {{ .Values.status.maxAge }}.
+{{- end }}
