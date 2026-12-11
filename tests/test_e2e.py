@@ -157,6 +157,18 @@ def test_unchanged_load_creates_nothing(loaded):
     assert stats.created == {} and stats.closed == {}
 
 
+def test_load_counts_null_keys_apart_from_dangling_ones(loaded):
+    conn, spec = loaded
+    conn.execute("ALTER TABLE shop.orders ALTER customer_id DROP NOT NULL")
+    conn.execute("ALTER TABLE shop.payments DROP CONSTRAINT payments_order_id_fkey")
+    conn.execute("INSERT INTO shop.orders VALUES (103, NULL, 10, 1)")
+    conn.execute("INSERT INTO shop.payments VALUES (1002, 999, '0000')")
+    stats = loader.load(conn, conn, spec, T2)
+    assert stats.no_relation == {"ORDERS_CUSTOMER": 1}
+    assert stats.dangling_edges == {"PAYMENTS_ORDER": 1}
+    assert stats.created.get("ORDERS_PRODUCT") == 1
+
+
 def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):
     """A client clock ahead of the database must not put just-loaded rows in the database's future."""
     class Ahead(datetime):

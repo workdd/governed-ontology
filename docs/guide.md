@@ -60,6 +60,8 @@ unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, PAYM
 
 Only the renamed customer and the edge pointing at it got new versions.
 
+Two more buckets show up when they apply. `dangling_edges` counts edge rows whose key points at a row that does not exist. `no_relation` counts edge rows with a NULL key: the source row has no such relation, so no edge is made.
+
 **4. Query as a role, at a time:**
 
 ```sql
