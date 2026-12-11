@@ -119,6 +119,14 @@ labels:
 - 거절, API 오류, 읽을 수 없는 응답은 모두 채택하지 않습니다
 - 채택한 관계는 근거(`inferred`)를 단 엣지 라벨이 되고, `diff` 와 `propose` 에서 `[INFERRED]` 로 표시되어 승인자가 근거를 보고 판단합니다
 
+### 5.8 그래프 저장소 백엔드 (`backend.py`)
+
+- 원본 읽기(`introspect`), 관계 추론(`infer`, `judge`), 스펙(`spec`), 승인(`governance`)은 그래프 저장소와 무관하다. 승인 기록은 저장소가 무엇이든 PostgreSQL 에 둔다
+- 그래프를 만들고, 적재하고, 권한을 걸고, 조회하는 일은 모두 `GraphBackend` 를 거친다: `apply`, `ensure_indexes`, `render`, `load`, `query`, `readable_labels`, `audit`, `grant_drift`, `snapshot`
+- 지금 구현은 `AgeBackend` 하나이고, 기존 `policy`, `loader`, `audit`, `snapshot` 모듈을 호출한다
+- 조회 오류는 `PermissionDenied`, `QueryError` 로 바꿔 올린다. MCP 서버와 대시보드는 psycopg 오류 대신 이 두 가지만 처리한다
+- 아직 PostgreSQL 에 묶인 곳: MCP `whoami` 와 대시보드의 역할 조회(`pg_roles`), 적재 기록(`load_log`). Neo4j 백엔드(#58)를 만들 때 함께 옮긴다
+
 ## 06. 기술 선택
 
 - Python 3.11 이상, `psycopg` 3, `PyYAML`, `click`. 패키지 관리는 `uv`
