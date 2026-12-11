@@ -112,6 +112,13 @@ def test_value_normalization():
     assert db.loads(db.dumps({"b": 1, "a": "é"})) == {"a": "é", "b": 1}
 
 
+def test_agtype_value_keeps_json_structure():
+    # jsonb source columns (lists, objects) stay structured, so readers get a list back, not its repr
+    v = [{"type": "Ready", "status": "True", "since": date(2026, 1, 2)}, Decimal("2")]
+    assert db.to_agtype_value(v) == [{"type": "Ready", "status": "True", "since": "2026-01-02"}, 2]
+    assert db.to_agtype_value({1: (1, 2)}) == {"1": [1, 2]}
+
+
 def test_payload_and_key():
     s = Spec.from_dict(BASE)
     row = {"id": 1, "name": None, "region": "north"}
