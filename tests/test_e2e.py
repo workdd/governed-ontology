@@ -69,6 +69,21 @@ def test_init_maps_tables_keys_and_grants(database):
     assert any("support can read only columns" in w for w in warnings)
 
 
+def test_a_link_table_edge_follows_column_order_not_constraint_names(database):
+    with db.connect(database) as conn:
+        conn.execute("""
+          CREATE SCHEMA uni;
+          CREATE TABLE uni.courses (id int PRIMARY KEY);
+          CREATE TABLE uni.students (id int PRIMARY KEY);
+          CREATE TABLE uni.course_students (
+            course_id int CONSTRAINT z_course REFERENCES uni.courses,
+            student_id int CONSTRAINT a_student REFERENCES uni.students,
+            UNIQUE (course_id, student_id))""")
+        spec, _ = introspect.draft_spec(introspect.read_tables(conn, "uni"), "unigraph", "uni")
+        edge = next(l for l in spec.edges() if l.table == "course_students")
+        assert (edge.from_label, edge.to_label) == ("Courses", "Students")
+
+
 def test_grants_drift(database):
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")
@@ -127,6 +142,49 @@ def test_audit_catches_a_missing_parent_policy(loaded):
     assert "any_vertex" in leaks
 
 
+def test_a_role_without_grants_sees_nothing_and_is_not_left_behind(loaded):
+    conn, spec = loaded
+    results = audit.run_without_grants(conn, spec, T2)
+    assert results and all(r.role == audit.NO_GRANT for r in results)
+    assert all(r.ok and not r.skipped for r in results), [str(r) for r in results]
+    assert all(r.denied or not r.missing for r in results)
+    left = conn.execute("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'governed_ontology_audit_%'").fetchone()[0]
+    assert left == 0
+
+
+def test_the_no_grant_probe_catches_a_label_opened_to_public(loaded):
+    conn, spec = loaded
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO PUBLIC")
+    conn.execute('GRANT SELECT ON shopgraph."Products" TO PUBLIC')
+    conn.execute('ALTER TABLE shopgraph."Products" DISABLE ROW LEVEL SECURITY')
+    leaks = {r.probe for r in audit.run_without_grants(conn, spec, T2) if not r.ok}
+    assert "label:Products" in leaks
+
+
+def test_the_no_grant_probe_catches_graph_stats_opened_to_public(loaded):
+    conn, spec = loaded
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO PUBLIC")
+    conn.execute("GRANT EXECUTE ON FUNCTION ag_catalog.age_graph_stats(ag_catalog.agtype) TO PUBLIC")
+    res = audit.run_without_grants(conn, spec, T2)
+    leaks = [r for r in res if not r.ok]
+    assert [r.probe for r in leaks] == ["graph_stats"]
+
+
+def test_the_no_grant_probe_works_for_a_login_that_is_not_superuser(loaded, database):
+    conn, spec = loaded
+    conn.execute("""DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'auditor') THEN
+          CREATE ROLE auditor LOGIN PASSWORD 'auditor' CREATEROLE BYPASSRLS; END IF; END $$""")
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO auditor")
+    conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA shopgraph TO auditor")
+    host = database.split("@", 1)[1]
+    with db.connect(f"postgresql://auditor:auditor@{host}") as c:
+        results = audit.run_without_grants(c, spec, T2)
+    assert results and not any(r.skipped for r in results), [str(r) for r in results]
+    assert all(r.ok for r in results), [str(r) for r in results]
+    assert not any("set role" in r.note for r in results)
+
+
 def test_point_in_time(loaded):
     conn, spec = loaded
     conn.execute("UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1")
@@ -155,6 +213,18 @@ def test_unchanged_load_creates_nothing(loaded):
     conn, spec = loaded
     stats = loader.load(conn, conn, spec, T2)
     assert stats.created == {} and stats.closed == {}
+
+
+def test_load_counts_null_keys_apart_from_dangling_ones(loaded):
+    conn, spec = loaded
+    conn.execute("ALTER TABLE shop.orders ALTER customer_id DROP NOT NULL")
+    conn.execute("ALTER TABLE shop.payments DROP CONSTRAINT payments_order_id_fkey")
+    conn.execute("INSERT INTO shop.orders VALUES (103, NULL, 10, 1)")
+    conn.execute("INSERT INTO shop.payments VALUES (1002, 999, '0000')")
+    stats = loader.load(conn, conn, spec, T2)
+    assert stats.no_relation == {"ORDERS_CUSTOMER": 1}
+    assert stats.dangling_edges == {"PAYMENTS_ORDER": 1}
+    assert stats.created.get("ORDERS_PRODUCT") == 1
 
 
 def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):

@@ -62,6 +62,9 @@ class GraphBackend(Protocol):
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
         """Query as each role and compare with what the spec allows."""
 
+    def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
+        """Probe as a throwaway principal that holds no grant: it must see nothing."""
+
     def grant_drift(self, spec: Spec) -> list[str]:
         """Access the store grants that the spec does not."""
 
@@ -132,6 +135,9 @@ class AgeBackend:
 
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
         return audit_mod.run(self.conn, spec, roles, as_of)
+
+    def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
+        return audit_mod.run_without_grants(self.conn, spec, as_of)
 
     def grant_drift(self, spec: Spec) -> list[str]:
         return audit_mod.grant_drift(self.conn, spec)

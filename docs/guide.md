@@ -60,6 +60,8 @@ unchanged       Customers=2, ORDERS_CUSTOMER=2, ORDERS_PRODUCT=3, Orders=3, PAYM
 
 Only the renamed customer and the edge pointing at it got new versions.
 
+Two more buckets show up when they apply. `dangling_edges` counts edge rows whose key points at a row that does not exist. `no_relation` counts edge rows with a NULL key: the source row has no such relation, so no edge is made.
+
 **4. Query as a role, at a time:**
 
 ```sql
@@ -112,7 +114,7 @@ labels:
     readers: [finance, sales]
 ```
 
-`init` fills in everything except `row_acl`, `governance` and `policy`. It skips tables without a primary key and foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
+`init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
 ## Inferring relations
 
@@ -211,7 +213,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. `--indexes` indexes the id columns the policy looks up; `--reapply` applies an already-applied version again with the installed release (after upgrading) |
 | `load` | Load the source as a new point-in-time version |
-| `audit` | Run labeled, unlabeled, edge and variable-length probes as each role against what the approved spec allows, and list grants the spec does not. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
+| `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
@@ -243,7 +245,7 @@ To see all of this on the synthetic shop in one command, on a fresh database: `e
 
 **Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Export only what its viewers may see: the files hold the rows of every exported role.
 
-**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
+**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. The Last load card and the load history need `SELECT` on `governed_ontology.load_log`; without it the card says *unknown* and names the missing grant, while *never* means nothing was loaded. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
 ### Demo scenarios
 

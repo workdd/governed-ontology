@@ -80,7 +80,8 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
         JOIN pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_class rc ON rc.oid = con.confrelid
         WHERE n.nspname = %s AND con.contype IN ('p', 'f')
-        ORDER BY con.conname
+        -- column order, not constraint names: a link table's first foreign key is its `from` end
+        ORDER BY c.relname, con.conkey[1], con.conname
         """,
         (schema,),
     ).fetchall()
@@ -147,9 +148,23 @@ def label_name(table: str) -> str:
     return "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", table) if p) or table
 
 
+def _drop_key_suffix(column: str, ref: str | None) -> str:
+    """customer_uid -> customer when it references uid; customer_id -> customer."""
+    for suffix in ([f"_{ref}"] if ref else []) + ["_id"]:
+        if column.endswith(suffix) and len(column) > len(suffix):
+            return column[: -len(suffix)]
+    return column
+
+
 def edge_name(table: str, fk: ForeignKey) -> str:
-    target = "_".join(re.sub(r"_id$", "", c) for c in fk.columns)
+    refs = list(fk.ref_columns) + [None] * (len(fk.columns) - len(fk.ref_columns))
+    target = "_".join(_drop_key_suffix(c, r) for c, r in zip(fk.columns, refs))
     return f"{table}_{target}".upper()
+
+
+def link_name(table: str) -> str:
+    """The edge name for a link table: its name upper-cased, separators kept (course_students -> COURSE_STUDENTS)."""
+    return "_".join(p for p in re.split(r"[^A-Za-z0-9]+", table) if p).upper() or table.upper()
 
 
 def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec, list[str]]:
@@ -213,7 +228,7 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
                             + (" (an edge needs exactly two foreign keys to vertices)" if t.foreign_keys else ""))
             continue
         (fa, a), (fb, b) = refs
-        name = label_name(t.name).upper()
+        name = link_name(t.name)
         while name in spec.labels:
             name += "_"
         used = set(fa.columns) | set(fb.columns)

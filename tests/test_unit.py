@@ -5,7 +5,7 @@ import pytest
 
 from governed_ontology import db, policy
 from governed_ontology.audit import _valid
-from governed_ontology.introspect import ForeignKey, Table, draft_spec, edge_name, label_name
+from governed_ontology.introspect import ForeignKey, Table, draft_spec, edge_name, label_name, link_name
 from governed_ontology.loader import _key, _payload
 from governed_ontology.spec import Spec, SpecError, diff
 
@@ -133,6 +133,12 @@ def test_validity_window():
 def test_names():
     assert label_name("order_items") == "OrderItems"
     assert edge_name("orders", ForeignKey("fk", ["customer_id"], "customers", ["id"])) == "ORDERS_CUSTOMER"
+    assert edge_name("orders", ForeignKey("fk", ["customer_uid"], "customers", ["uid"])) == "ORDERS_CUSTOMER"
+    assert edge_name("orders", ForeignKey("fk", ["customer_no"], "customers", ["no"])) == "ORDERS_CUSTOMER"
+    assert edge_name("orders", ForeignKey("fk", ["uid"], "customers", ["uid"])) == "ORDERS_UID"
+    assert edge_name("orders", ForeignKey("fk", ["customer_uid"], "customers", ["id"])) == "ORDERS_CUSTOMER_UID"
+    assert link_name("course_students") == "COURSE_STUDENTS"
+    assert link_name("product-tags") == "PRODUCT_TAGS"
 
 
 def test_draft_skips_what_it_cannot_map():
