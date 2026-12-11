@@ -69,6 +69,21 @@ def test_init_maps_tables_keys_and_grants(database):
     assert any("support can read only columns" in w for w in warnings)
 
 
+def test_a_link_table_edge_follows_column_order_not_constraint_names(database):
+    with db.connect(database) as conn:
+        conn.execute("""
+          CREATE SCHEMA uni;
+          CREATE TABLE uni.courses (id int PRIMARY KEY);
+          CREATE TABLE uni.students (id int PRIMARY KEY);
+          CREATE TABLE uni.course_students (
+            course_id int CONSTRAINT z_course REFERENCES uni.courses,
+            student_id int CONSTRAINT a_student REFERENCES uni.students,
+            UNIQUE (course_id, student_id))""")
+        spec, _ = introspect.draft_spec(introspect.read_tables(conn, "uni"), "unigraph", "uni")
+        edge = next(l for l in spec.edges() if l.table == "course_students")
+        assert (edge.from_label, edge.to_label) == ("Courses", "Students")
+
+
 def test_grants_drift(database):
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")

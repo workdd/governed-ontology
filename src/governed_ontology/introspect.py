@@ -80,7 +80,8 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
         JOIN pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_class rc ON rc.oid = con.confrelid
         WHERE n.nspname = %s AND con.contype IN ('p', 'f')
-        ORDER BY con.conname
+        -- column order, not constraint names: a link table's first foreign key is its `from` end
+        ORDER BY c.relname, con.conkey[1], con.conname
         """,
         (schema,),
     ).fetchall()
