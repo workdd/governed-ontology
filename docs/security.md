@@ -241,7 +241,7 @@ If the existence or count of rows is itself secret, keep those rows in a separat
 ## Limits
 
 - Superusers and table owners bypass RLS, so they also ignore `as_of`. Load as the owner, query as reader roles.
-- Revoking `age_vle`, `age_vertex_stats` and `age_graph_stats` applies to the whole database. Roles in `vle_roles` walk through vertices they cannot see; only the end vertex is filtered. Grant it to roles that may see the whole graph, or run path queries on a `snapshot`.
+- Revoking `age_vle`, `age_vertex_stats` and `age_graph_stats` applies to the whole database. Roles in `vle_roles` walk through vertices they cannot see; only the end vertex is filtered. Grant it only to roles that may see the whole graph. Path queries also ignore `as_of`, so a trusted role that needs one instant runs them on a `snapshot`; a snapshot keeps the same revocation, so it does not open path queries to other roles.
 - `as_of` is a view filter, not a security boundary: anyone can set it.
 - `MATCH (n:Label)` on a label the role has no grant for raises a permission error instead of returning nothing.
 - Property-level hiding is not supported.
