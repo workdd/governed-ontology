@@ -146,6 +146,30 @@ def test_the_no_grant_probe_catches_a_label_opened_to_public(loaded):
     assert "label:Products" in leaks
 
 
+def test_the_no_grant_probe_catches_graph_stats_opened_to_public(loaded):
+    conn, spec = loaded
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO PUBLIC")
+    conn.execute("GRANT EXECUTE ON FUNCTION ag_catalog.age_graph_stats(ag_catalog.agtype) TO PUBLIC")
+    res = audit.run_without_grants(conn, spec, T2)
+    leaks = [r for r in res if not r.ok]
+    assert [r.probe for r in leaks] == ["graph_stats"]
+
+
+def test_the_no_grant_probe_works_for_a_login_that_is_not_superuser(loaded, database):
+    conn, spec = loaded
+    conn.execute("""DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'auditor') THEN
+          CREATE ROLE auditor LOGIN PASSWORD 'auditor' CREATEROLE BYPASSRLS; END IF; END $$""")
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO auditor")
+    conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA shopgraph TO auditor")
+    host = database.split("@", 1)[1]
+    with db.connect(f"postgresql://auditor:auditor@{host}") as c:
+        results = audit.run_without_grants(c, spec, T2)
+    assert results and not any(r.skipped for r in results), [str(r) for r in results]
+    assert all(r.ok for r in results), [str(r) for r in results]
+    assert not any("set role" in r.note for r in results)
+
+
 def test_point_in_time(loaded):
     conn, spec = loaded
     conn.execute("UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1")

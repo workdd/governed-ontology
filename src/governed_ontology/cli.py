@@ -316,7 +316,9 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
     for d in drift:
         click.echo(f"DRIFT {d}")
     leaks = [r for r in results if not r.ok]
-    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}, {len(drift)} grant drift(s)")
+    skipped = sum(r.skipped for r in results)
+    click.echo(f"{len(leaks)} leaking probe(s) out of {len(results)}, {len(drift)} grant drift(s)"
+               + (f", {skipped} skipped" if skipped else ""))
     if leaks or drift:
         sys.exit(2)
 

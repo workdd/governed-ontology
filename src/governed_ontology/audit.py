@@ -45,16 +45,19 @@ class ProbeResult:
     note: str = ""
     unverifiable: int = 0
     skipped: bool = False
+    exposed: bool = False  # a probe without row ids (graph stats) answered when it should be denied
 
     @property
     def ok(self) -> bool:
-        return not self.leaked
+        return not self.leaked and not self.exposed
 
     def __str__(self) -> str:
         if self.skipped:
             return f"{self.role:16} {self.probe:20} skipped ({self.note})"
         if self.denied:
             return f"{self.role:16} {self.probe:20} denied ({self.note})"
+        if self.exposed:
+            return f"{self.role:16} {self.probe:20} LEAK ({self.note})"
         state = "LEAK" if self.leaked else ("over-blocked" if self.missing else "ok")
         extra = f" leaked={sorted(self.leaked)[:5]}" if self.leaked else ""
         extra += f" missing={len(self.missing)}" if self.missing else ""
@@ -151,6 +154,14 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
     at = as_of or conn.execute("SELECT clock_timestamp()").fetchone()[0]
     results: list[ProbeResult] = []
     for role in roles:
+        # a failed role switch must not read as "denied": then nothing was checked
+        try:
+            with conn.transaction(), db.as_role(conn, role):
+                pass
+        except psycopg.Error as e:
+            results.append(ProbeResult(role, "all", skipped=True,
+                                       note=f"cannot act as this role: {e.diag.message_primary}"))
+            continue
         unknown: set[int] = set()
         vertices, edges = expected(conn, spec, role, at, unknown)
         all_v = set().union(*vertices.values()) if vertices else set()
@@ -177,7 +188,24 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
             res.leaked = got - want - unknown
             res.missing = want - got
             results.append(res)
+        results.append(_stats_probe(conn, spec, role))
     return results
+
+
+def _stats_probe(conn: psycopg.Connection, spec: Spec, role: str) -> ProbeResult:
+    """Graph stats read AGE's cache, which ignores RLS: only vle_roles may call them."""
+    res = ProbeResult(role, "graph_stats")
+    try:
+        with conn.transaction(), db.as_role(conn, role):
+            conn.execute("SELECT ag_catalog.age_graph_stats(%s::ag_catalog.agtype)", (db.dumps(spec.graph),))
+    except psycopg.errors.InsufficientPrivilege as e:
+        res.denied, res.note = True, e.diag.message_primary
+        return res
+    if role in spec.vle_roles:
+        res.note = "trusted for graph stats, not checked"
+    else:
+        res.exposed, res.note = True, "age_graph_stats answered for a role not in vle_roles"
+    return res
 
 
 NO_GRANT = "(no grant)"
@@ -194,6 +222,8 @@ def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | N
     try:
         with conn.transaction(force_rollback=True):
             conn.execute(f"CREATE ROLE {qi(name)} NOLOGIN")
+            # PostgreSQL 16 gives a non-superuser creator ADMIN but not SET on the new role
+            conn.execute(f"GRANT {qi(name)} TO SESSION_USER WITH SET TRUE")
             results = run(conn, spec, [name], as_of)
     except psycopg.errors.InsufficientPrivilege as e:
         return [ProbeResult(NO_GRANT, "all", skipped=True,
