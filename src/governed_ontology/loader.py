@@ -48,7 +48,8 @@ class LoadStats:
     created: dict[str, int] = field(default_factory=dict)
     closed: dict[str, int] = field(default_factory=dict)
     unchanged: dict[str, int] = field(default_factory=dict)
-    dangling_edges: dict[str, int] = field(default_factory=dict)
+    dangling_edges: dict[str, int] = field(default_factory=dict)  # a key that points at no row
+    no_relation: dict[str, int] = field(default_factory=dict)  # a NULL key: the row has no such relation
     retired: dict[str, int] = field(default_factory=dict)  # open rows closed because the label left the spec
 
     def bump(self, bucket: str, label: str, n: int = 1) -> None:
@@ -56,8 +57,9 @@ class LoadStats:
         d[label] = d.get(label, 0) + n
 
     def as_dict(self) -> dict[str, Any]:
-        return {k: getattr(self, k) for k in ("created", "closed", "unchanged", "dangling_edges", "retired")
-                if k != "retired" or getattr(self, k)}
+        return {k: getattr(self, k)
+                for k in ("created", "closed", "unchanged", "dangling_edges", "no_relation", "retired")
+                if k not in ("no_relation", "retired") or getattr(self, k)}
 
 
 def _key(values: list[Any]) -> str:
@@ -197,6 +199,9 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             seen = set()
             counts: dict[str, int] = {}
             for row in _source_rows(source_conn, spec.schema, label):
+                if any(row[c] is None for c in (*label.from_columns, *label.to_columns)):
+                    stats.bump("no_relation", label.name)
+                    continue
                 fk = _key([row[c] for c in label.from_columns])
                 tk = _key([row[c] for c in label.to_columns])
                 start = current[label.from_label].get(fk)
