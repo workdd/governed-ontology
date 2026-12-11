@@ -1,5 +1,6 @@
 """End-to-end against a real PostgreSQL 16 + AGE 1.6 container."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import psycopg
@@ -260,6 +261,38 @@ def test_a_renamed_label_keeps_its_rows_ids_and_history(loaded, database):
     with db.connect(database) as other, other.transaction():
         assert db.cypher(other, "shopgraph", "MATCH (c:Customer) RETURN count(c)", ["x"])[0][0] == "4"
         assert db.cypher(other, "shopgraph", "CREATE (c:Customer {id: 9}) RETURN label(c)", ["x"])[0][0] == '"Customer"'
+
+
+
+def test_valid_from_takes_each_rows_change_time_from_the_source(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        for t in ("customers", "orders"):
+            conn.execute(f"ALTER TABLE shop.{t} ADD COLUMN updated_at timestamptz")
+            conn.execute(f"UPDATE shop.{t} SET updated_at = '2025-12-01Z'")
+        spec, _ = drafted(conn)
+        for name in ("Customers", "Orders", "ORDERS_CUSTOMER"):
+            spec.labels[name].valid_from = "updated_at"
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        dec = datetime(2025, 12, 15, tzinfo=UTC)
+        assert names(conn, "sales_north", dec) == ["Ada", "Cyd"]  # valid since December, not since the load
+
+        conn.execute("UPDATE shop.customers SET name = 'Ada L', updated_at = '2026-01-10Z' WHERE id = 1")
+        conn.execute("UPDATE shop.customers SET name = 'Brook B', updated_at = NULL WHERE id = 2")
+        conn.execute("UPDATE shop.customers SET name = 'Cyd C', updated_at = '2027-01-01Z' WHERE id = 3")
+        stats = loader.load(conn, conn, spec, T2)
+        assert stats.valid_from_fallback == {"Customers": 2}
+        jan12, jan5 = datetime(2026, 1, 12, tzinfo=UTC), datetime(2026, 1, 5, tzinfo=UTC)
+        assert names(conn, "sales_north", jan5) == ["Ada", "Cyd"]
+        assert names(conn, "sales_north", jan12) == ["Ada L", "Cyd"]  # changed on the 10th, loaded on Feb 1
+        assert names(conn, "sales_north", T2) == ["Ada L", "Cyd C"]  # a future change time starts at the load
+        # the edge to the new version of Ada starts with it, so the order stays connected on the 12th
+        placed = ids(conn, "sales_north", "shopgraph",
+                     "MATCH (o:Orders)-[:ORDERS_CUSTOMER]->(c:Customers {id: 1}) RETURN c.name", jan12)
+        assert [str(x).strip('"') for x in placed] == ["Ada L"]
+        assert json.loads(conn.execute("SELECT stats::text FROM governed_ontology.load_log ORDER BY as_of DESC LIMIT 1")
+                          .fetchone()[0])["valid_from_fallback"] == {"Customers": 2}
 
 
 def test_a_load_that_read_an_older_applied_version_is_refused(database):

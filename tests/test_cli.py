@@ -271,3 +271,16 @@ def test_a_rename_goes_through_governance_and_keeps_its_meaning(database, tmp_pa
     proposed, refused = ship(3, ok=False)
     assert "apply will refuse" in proposed
     assert refused.exit_code != 0 and "Item: source shop.products -> shop.customers" in refused.output
+
+
+def test_init_valid_from_column(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("ALTER TABLE shop.orders ADD COLUMN updated_at timestamp")
+        c.execute("ALTER TABLE shop.products ADD COLUMN updated_at text")  # not a time: left alone
+    f = tmp_path / "spec.yaml"
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f),
+              "--valid-from-column", "updated_at").output
+    assert "valid_from updated_at: 3 label(s): Orders, ORDERS_CUSTOMER, ORDERS_PRODUCT" in out
+    d = yaml.safe_load(f.read_text())
+    assert d["labels"]["Orders"]["source"]["valid_from"] == "updated_at"
+    assert "valid_from" not in d["labels"]["Products"]["source"]

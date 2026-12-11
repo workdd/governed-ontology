@@ -47,6 +47,7 @@ class Label:
     row_acl: RowAcl | None = None
     inferred: dict[str, Any] | None = None  # evidence for a relation that is not a declared FK
     renamed_from: str | None = None  # the label's earlier name: apply renames it in place, keeping its history
+    valid_from: str | None = None  # source column with each row's change time; without it, versions start at the load
 
     @property
     def is_edge(self) -> bool:
@@ -67,6 +68,8 @@ class Label:
                 src["to_key"] = list(self.to_key)
         else:
             src["key"] = list(self.key)
+        if self.valid_from:
+            src["valid_from"] = self.valid_from
         d: dict[str, Any] = {"kind": self.kind, "source": src}
         if self.renamed_from:
             d["renamed_from"] = self.renamed_from
@@ -181,6 +184,8 @@ class Spec:
         for l in self.labels.values():
             if not IDENT.match(l.name):
                 raise SpecError(f"label {l.name!r} is not a plain identifier")
+            if l.valid_from is not None and (not isinstance(l.valid_from, str) or not l.valid_from):
+                raise SpecError(f"label {l.name}: source.valid_from must be a column name")
             if l.renamed_from is not None:
                 if not isinstance(l.renamed_from, str) or not IDENT.match(l.renamed_from):
                     raise SpecError(f"label {l.name}: renamed_from must be a plain identifier")
@@ -235,6 +240,7 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
         row_acl=row_acl,
         inferred=dict(d["inferred"]) if d.get("inferred") else None,
         renamed_from=d.get("renamed_from") or None,
+        valid_from=src.get("valid_from") or None,
     )
 
 
@@ -332,6 +338,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
         if a.inferred != b.inferred:
             ev = _evidence_str(b.inferred) if b.inferred else "none"
             out.append(Change("changed", name, f"evidence -> {ev}", inferred=bool(b.inferred)))
+        if a.valid_from != b.valid_from:  # when versions start, not who sees what
+            out.append(Change("changed", name, f"valid_from {a.valid_from or 'load time'} -> {b.valid_from or 'load time'}"))
         added_p, removed_p = set(b.properties) - set(a.properties), set(a.properties) - set(b.properties)
         if added_p or removed_p:
             out.append(

@@ -253,3 +253,21 @@ def test_renamed_from_is_checked_and_translates_endpoints():
         _carry_spec({"A": v("a"), "B": v("b", renamed_from="A")})
     with pytest.raises(SpecError, match="more than one"):
         _carry_spec({"X": v("a", renamed_from="Z"), "Y": v("b", renamed_from="Z")})
+
+
+def test_a_version_starts_at_its_change_time_only_when_that_is_in_order():
+    from datetime import UTC
+    from datetime import datetime as dt
+
+    from governed_ontology.loader import LoadStats, _instant, _start
+    load = dt(2026, 2, 1, tzinfo=UTC)
+    assert _instant(date(2026, 1, 3)) == dt(2026, 1, 3, tzinfo=UTC)
+    assert _instant(dt(2026, 1, 3, 4)) == dt(2026, 1, 3, 4, tzinfo=UTC) and _instant("x") is None
+    s = LoadStats()
+    prev = {"_valid_from": "2026-01-10T00:00:00+00:00"}
+    assert _start(s, "L", dt(2026, 1, 20, tzinfo=UTC), prev, load) == dt(2026, 1, 20, tzinfo=UTC)
+    assert _start(s, "L", dt(2026, 1, 10, tzinfo=UTC), prev, load) == load  # not after the version it replaces
+    assert _start(s, "L", dt(2026, 3, 1, tzinfo=UTC), None, load) == load  # later than the load
+    assert _start(s, "L", dt(2026, 1, 5, tzinfo=UTC), prev, load, count=False) == load
+    assert s.valid_from_fallback == {"L": 2} and s.as_dict()["valid_from_fallback"] == {"L": 2}
+    assert "valid_from_fallback" not in LoadStats().as_dict()
