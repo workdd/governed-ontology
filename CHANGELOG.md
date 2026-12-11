@@ -1,0 +1,45 @@
+# Changelog
+
+## 0.2.0 (unreleased)
+
+### Time and history
+
+- **`valid_from`**: a label can name a source column with each row's change time, such as `updated_at`, and its versions start there instead of at the load. Values that cannot be used fall back to the load time and are counted under `valid_from_fallback`. `init --valid-from-column` sets it ([#90](https://github.com/workdd/governed-ontology/issues/90)).
+- **`renamed_from`**: renaming a label keeps its rows, ids and history; `apply` renames the AGE label in place ([#74](https://github.com/workdd/governed-ontology/issues/74)).
+- **`status`**: the last load, the applied version and a certified version waiting for apply. `--max-age` exits 1 on a stale graph, for monitoring next to the cron job that loads ([#91](https://github.com/workdd/governed-ontology/issues/91)).
+- **`prune`**: delete versions that ended before a date, and the edges into them, with a dry run by default and a record in `prune_log` ([#92](https://github.com/workdd/governed-ontology/issues/92)).
+- NULL foreign keys are counted as `no_relation`, apart from keys that point at no row ([#70](https://github.com/workdd/governed-ontology/issues/70)).
+- `load` and `audit` without a time use the database clock ([#54](https://github.com/workdd/governed-ontology/pull/54)).
+
+### Ontology changes
+
+- **`init --from-spec`**: a re-draft keeps a reviewed spec's names, edge directions, row ACLs, governance and hand-added edges, matched by source table and columns. It never adds readers or properties. `exclude` lists sources to leave out, and `--strict` fails on unreviewed labels ([#73](https://github.com/workdd/governed-ontology/issues/73)).
+- `apply` refuses a kept label name that now means another relationship while it holds rows, retired names included. It also takes the load lock, and a load that read an older version stops ([#82](https://github.com/workdd/governed-ontology/issues/82)).
+- Readable draft names for foreign key and link-table edges ([#72](https://github.com/workdd/governed-ontology/issues/72)). Link-table edges point in column order ([#69](https://github.com/workdd/governed-ontology/issues/69)).
+- Name candidates come from the schema's own naming conventions (`--naming`, `--llm-naming`), with no naming rule in the code ([#38](https://github.com/workdd/governed-ontology/issues/38)).
+
+### Access
+
+- `audit` always probes a throwaway role with no grant, and graph stats too ([#76](https://github.com/workdd/governed-ontology/issues/76)).
+
+### Dashboard and demo
+
+- **One-command demo**: `docker compose -f examples/shop/compose.yaml up` ([#94](https://github.com/workdd/governed-ontology/issues/94)).
+- Scenarios side by side with `as_of` and `known_at`, a static export (`--export`) and the live demo on GitHub Pages.
+- `--allowed-host` for a port-forward on another local port ([#75](https://github.com/workdd/governed-ontology/issues/75)).
+- An ontology diagram laid out in columns ([#68](https://github.com/workdd/governed-ontology/pull/68)), and a `load_log` permission error told apart from an empty log ([#71](https://github.com/workdd/governed-ontology/issues/71)).
+
+### Agents
+
+- **Agent skills**: `skills/governed-ontology-build` and `skills/governed-ontology-query` ([#95](https://github.com/workdd/governed-ontology/issues/95)).
+
+### Project
+
+- A benchmark against NVIDIA Auto Ontology on 70 BIRD databases (`bench/`).
+- The AGE-specific code sits behind a `GraphBackend` interface, ahead of other graph stores ([#67](https://github.com/workdd/governed-ontology/pull/67)).
+- Korean walkthroughs of point-in-time loading and access control (`docs/load-and-time.md`, `docs/access-control.md`).
+- ruff in CI. The test fixture no longer leaves a Docker volume behind.
+
+## 0.1.0 (2026-12-10)
+
+First release: specs drafted from a source schema and its grants, generated row-level security for every Cypher shape, valid-time and transaction-time versions, approved ontology versions enforced by triggers, `audit`, the MCP server and the dashboard.
