@@ -112,7 +112,7 @@ labels:
     readers: [finance, sales]
 ```
 
-`init` fills in everything except `row_acl`, `governance` and `policy`. It skips tables without a primary key and foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
+`init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
 ## Inferring relations
 
