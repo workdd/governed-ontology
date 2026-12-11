@@ -31,6 +31,7 @@
 
 ### Agents
 
+- **REST API**: `governed-ontology api` serves the MCP tools as JSON endpoints with an OpenAPI document, as one login, with a bearer token beyond loopback ([#104](https://github.com/workdd/governed-ontology/issues/104)).
 - **Agent skills**: `skills/governed-ontology-build` and `skills/governed-ontology-query` ([#95](https://github.com/workdd/governed-ontology/issues/95)).
 
 ### Project
