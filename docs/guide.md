@@ -247,6 +247,8 @@ To see all of this on the synthetic shop in one command, on a fresh database: `e
 
 **View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. The Last load card and the load history need `SELECT` on `governed_ontology.load_log`; without it the card says *unknown* and names the missing grant, while *never* means nothing was loaded. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
+**Running it in a cluster.** The dashboard binds to 127.0.0.1 even in a pod, so reach it with `kubectl port-forward` (and an ssh tunnel if needed). The `Host` the browser sends must be `127.0.0.1:<port>` or `localhost:<port>` with the dashboard's own port. When a hop uses another local port, add it: `governed-ontology dashboard --graph shopgraph --allowed-host localhost:9000`. Only loopback names are accepted (`127.0.0.1`, `localhost`, `[::1]`), so DNS rebinding stays blocked.
+
 ### Demo scenarios
 
 The demo loads the synthetic shop four times, one change each month:

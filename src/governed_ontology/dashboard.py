@@ -410,8 +410,22 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list
     return ["index.html", *(f"data/{n}.json" for n in files)]
 
 
-def make_handler(data: Data, port: int):
-    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
+
+
+def check_allowed_host(value: str) -> str:
+    """A loopback HOST:PORT the browser may use, e.g. a port-forward on another local port."""
+    host, _, port = value.rpartition(":")
+    if host not in LOOPBACK_NAMES or not port.isdigit() or not 0 < int(port) < 65536:
+        raise ValueError(f"--allowed-host {value!r}: give a loopback HOST:PORT "
+                         f"({', '.join(LOOPBACK_NAMES)} with a port), such as localhost:9000")
+    return f"{host}:{int(port)}"
+
+
+def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
+    allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", *(check_allowed_host(h) for h in extra_hosts)}
+    # a browser drops the default port 80 from Host, so localhost:80 also arrives as plain localhost
+    allowed_hosts |= {h.rsplit(":", 1)[0] for h in allowed_hosts if h.endswith(":80")}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "governed-ontology"
@@ -497,9 +511,13 @@ def make_handler(data: Data, port: int):
     return Handler
 
 
-def serve(dsn: str, graph: str, port: int = 8765, scenarios: str | None = None) -> ThreadingHTTPServer:
+def serve(dsn: str, graph: str, port: int = 8765, scenarios: str | None = None,
+          allowed_hosts: tuple[str, ...] = ()) -> ThreadingHTTPServer:
+    """Serve on 127.0.0.1 only. allowed_hosts adds loopback HOST:PORT values the Host header may carry."""
+    for h in allowed_hosts:
+        check_allowed_host(h)  # before binding, so a bad value leaves no open port
     loaded = load_scenarios(scenarios) if scenarios else None
     server = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
     # build the handler after binding, so port 0 (any free port) gets the right Host check
-    server.RequestHandlerClass = make_handler(Data(dsn, graph, loaded), server.server_address[1])
+    server.RequestHandlerClass = make_handler(Data(dsn, graph, loaded), server.server_address[1], tuple(allowed_hosts))
     return server
