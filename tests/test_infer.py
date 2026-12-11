@@ -41,7 +41,8 @@ def test_naming_is_the_only_source_of_name_matches():
 
 def test_naming_is_cleaned_against_the_tables():
     tables = {"tb_customer": _t("tb_customer", {"no": "integer"}, ["no"])}
-    n, dropped = Naming(table_prefixes=["tb_", "", "tb_"], column_patterns=["{table}_{key}", "{tbl}_id", "{table}-x", "no_placeholder", "{table}_{key}"],
+    patterns = ["{table}_{key}", "{tbl}_id", "{table}-x", "no_placeholder", "{table}_{key}"]
+    n, dropped = Naming(table_prefixes=["tb_", "", "tb_"], column_patterns=patterns,
                         aliases={"cust": "TB_CUSTOMER", "acct": "tb_account"}).cleaned(tables)
     assert n.column_patterns == ["{table}_{key}"] and n.table_prefixes == ["tb_"]
     assert n.aliases == {"cust": "tb_customer"}

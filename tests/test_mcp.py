@@ -4,12 +4,11 @@ import asyncio
 
 import psycopg
 import pytest
+from test_e2e import T1, T2, drafted, roles
 
 from governed_ontology import db, governance, loader
 from governed_ontology.cli import apply_spec
-from governed_ontology.mcp_server import Tools, ToolError, _strip_comments, _WRITE, build
-
-from test_e2e import T1, T2, drafted, roles
+from governed_ontology.mcp_server import _WRITE, ToolError, Tools, _strip_comments, build
 
 
 def test_write_clauses_are_found_outside_strings_and_comments():

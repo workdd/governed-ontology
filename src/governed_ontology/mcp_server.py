@@ -19,7 +19,8 @@ from typing import Any
 import psycopg
 
 from . import backend, db, governance
-from .spec import Spec, SpecError, _label_from_dict, diff as spec_diff
+from .spec import Spec, SpecError, _label_from_dict
+from .spec import diff as spec_diff
 
 # Cypher clauses that write. The transaction is READ ONLY as well; this check
 # gives a clear message before the query reaches the database.

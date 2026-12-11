@@ -43,3 +43,14 @@ build-backend = "hatchling.build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["integration: needs Docker and the apache/age image"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["E731", "E741", "B905"]  # small lambdas in tests; `l` for a label; zip over lists of equal length by construction
+
+[tool.ruff.lint.per-file-ignores]
+"src/governed_ontology/policy.py" = ["E501"]  # a NOTICE inside generated SQL

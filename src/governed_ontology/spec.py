@@ -96,7 +96,7 @@ class Spec:
 
     # ---- construction -------------------------------------------------
     @classmethod
-    def from_dict(cls, d: dict[str, Any]) -> "Spec":
+    def from_dict(cls, d: dict[str, Any]) -> Spec:
         try:
             graph = d["graph"]
             version = int(d["version"])
@@ -120,11 +120,11 @@ class Spec:
         return spec
 
     @classmethod
-    def load(cls, path: str | Path) -> "Spec":
+    def load(cls, path: str | Path) -> Spec:
         return cls.from_dict(yaml.safe_load(Path(path).read_text()))
 
     @classmethod
-    def from_yaml(cls, text: str) -> "Spec":
+    def from_yaml(cls, text: str) -> Spec:
         return cls.from_dict(yaml.safe_load(text))
 
     def to_dict(self) -> dict[str, Any]:

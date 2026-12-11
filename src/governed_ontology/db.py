@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Iterator
+from typing import Any
 
 import psycopg
 
@@ -56,7 +57,7 @@ def rename_label(conn: psycopg.Connection, graph: str, old: str, new: str, edge:
     `renamed_from` can be applied again. Besides the catalog name and the table, the id
     column's default names the label, so it is set again for the new name.
     """
-    from .policy import ql, qi
+    from .policy import qi, ql
 
     rows = {name: (kind, seq) for name, kind, seq in conn.execute(
         "SELECT l.name, l.kind::text, l.seq_name::text FROM ag_catalog.ag_label l "

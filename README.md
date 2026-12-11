@@ -168,6 +168,7 @@ Where permissions come from, how access is taken away, and the `as_of` timeline:
 ```bash
 uv sync
 uv run pytest        # integration tests start apache/age:release_PG16_1.6.0 in Docker
+uvx ruff check src tests
 ```
 
 ## License
