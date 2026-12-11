@@ -127,6 +127,25 @@ def test_audit_catches_a_missing_parent_policy(loaded):
     assert "any_vertex" in leaks
 
 
+def test_a_role_without_grants_sees_nothing_and_is_not_left_behind(loaded):
+    conn, spec = loaded
+    results = audit.run_without_grants(conn, spec, T2)
+    assert results and all(r.role == audit.NO_GRANT for r in results)
+    assert all(r.ok and not r.skipped for r in results), [str(r) for r in results]
+    assert all(r.denied or not r.missing for r in results)
+    left = conn.execute("SELECT count(*) FROM pg_roles WHERE rolname LIKE 'governed_ontology_audit_%'").fetchone()[0]
+    assert left == 0
+
+
+def test_the_no_grant_probe_catches_a_label_opened_to_public(loaded):
+    conn, spec = loaded
+    conn.execute("GRANT USAGE ON SCHEMA ag_catalog, shopgraph TO PUBLIC")
+    conn.execute('GRANT SELECT ON shopgraph."Products" TO PUBLIC')
+    conn.execute('ALTER TABLE shopgraph."Products" DISABLE ROW LEVEL SECURITY')
+    leaks = {r.probe for r in audit.run_without_grants(conn, spec, T2) if not r.ok}
+    assert "label:Products" in leaks
+
+
 def test_point_in_time(loaded):
     conn, spec = loaded
     conn.execute("UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1")

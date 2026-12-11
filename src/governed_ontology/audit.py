@@ -17,6 +17,7 @@ database, so a wrong policy or a stray grant cannot hide its own mistake:
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -43,12 +44,15 @@ class ProbeResult:
     denied: bool = False
     note: str = ""
     unverifiable: int = 0
+    skipped: bool = False
 
     @property
     def ok(self) -> bool:
         return not self.leaked
 
     def __str__(self) -> str:
+        if self.skipped:
+            return f"{self.role:16} {self.probe:20} skipped ({self.note})"
         if self.denied:
             return f"{self.role:16} {self.probe:20} denied ({self.note})"
         state = "LEAK" if self.leaked else ("over-blocked" if self.missing else "ok")
@@ -173,6 +177,29 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
             res.leaked = got - want - unknown
             res.missing = want - got
             results.append(res)
+    return results
+
+
+NO_GRANT = "(no grant)"
+
+
+def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
+    """Probe as a throwaway role that holds no grant of its own, only what PUBLIC has.
+
+    It must see nothing: this checks that the installed policy denies by default, even
+    when the spec lists no restricted reader. The role is created and dropped inside one
+    transaction that is rolled back, so nothing is left behind.
+    """
+    name = f"governed_ontology_audit_{uuid.uuid4().hex[:8]}"
+    try:
+        with conn.transaction(force_rollback=True):
+            conn.execute(f"CREATE ROLE {qi(name)} NOLOGIN")
+            results = run(conn, spec, [name], as_of)
+    except psycopg.errors.InsufficientPrivilege as e:
+        return [ProbeResult(NO_GRANT, "all", skipped=True,
+                            note=f"cannot create a probe role: {e.diag.message_primary}")]
+    for r in results:
+        r.role = NO_GRANT
     return results
 
 

@@ -188,7 +188,7 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 
 **Taking access away.** Applying a spec also removes what the spec no longer grants. Readers dropped from a label lose `SELECT`. A label dropped from the spec is retired: every grant is revoked, PUBLIC included, and its policy becomes `USING (false)`; the next `load` ends its open rows, and the history stays for the owner. A role dropped from `vle_roles` loses `EXECUTE` on the variable-length path and stats functions, as does any role granted it by hand: the functions are database-wide, so the roles every graph trusts are tracked in `governed_ontology.vle_grant` (filled from the applied specs of other graphs, and forgetting graphs that were dropped) and everyone else is revoked. A row whose ACL column is NULL is hidden unless the label says `if_missing: readers`.
 
-**Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher.
+**Audit.** The expected visible set is computed in Python from the raw tables, separately from the SQL policies, and compared with what each role gets back from Cypher. Besides the spec's readers, `audit` always probes a temporary role that holds only what PUBLIC holds: it must see nothing, which checks that the policy denies by default even when the spec has no restricted reader.
 
 ## Threat model
 
