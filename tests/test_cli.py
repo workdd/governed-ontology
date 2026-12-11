@@ -284,3 +284,44 @@ def test_init_valid_from_column(database, tmp_path):
     d = yaml.safe_load(f.read_text())
     assert d["labels"]["Orders"]["source"]["valid_from"] == "updated_at"
     assert "valid_from" not in d["labels"]["Products"]["source"]
+def test_status_reports_a_stale_graph(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
+                  "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
+    never = run("status", "--dsn", database, "--graph", "shopgraph", ok=False)
+    assert never.exit_code == 1 and "never loaded" in never.output
+    f = tmp_path / "spec.yaml"
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f))
+    d = yaml.safe_load(f.read_text())
+    d["governance"]["approvers"] = ["ontology_owner"]
+
+    def certify(version):
+        d["version"] = version
+        f.write_text(yaml.safe_dump(d, sort_keys=False))
+        run("ontology", "propose", "--dsn", database, str(f))
+        run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph",
+            "--version", str(version))
+
+    run("ontology", "install", "--dsn", database)
+    certify(1)
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
+    fresh = run("status", "--dsn", database, "--graph", "shopgraph", "--max-age", "1h")
+    assert fresh.output.strip().endswith("ok") and "applied v1" in fresh.output
+
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("UPDATE governed_ontology.load_log SET loaded_at = now() - interval '2 days'")
+    old = run("status", "--dsn", database, "--graph", "shopgraph", "--max-age", "1d", ok=False)
+    assert old.exit_code == 1 and "ran 2d ago, more than 1d" in old.output
+    assert run("status", "--dsn", database, "--graph", "shopgraph").exit_code == 0  # no --max-age: age is not checked
+
+    d["labels"]["Customers"]["readers"].remove("support")
+    certify(2)
+    waiting = run("status", "--dsn", database, "--graph", "shopgraph", "--json")
+    import json
+    assert json.loads(waiting.output)["certified_waiting"] == 2
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    stale = run("status", "--dsn", database, "--graph", "shopgraph", ok=False)
+    assert "v2 was applied after the last load (v1)" in stale.output
+    bad = run("status", "--dsn", database, "--graph", "shopgraph", "--max-age", "soon", ok=False)
+    assert bad.exit_code == 2 and "30m, 6h, 1d or 2w" in bad.output

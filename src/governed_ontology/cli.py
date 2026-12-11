@@ -468,3 +468,41 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
         pass
     finally:
         server.server_close()
+
+
+@main.command("status")
+@DSN
+@click.option("--graph", required=True)
+@click.option("--max-age", "max_age", metavar="DURATION",
+              help="Fail when the last load ran longer ago than this: 30m, 6h, 1d or 2w.")
+@click.option("--json", "as_json", is_flag=True, help="Print the status as JSON.")
+def graph_status(dsn: str, graph: str, max_age: str | None, as_json: bool) -> None:
+    """The last load, the applied version and what waits; exits 1 when the graph is stale.
+
+    Stale: never loaded, last load older than --max-age, or a version applied after the last load.
+    Run it from monitoring next to the cron job that loads.
+    """
+    from . import status as status_mod
+    try:
+        limit = status_mod.parse_age(max_age) if max_age else None
+    except ValueError as e:
+        raise click.BadParameter(str(e), param_hint="--max-age") from e
+    with db.connect(dsn) as conn:
+        st = status_mod.check(conn, graph, limit)
+    if as_json:
+        import json
+        click.echo(json.dumps({"graph": graph, "ok": st.ok, "problems": st.problems, "notes": st.notes,
+                               "applied_version": st.applied_version, "certified_waiting": st.certified_waiting,
+                               "last_load": st.last_load}, default=str, indent=2))
+    else:
+        last = st.last_load
+        click.echo(f"{graph}: applied v{st.applied_version if st.applied_version is not None else '-'}, last load "
+                   + (f"as of {last['as_of'].isoformat()} (ran {last['loaded_at'].isoformat()} by {last['loaded_by']}, "
+                      f"v{last['ontology_version']})" if last else "none"))
+        for n in st.notes:
+            click.echo(f"note: {n}")
+        for p in st.problems:
+            click.echo(f"STALE: {p}")
+        click.echo("ok" if st.ok else "stale")
+    if not st.ok:
+        sys.exit(1)

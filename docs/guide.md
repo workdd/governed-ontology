@@ -231,12 +231,25 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. `--indexes` indexes the id columns the policy looks up; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version |
+| `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
+
+### Loading on a schedule
+
+governed-ontology does not schedule loads: run `load` from cron or your scheduler, and `status` from monitoring next to it, so a load that stopped is noticed:
+
+```bash
+# every night at 2:00, then check at 3:00 that it ran
+0 2 * * * governed-ontology load   --graph shopgraph
+0 3 * * * governed-ontology status --graph shopgraph --max-age 1d || alert "shopgraph is stale"
+```
+
+`status` also fails after `apply` until the next load, because the data was loaded under the previous version's labels.
 
 ## Dashboard
 
