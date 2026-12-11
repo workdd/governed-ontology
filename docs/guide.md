@@ -4,6 +4,15 @@ The full walkthrough and reference. Back to the [README](../README.md).
 
 ## Try it in five minutes
 
+To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765/#scenarios:
+
+```bash
+git clone https://github.com/workdd/governed-ontology && cd governed-ontology
+docker compose -f examples/shop/compose.yaml up        # down --volumes removes it
+```
+
+To run each step yourself:
+
 ```bash
 pip install 'governed-ontology[llm]'
 ant auth login        # or set ANTHROPIC_API_KEY; --llm-naming in step 1 asks Claude
