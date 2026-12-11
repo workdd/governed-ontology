@@ -43,7 +43,7 @@ governed-ontology generates the policies that close the first two, revokes the f
 
 ## For LLM agents
 
-`governed-ontology mcp` serves the graph to Claude Code, Claude Desktop, Cursor or any MCP client. It logs in as one database user and never changes role, so the limit lives in PostgreSQL, not in the prompt: an agent talked into asking for hidden rows gets a permission error or no rows, exactly as that user would. Queries are read-only Cypher, and `as_of` lets the agent answer about the past. Setup: [use it from an agent](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp).
+`governed-ontology mcp` serves the graph to Claude Code, Claude Desktop, Cursor or any MCP client. It logs in as one database user and never changes role, so the limit lives in PostgreSQL, not in the prompt: an agent talked into asking for hidden rows gets a permission error or no rows, exactly as that user would. Queries are read-only Cypher, and `as_of` lets the agent answer about the past. Two agent skills ship in [skills/](https://github.com/workdd/governed-ontology/tree/main/skills): `governed-ontology-build` walks an agent through draft, review, approval, apply, load, audit and upkeep, and `governed-ontology-query` through querying over MCP and reading denied or empty results. Setup: [use it from an agent](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp).
 
 ## Quick start
 

@@ -1,0 +1,47 @@
+---
+name: governed-ontology-query
+description: >-
+  Answer questions from a governed-ontology graph through its MCP server: find the labels the
+  login may read, write read-only Cypher, ask about the past with as_of or about what a report
+  showed with known_at, and explain permission errors and empty results correctly. Use when an
+  agent queries a graph served by `governed-ontology mcp`.
+license: Apache-2.0
+---
+
+# Querying a governed-ontology graph
+
+The MCP server logs in as one database user and never changes role. PostgreSQL decides what that
+user sees, so the answer is limited to what this login may see. Say so when it matters.
+
+## Tools
+
+| Tool | Use |
+| --- | --- |
+| `whoami` | The login and the roles it belongs to. Start here when access is in question |
+| `labels` | The labels this login can read, with properties, edge endpoints and the row ACL column |
+| `query` | Read-only Cypher. `columns` names the RETURN items in order; `as_of` and `known_at` take ISO dates; `max_rows` up to 1000 |
+| `versions`, `spec`, `diff` | The ontology's versions, a spec as YAML, and what changed between two versions |
+| `propose` | Only when the server runs with `--allow-propose`. A person must still approve |
+
+## How to answer
+
+1. Call `labels` first and build queries only from the labels, properties and edge directions it
+   returns. Edge direction matters: `(a)-[:E]->(b)` follows the spec's `from` and `to`.
+2. Name every RETURN item in `columns`, in order.
+3. **The past:** `as_of: "2026-01-15"` answers "what was true then". Versions start at the load time,
+   or at the source's change-time column when the label has `valid_from`.
+4. **What a report showed:** `known_at` returns what the graph held at that moment, before later
+   loads corrected it. Use it for audits; `as_of` defaults to it.
+5. Write clauses are refused. Do not try to change data.
+
+## Reading the result
+
+| Result | What it means | What to tell the user |
+| --- | --- | --- |
+| Permission error on a label | The login is not a reader of that label | The login cannot read that label. Do not retry under another role |
+| No rows | Either nothing matches, or the rows are hidden by a row ACL, valid time, or an endpoint the login cannot see | Say the result may be limited by access; do not claim the data does not exist |
+| Variable-length path or graph stats denied | Those AGE functions ignore row-level security, so only trusted roles may run them | Rewrite the query with fixed-length hops, such as `(a)-[:E]->()-[:F]->(b)` |
+| A label name returns nothing although it existed before | The label may have been renamed | Check `versions` and `diff` for a `renamed` change and use the new name |
+
+Never ask the user for a more privileged DSN to get around an empty or denied result. Tell them
+which label or role is missing so a person can decide.
