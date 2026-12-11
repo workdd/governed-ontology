@@ -34,3 +34,20 @@ jobs:
       - run: uv sync
       - run: sleep 3 && examples/shop/demo.sh
       - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f examples/shop/compose.yaml up -d
+      - name: The static dashboard serves the demo's scenarios
+        run: |
+          for i in $(seq 120); do
+            curl -fsS http://127.0.0.1:8765/data/scenarios.json -o scenarios.json 2>/dev/null && break
+            sleep 3
+          done
+          python3 -c "import json; s = json.load(open('scenarios.json'))['scenarios']; assert len(s) == 6, len(s); print(len(s), 'scenarios')"
+          curl -fsS http://127.0.0.1:8765/ | grep -q 'data-static="1"'
+      - if: failure()
+        run: docker compose -f examples/shop/compose.yaml logs
+      - if: always()
+        run: docker compose -f examples/shop/compose.yaml down --volumes

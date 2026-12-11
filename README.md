@@ -71,7 +71,7 @@ The five-minute walkthrough with a synthetic shop database is in the [guide](htt
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north, sales_south, finance and support each see a different part of the same shop graph" width="100%"></a></p>
 
-What each scenario shows, and how to run the dashboard on your own graph: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
+The same demo on your machine, with nothing installed but Docker: `docker compose -f examples/shop/compose.yaml up`, then open http://127.0.0.1:8765/#scenarios. What each scenario shows, and how to run the dashboard on your own graph: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
 
 ## Compared with NVIDIA Auto Ontology
 

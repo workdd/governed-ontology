@@ -1,0 +1,48 @@
+# The shop demo in one command, with nothing installed but Docker:
+#
+#   docker compose -f examples/shop/compose.yaml up
+#
+# then open http://127.0.0.1:8765/#scenarios. It starts PostgreSQL with AGE, loads the synthetic
+# shop four times (examples/shop/demo.sh), and serves a static copy of the dashboard, the same one
+# as the live demo. `docker compose -f examples/shop/compose.yaml down -v` removes it all.
+# For the live dashboard on your own graph, see docs/guide.md#dashboard.
+services:
+  age:
+    image: apache/age:release_PG16_1.6.0
+    environment:
+      POSTGRES_PASSWORD: demo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 60
+  demo:
+    image: python:3.12-slim
+    depends_on:
+      age:
+        condition: service_healthy
+    volumes:
+      - ../..:/src:ro
+    environment:
+      ONTOLOGY_DSN: postgresql://postgres:demo@age:5432/postgres
+      DEMO_SERVE: "0"
+      DEMO_SCENARIOS: /tmp/demo-scenarios.json
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    ports:
+      - "127.0.0.1:8765:8765"   # static files only, and only on this machine
+    command:
+      - bash
+      - -euc
+      - |
+        if [ ! -f /site/index.html ]; then
+          apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+          pip install -q /src
+          # the AGE image restarts once after its first start: wait until it answers twice in a row
+          ok=0; for i in $$(seq 90); do
+            if psql "$$ONTOLOGY_DSN" -qAtc 'SELECT 1' >/dev/null 2>&1; then ok=$$((ok + 1)); [ $$ok -ge 2 ] && break; else ok=0; fi
+            sleep 2
+          done
+          /src/examples/shop/demo.sh
+          governed-ontology dashboard --graph shopgraph --scenarios /tmp/demo-scenarios.json --export /site
+        fi
+        echo "open http://127.0.0.1:8765/#scenarios"
+        exec python -m http.server 8765 --directory /site
