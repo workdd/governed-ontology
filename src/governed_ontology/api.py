@@ -11,14 +11,23 @@ import hmac
 import ipaddress
 import json
 import socket
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+
+import psycopg
 
 from . import __version__, db
 from .mcp_server import MAX_ROWS, ToolError, Tools
 
 MAX_BODY = 1 << 20  # 1 MiB: a query or a spec, not a data upload
+MAX_REQUESTS = 32  # requests served at once; more get 503 instead of a thread each
+TIMEOUT = 30  # seconds a connection may take to send its request
+HEALTH_TTL = 5  # seconds a health answer is reused, so probes cannot open a connection each
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+POST_TYPES = {"/v1/query": ("application/json",), "/v1/propose": ("application/yaml", "application/x-yaml", "text/yaml")}
 
 
 def is_loopback(host: str) -> bool:
@@ -64,12 +73,27 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
             "security": [{"bearer": []}], "paths": paths}
 
 
-def make_handler(tools: Tools, token: str | None):
+def make_handler(tools: Tools, token: str | None, port: int | None = None):
     spec = openapi(tools.allow_propose)
+    health = {"at": 0.0, "ok": False}
+    health_lock = threading.Lock()
+
+    def healthy() -> bool:
+        with health_lock:
+            if time.monotonic() - health["at"] > HEALTH_TTL:
+                try:
+                    with db.connect(tools.dsn) as conn:
+                        conn.execute("SELECT 1")
+                    health["ok"] = True
+                except Exception:  # a health check says down, not why
+                    health["ok"] = False
+                health["at"] = time.monotonic()
+            return health["ok"]
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "governed-ontology"
         sys_version = ""
+        timeout = TIMEOUT  # a connection that never finishes its request does not hold a thread forever
 
         def log_message(self, fmt: str, *args: Any) -> None:  # no request lines on stderr by default
             pass
@@ -90,8 +114,20 @@ def make_handler(tools: Tools, token: str | None):
             got = self.headers.get("Authorization", "")
             return got.startswith("Bearer ") and hmac.compare_digest(got[7:].encode(), token.encode())
 
+        def _host_ok(self) -> bool:
+            """Without a token the API listens on loopback only; a browser page that rebinds its
+            own name to 127.0.0.1 still sends that name as Host, so only loopback names pass."""
+            if token is not None:
+                return True
+            host = self.headers.get("Host", "")
+            name, _, p = host.rpartition(":") if not host.endswith("]") else (host, "", "")
+            return name in LOOPBACK_HOSTS and (port is None or p == "" or p == str(port))
+
         def _body(self) -> bytes:
-            n = int(self.headers.get("Content-Length") or 0)
+            raw = self.headers.get("Content-Length") or "0"
+            if not raw.isdigit():
+                raise ToolError("Content-Length must be a non-negative number")
+            n = int(raw)
             if n > MAX_BODY:
                 raise ToolError(f"request body over {MAX_BODY} bytes")
             return self.rfile.read(n) if n else b""
@@ -99,15 +135,18 @@ def make_handler(tools: Tools, token: str | None):
         def _route(self, method: str) -> None:
             url = urlsplit(self.path)
             args = {k: v[-1] for k, v in parse_qs(url.query).items()}
+            if not self._host_ok():
+                return self._send(403, {"error": "forbidden host"})
             if url.path == "/healthz" and method == "GET":
-                try:
-                    with db.connect(tools.dsn) as conn:
-                        conn.execute("SELECT 1")
-                    return self._send(200, {"ok": True})
-                except Exception:  # noqa: BLE001 - a health check says down, not why
-                    return self._send(503, {"ok": False})
+                ok = healthy()
+                return self._send(200 if ok else 503, {"ok": ok})
             if not self._authorized():
                 return self._send(401, {"error": "missing or wrong bearer token"})
+            if method == "POST" and url.path in POST_TYPES:
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if ctype not in POST_TYPES[url.path]:
+                    # a cross-site form or text/plain POST cannot set these types without a preflight
+                    return self._send(415, {"error": f"Content-Type must be {' or '.join(POST_TYPES[url.path])}"})
             routes = {
                 ("GET", "/openapi.json"): lambda: spec,
                 ("GET", "/v1/whoami"): tools.whoami,
@@ -127,8 +166,10 @@ def make_handler(tools: Tools, token: str | None):
                 self._send(200, fn())
             except ToolError as e:
                 self._send(403 if str(e).startswith("permission denied") else 400, {"error": str(e)})
-            except (KeyError, ValueError) as e:
+            except (KeyError, ValueError, TypeError) as e:
                 self._send(400, {"error": f"bad request: {e}"})
+            except psycopg.Error as e:
+                self._send(400, {"error": f"database error: {e.diag.message_primary or type(e).__name__}"})
 
         def _query(self) -> dict[str, Any]:
             try:
@@ -140,6 +181,14 @@ def make_handler(tools: Tools, token: str | None):
             unknown = set(req) - {"cypher", "columns", "as_of", "known_at", "max_rows"}
             if unknown:
                 raise ToolError(f"unknown fields: {sorted(unknown)}")
+            cols = req.get("columns")
+            if cols is not None and (not isinstance(cols, list) or not all(isinstance(c, str) for c in cols)):
+                raise ToolError("columns must be a list of names")
+            for f in ("as_of", "known_at"):
+                if req.get(f) is not None and not isinstance(req[f], str):
+                    raise ToolError(f"{f} must be an ISO 8601 string")
+            if not isinstance(req.get("max_rows", 200), int) or isinstance(req.get("max_rows"), bool):
+                raise ToolError("max_rows must be an integer")
             return tools.query(req["cypher"], req.get("columns"), req.get("as_of"), req.get("max_rows", 200),
                                known_at=req.get("known_at"))  # never a role: callers are this login
 
@@ -160,8 +209,29 @@ def serve(dsn: str, graph: str, host: str = "127.0.0.1", port: int = 8080, token
         raise ValueError("the API token must be at least 16 characters")
     addr = host.strip("[]")
 
+    slots = threading.BoundedSemaphore(MAX_REQUESTS)
+
     class Server(ThreadingHTTPServer):
         address_family = socket.AF_INET6 if ":" in addr else socket.AF_INET
         daemon_threads = True
 
-    return Server((addr, port), make_handler(Tools(dsn, graph, allow_propose), token))
+        def process_request(self, request, client_address):
+            if not slots.acquire(blocking=False):  # busy: refuse at once rather than queue a thread
+                try:
+                    request.sendall(b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                finally:
+                    self.shutdown_request(request)
+                return
+            super().process_request(request, client_address)
+
+        def process_request_thread(self, request, client_address):
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                slots.release()
+
+    tools = Tools(dsn, graph, allow_propose)
+    server = Server((addr, port), make_handler(tools, token))
+    # the Host check needs the port actually bound, known only now when port was 0
+    server.RequestHandlerClass = make_handler(tools, token, server.server_address[1])
+    return server

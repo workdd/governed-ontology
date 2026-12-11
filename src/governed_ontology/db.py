@@ -63,8 +63,13 @@ def rename_label(conn: psycopg.Connection, graph: str, old: str, new: str, edge:
         "SELECT l.name, l.kind::text, l.seq_name::text FROM ag_catalog.ag_label l "
         "JOIN ag_catalog.ag_graph g ON g.graphid = l.graph WHERE g.name = %s AND l.name IN (%s, %s)",
         (graph, old, new))}
-    if old not in rows or new in rows:
-        return False
+    if old not in rows:
+        return False  # renamed already, or never there
+    if new in rows:
+        # both exist: renaming would leave old retired and reopen new's own history, which is
+        # not what a rename says. Make the user choose.
+        raise ValueError(f"{graph} has both {old} and {new}: drop renamed_from from {new}, "
+                         f"or give the label a name {graph} has not used")
     kind, seq = rows[old]
     if (kind == "e") != edge:
         raise ValueError(f"label {old} in {graph} is not an {'edge' if edge else 'vertex'} label, cannot rename it to {new}")

@@ -271,3 +271,17 @@ def test_a_version_starts_at_its_change_time_only_when_that_is_in_order():
     assert _start(s, "L", dt(2026, 1, 5, tzinfo=UTC), prev, load, count=False) == load
     assert s.valid_from_fallback == {"L": 2} and s.as_dict()["valid_from_fallback"] == {"L": 2}
     assert "valid_from_fallback" not in LoadStats().as_dict()
+
+
+def test_a_reviewed_vertex_that_is_dropped_does_not_come_back_wider():
+    from governed_ontology.carry import carry_over
+    tables = _carry_tables()
+    tables["a"].readers = ["r1", "r2"]
+    draft = _carry_spec({"A": {"source": {"table": "a", "key": ["id"]}, "readers": ["r1", "r2"],
+                               "properties": ["id", "b_id", "c_id"]}})
+    reviewed = _carry_spec({"A": {"source": {"table": "a", "key": ["id"]}, "readers": ["r1"], "properties": ["id"],
+                                  "row_acl": {"column": "region", "role": "r_{value}"}}})  # region is gone
+    res = carry_over(draft, reviewed, tables)
+    assert "A" not in res.spec.labels and res.new == []
+    assert res.dropped == ["A (source a lost a key or row ACL column)"]
+    assert any("not drafted again" in n for n in res.notes)

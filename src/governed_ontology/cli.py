@@ -333,7 +333,10 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
         relabeled = _relabeled(conn, spec)
         if relabeled:
             raise click.ClickException(_relabel_message(spec, relabeled))
-        made = apply_spec(conn, spec, indexes=indexes)
+        try:
+            made = apply_spec(conn, spec, indexes=indexes)
+        except ValueError as e:
+            raise click.ClickException(str(e)) from e
         governance.record_apply(conn, spec)
     click.echo(f"applied {graph} v{spec.version}" + (f", {made} indexes created" if indexes else ""))
 
@@ -417,9 +420,6 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
         backend.for_connection(conn).snapshot(spec, _ts(as_of), target)
     click.echo(f"created {target} as of {as_of}")
 
-
-if __name__ == "__main__":
-    main()
 
 
 @main.command()
@@ -559,3 +559,7 @@ def prune(dsn: str, graph: str, before: str, yes: bool) -> None:
     else:
         click.echo(f"would prune {total} versions of {graph} that ended before {at.isoformat()}: {detail}. "
                    "Run again with --yes to delete them.")
+
+
+if __name__ == "__main__":  # last, so that every command is defined first
+    main()
