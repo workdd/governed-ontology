@@ -75,6 +75,13 @@
   .lock { color: var(--bad); }
   .legend .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
   svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+  svg.onto .vbox { cursor: default; }
+  svg.onto.many .ename { display: none; }
+  svg.onto.many .ename.hi { display: inline; }
+  svg.onto.focus .edge { opacity: 0.12; }
+  svg.onto.focus .edge.hi { opacity: 1; stroke: #2563c9; stroke-width: 2; marker-end: url(#a-hi); }
+  svg.onto.focus .vbox:not(.hi) rect { opacity: 0.85; }
+  #schema { overflow-x: auto; }
 </style>
 </head>
 <body>
@@ -403,42 +410,87 @@ function edgeOf(x, y, w, h, dx, dy) {
   return [x + dx * t, y + dy * t];
 }
 
+// columns by reference depth: a label that references nothing sits in the right-most column,
+// a label that references it one column to the left, so edges run left to right
+function layers(vs, es) {
+  const out = Object.fromEntries(vs.map(l => [l.label, []]));
+  for (const e of es) if (out[e.from] && out[e.to] && e.from !== e.to) out[e.from].push(e.to);
+  const rank = {}, busy = new Set();
+  const depth = v => {
+    if (rank[v] !== undefined) return rank[v];
+    if (busy.has(v)) return 0;  // a cycle: cut it here
+    busy.add(v);
+    rank[v] = out[v].length ? 1 + Math.max(...out[v].map(depth)) : 0;
+    busy.delete(v);
+    return rank[v];
+  };
+  vs.forEach(l => depth(l.label));
+  const top = Math.max(0, ...Object.values(rank));
+  const cols = Array.from({ length: top + 1 }, () => []);
+  for (const l of vs) cols[top - rank[l.label]].push(l.label);
+  // order each column by the mean row of its neighbours, a few sweeps each way, to cut crossings
+  const nbr = Object.fromEntries(vs.map(l => [l.label, []]));
+  for (const e of es) if (nbr[e.from] && nbr[e.to] && e.from !== e.to) { nbr[e.from].push(e.to); nbr[e.to].push(e.from); }
+  const row = {};
+  const index = () => cols.forEach(c => c.forEach((v, i) => { row[v] = (i + 0.5) / c.length; }));
+  index();
+  for (let sweep = 0; sweep < 4; sweep++) {
+    for (const c of (sweep % 2 ? [...cols].reverse() : cols)) {
+      const key = v => nbr[v].length ? nbr[v].reduce((a, n) => a + row[n], 0) / nbr[v].length : row[v];
+      c.sort((a, b) => key(a) - key(b) || a.localeCompare(b));
+      index();
+    }
+  }
+  return cols;
+}
+
 // the ontology: vertex labels and edge labels, each readable or locked for the role in View as
 function schema(o) {
   const vs = o.labels.filter(l => l.kind === "vertex"), es = o.labels.filter(l => l.kind === "edge");
-  const W = 760, H = vs.length > 2 ? 440 : 200, bw = 150, bh = 56, cx = W / 2, cy = H / 2 + 10;
-  const rx = W / 2 - bw / 2 - 12, ry = Math.max(0, H / 2 - bh / 2 - 34);
+  const bw = 170, bh = 56, gx = 120, gy = 22, top = 34;
+  const cols = layers(vs, es), tall = Math.max(1, ...cols.map(c => c.length));
+  const W = Math.max(760, cols.length * bw + (cols.length - 1) * gx + 24), H = top + tall * (bh + gy) + 10;
   const pos = {};
-  vs.forEach((l, i) => { const a = (vs.length > 2 ? -Math.PI / 2 : Math.PI) + 2 * Math.PI * i / vs.length;
-                         pos[l.label] = [cx + rx * Math.cos(a), cy + ry * Math.sin(a)]; });
+  cols.forEach((c, i) => {
+    const x = 12 + bw / 2 + i * (bw + gx), y0 = top + ((tall - c.length) * (bh + gy)) / 2;
+    c.forEach((v, j) => { pos[v] = [x, y0 + bh / 2 + j * (bh + gy)]; });
+  });
+  const many = es.length > 8;  // with many edges the names would cover each other: show them on hover
   const names = [];
-  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%" });
-  marker(svg, "a-on", "#37352f"); marker(svg, "a-off", "#c9c9c6");
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", class: "onto" + (many ? " many" : "") });
+  marker(svg, "a-on", "#37352f"); marker(svg, "a-off", "#c9c9c6"); marker(svg, "a-hi", "#2563c9");
   svg.append(S("text", { x: 4, y: 16, "font-size": 13, fill: "#787774" },
-    `Ontology as ${o.viewing_as}${o.as_of === "now" ? "" : ", as of " + o.as_of.slice(0, 10)}`));
+    `Ontology as ${o.viewing_as}${o.as_of === "now" ? "" : ", as of " + o.as_of.slice(0, 10)}` +
+    (many ? ". Point at a label to see its edges" : "")));
+  const nameOf = (e, on) => on ? `${e.label} (${e.visible})` : `🔒 ${e.label}`;
+  const edgeText = (x, y, e, on) => S("text", { x, y, "text-anchor": "middle", "font-size": 11, class: "ename",
+    "data-from": e.from, "data-to": e.to, fill: on ? "#37352f" : "#9b9a97", stroke: "#fff", "stroke-width": 5,
+    "paint-order": "stroke" }, nameOf(e, on));
   for (const e of es) {
     const a = pos[e.from], b = pos[e.to];
     if (!a || !b) continue;
-    const on = e.visible !== null, dx = b[0] - a[0], dy = b[1] - a[1];
-    if (!dx && !dy) {  // an edge from a label to itself: a loop over the box
+    const on = e.visible !== null, style = { fill: "none", stroke: on ? "#37352f" : "#c9c9c6", "stroke-width": 1.5,
+      "stroke-dasharray": on ? "" : "5 4", "marker-end": `url(#${on ? "a-on" : "a-off"})`, class: "edge",
+      "data-from": e.from, "data-to": e.to };
+    let d, lx, ly;
+    if (e.from === e.to) {  // an edge from a label to itself: a loop over the box
       const [x, y] = a, t = y - bh / 2;
-      svg.append(S("path", { d: `M ${x - 24} ${t} C ${x - 40} ${t - 46}, ${x + 40} ${t - 46}, ${x + 24} ${t}`,
-        fill: "none", stroke: on ? "#37352f" : "#c9c9c6", "stroke-width": 1.5, "stroke-dasharray": on ? "" : "5 4",
-        "marker-end": `url(#${on ? "a-on" : "a-off"})` }));
-      names.push(S("text", { x, y: t - 40, "text-anchor": "middle", "font-size": 11, fill: on ? "#37352f" : "#9b9a97",
-        stroke: "#fff", "stroke-width": 5, "paint-order": "stroke" }, on ? `${e.label} (${e.visible})` : `🔒 ${e.label}`));
-      continue;
+      d = `M ${x - 24} ${t} C ${x - 40} ${t - 40}, ${x + 40} ${t - 40}, ${x + 24} ${t}`; lx = x; ly = t - 34;
+    } else if (Math.abs(a[0] - b[0]) < 1) {  // same column: an arc on the right side
+      const x = a[0] + bw / 2, bend = 30 + Math.abs(b[1] - a[1]) / 4;
+      d = `M ${x} ${a[1]} C ${x + bend} ${a[1]}, ${x + bend} ${b[1]}, ${x + 6} ${b[1]}`;
+      lx = x + bend * 0.75; ly = (a[1] + b[1]) / 2 + 4;
+    } else {
+      const dir = Math.sign(b[0] - a[0]), x1 = a[0] + dir * bw / 2, x2 = b[0] - dir * (bw / 2 + 6), k = (x2 - x1) / 2;
+      d = `M ${x1} ${a[1]} C ${x1 + k} ${a[1]}, ${x2 - k} ${b[1]}, ${x2} ${b[1]}`;
+      lx = (x1 + x2) / 2; ly = (a[1] + b[1]) / 2 + 4;
     }
-    const [x1, y1] = edgeOf(a[0], a[1], bw + 8, bh + 8, dx, dy), [x2, y2] = edgeOf(b[0], b[1], bw + 8, bh + 8, -dx, -dy);
-    svg.append(S("line", { x1, y1, x2, y2, stroke: on ? "#37352f" : "#c9c9c6", "stroke-width": 1.5,
-      "stroke-dasharray": on ? "" : "5 4", "marker-end": `url(#${on ? "a-on" : "a-off"})` }));
-    names.push(S("text", { x: (x1 + x2) / 2, y: (y1 + y2) / 2 + 4, "text-anchor": "middle", "font-size": 11,
-      fill: on ? "#37352f" : "#9b9a97", stroke: "#fff", "stroke-width": 5, "paint-order": "stroke" },
-      on ? `${e.label} (${e.visible})` : `🔒 ${e.label}`));
+    svg.append(S("path", { d, ...style }, S("title", {}, `${e.from} -> ${e.to}: ${nameOf(e, on)}`)));
+    names.push(edgeText(lx, ly, e, on));
   }
   for (const l of vs) {
     const [x, y] = pos[l.label], on = l.visible !== null;
-    svg.append(S("g", {},
+    svg.append(S("g", { class: "vbox", "data-label": l.label },
       S("rect", { x: x - bw / 2, y: y - bh / 2, width: bw, height: bh, rx: 8, fill: on ? "#e7f3ec" : "#f1f1ef",
                   stroke: on ? "#2f7d4f" : "#c9c9c6", "stroke-dasharray": on ? "" : "5 4" }),
       S("text", { x, y: y - 8, "text-anchor": "middle", "font-size": 14, "font-weight": 600,
@@ -449,6 +501,19 @@ function schema(o) {
                     `row ACL by ${l.row_acl}`) : null));
   }
   svg.append(...names);  // edge names over the boxes, so none is hidden
+  // pointing at a label brings out its edges and their names and fades the rest
+  const touches = (n, v) => n.dataset.from === v || n.dataset.to === v;
+  svg.querySelectorAll(".vbox").forEach(g => {
+    g.addEventListener("mouseenter", () => {
+      svg.classList.add("focus");
+      svg.querySelectorAll(".edge, .ename").forEach(n => n.classList.toggle("hi", touches(n, g.dataset.label)));
+      g.classList.add("hi");
+    });
+    g.addEventListener("mouseleave", () => {
+      svg.classList.remove("focus");
+      svg.querySelectorAll(".hi").forEach(n => n.classList.remove("hi"));
+    });
+  });
   return svg;
 }
 
