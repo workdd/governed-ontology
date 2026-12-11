@@ -29,7 +29,7 @@ from typing import Any, Protocol
 
 import psycopg
 
-from .introspect import ForeignKey, Table, edge_name, label_name, link_name
+from .introspect import ForeignKey, Table, edge_name, link_name
 from .policy import qi
 from .spec import Label, Spec
 
@@ -67,12 +67,12 @@ class Candidate:
     method: str  # name_rule | value_only | llm_proposed
     distinct: int = 0
     contained: int = 0
-    verdict: "Verdict | None" = None
+    verdict: Verdict | None = None
     accepted: bool = False
     reason: str = ""
     columns: list[str] = field(default_factory=list)  # child columns; [column] when empty
     parent_columns: list[str] = field(default_factory=list)  # parent key columns; [parent_key] when empty
-    proposed: "Verdict | None" = None  # an LLM proposal that agrees with a rule candidate
+    proposed: Verdict | None = None  # an LLM proposal that agrees with a rule candidate
     pattern: str = ""  # the naming pattern a name_rule candidate fits
 
     def __post_init__(self) -> None:
@@ -178,7 +178,7 @@ class Naming:
         return bool(self.column_patterns)
 
     @classmethod
-    def from_dict(cls, d: dict[str, Any] | None) -> "Naming":
+    def from_dict(cls, d: dict[str, Any] | None) -> Naming:
         d = d or {}
         return cls(table_prefixes=[str(x) for x in d.get("table_prefixes") or []],
                    column_patterns=[str(x) for x in d.get("column_patterns") or []],
@@ -193,7 +193,7 @@ class Naming:
             out["by"] = self.by
         return out
 
-    def cleaned(self, tables: dict[str, Table]) -> tuple["Naming", list[str]]:
+    def cleaned(self, tables: dict[str, Table]) -> tuple[Naming, list[str]]:
         """Drop entries that cannot work on these tables; say what was dropped."""
         dropped: list[str] = []
         pats = []
@@ -256,7 +256,7 @@ def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
     # single-column unique keys other than the primary key
     unique = [(t, k[0]) for t in tables.values() for k in t.unique_keys if len(k) == 1 and k != t.primary_key]
     key_owners: dict[str, int] = {}
-    for t, k in [(p, p.primary_key[0]) for p in parents] + unique:
+    for _t, k in [(p, p.primary_key[0]) for p in parents] + unique:
         key_owners[k.lower()] = key_owners.get(k.lower(), 0) + 1
     out: list[Candidate] = []
     # a child without a primary key (a junction table) still references other tables;

@@ -55,7 +55,7 @@ def excluded_by(entries: list[str], l: Label) -> str | None:
     return None
 
 
-def _source_exists(l: Label, tables: dict[str, "Table"]) -> bool:
+def _source_exists(l: Label, tables: dict[str, Table]) -> bool:
     t = tables.get(l.table)
     if t is None:
         return False
@@ -66,7 +66,7 @@ def _source_exists(l: Label, tables: dict[str, "Table"]) -> bool:
     return need <= cols
 
 
-def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, "Table"]) -> Carried:
+def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried:
     """A spec for draft's schema that keeps reviewed's decisions.
 
     tables: the source tables as they are now (read_tables), for their columns and readers.
@@ -163,7 +163,7 @@ def _renamed(l: Label, name: str) -> Label:
     return c
 
 
-def _merge(r: Label, d: Label, t: "Table", res: Carried) -> Label:
+def _merge(r: Label, d: Label, t: Table, res: Carried) -> Label:
     """Reviewed label r, checked against drafted label d (or r itself) and its source table t as it is now."""
     m = copy.deepcopy(r)
     cols = set(t.columns)

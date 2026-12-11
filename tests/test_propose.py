@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from governed_ontology import db, governance, infer, introspect, loader
+from governed_ontology import db, infer, introspect, loader
 from governed_ontology.cli import apply_spec
 from governed_ontology.infer import Naming, Options, Proposal, check_proposal
 from governed_ontology.judge import ClaudeProposer, propose_prompt

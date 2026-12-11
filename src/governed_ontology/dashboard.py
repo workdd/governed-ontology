@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -30,9 +30,10 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 
 from . import backend, db, governance
-from .mcp_server import Tools, ToolError, _json
+from .mcp_server import ToolError, Tools, _json
 from .policy import qi
-from .spec import SpecError, Spec, diff as spec_diff
+from .spec import Spec, SpecError
+from .spec import diff as spec_diff
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = "X-Governed-Ontology"
@@ -49,7 +50,7 @@ def _ts(value: str | None) -> datetime | None:
         t = datetime.fromisoformat(value)
     except ValueError as e:
         raise DashboardError("as_of must be an ISO 8601 date or timestamp") from e
-    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
 def _role(value: str | None) -> str | None:

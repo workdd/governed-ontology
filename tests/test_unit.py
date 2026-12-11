@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
@@ -124,7 +124,7 @@ def test_payload_and_key():
 
 
 def test_validity_window():
-    t = lambda d: datetime(2026, 1, d, tzinfo=timezone.utc)
+    t = lambda d: datetime(2026, 1, d, tzinfo=UTC)
     p = {"_valid_from": t(2).isoformat(), "_valid_to": t(5).isoformat()}
     assert not _valid(p, t(1)) and _valid(p, t(2)) and _valid(p, t(4)) and not _valid(p, t(5))
     assert _valid({}, t(1))

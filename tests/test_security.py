@@ -8,12 +8,11 @@ proposal that names its own approvers, and an apply that half commits.
 import psycopg
 import pytest
 from click.testing import CliRunner
+from test_e2e import T1, T2, drafted, ids, names, roles
 
 from governed_ontology import cli, db, governance, loader
 from governed_ontology.cli import apply_spec
 from governed_ontology.spec import Spec
-
-from test_e2e import T1, T2, drafted, ids, names, roles
 
 pytestmark = pytest.mark.integration
 

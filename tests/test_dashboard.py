@@ -6,10 +6,9 @@ import urllib.error
 import urllib.request
 
 import pytest
-
-from governed_ontology.dashboard import Data, DashboardError, serve
-
 from test_mcp import served  # noqa: F401  (fixture)
+
+from governed_ontology.dashboard import DashboardError, Data, serve
 
 pytestmark = pytest.mark.integration
 

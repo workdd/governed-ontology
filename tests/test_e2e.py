@@ -1,6 +1,6 @@
 """End-to-end against a real PostgreSQL 16 + AGE 1.6 container."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -11,9 +11,9 @@ from governed_ontology.spec import RowAcl, Spec, diff
 
 pytestmark = pytest.mark.integration
 
-T1 = datetime(2026, 1, 1, tzinfo=timezone.utc)
-T2 = datetime(2026, 2, 1, tzinfo=timezone.utc)
-BETWEEN = datetime(2026, 1, 15, tzinfo=timezone.utc)
+T1 = datetime(2026, 1, 1, tzinfo=UTC)
+T2 = datetime(2026, 2, 1, tzinfo=UTC)
+BETWEEN = datetime(2026, 1, 15, tzinfo=UTC)
 
 
 def drafted(conn) -> tuple[Spec, list[str]]:
@@ -296,7 +296,7 @@ def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):
 
 def test_load_after_a_load_stamped_ahead_of_the_database_clock_says_so(loaded):
     conn, spec = loaded
-    loader.load(conn, conn, spec, datetime.now(timezone.utc) + timedelta(hours=1))  # as an old client clock might have
+    loader.load(conn, conn, spec, datetime.now(UTC) + timedelta(hours=1))  # as an old client clock might have
     with pytest.raises(ValueError, match="later than the database clock"):
         loader.load(conn, conn, spec)
 

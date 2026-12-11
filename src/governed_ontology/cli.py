@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import click
 import psycopg
 
-from . import backend, carry, db, governance, infer as infer_mod, introspect
-from .spec import Spec, diff as spec_diff, label_identity_changes
+from . import backend, carry, db, governance, introspect
+from . import infer as infer_mod
+from .spec import Spec, label_identity_changes
+from .spec import diff as spec_diff
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
 
@@ -19,7 +21,7 @@ def _ts(value: str | None) -> datetime | None:
     if value is None:
         return None
     t = datetime.fromisoformat(value)
-    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
 def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
@@ -155,7 +157,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(text, nl=False)
 
 
-def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> "infer_mod.Naming":
+def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> infer_mod.Naming:
     """Naming conventions from a file or from Claude, cleaned against the tables and reported."""
     if naming_file:
         import yaml
