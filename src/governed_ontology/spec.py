@@ -46,6 +46,7 @@ class Label:
     to_key: list[str] = field(default_factory=list)  # parent columns to_columns match; default its key
     row_acl: RowAcl | None = None
     inferred: dict[str, Any] | None = None  # evidence for a relation that is not a declared FK
+    renamed_from: str | None = None  # the label's earlier name: apply renames it in place, keeping its history
 
     @property
     def is_edge(self) -> bool:
@@ -67,6 +68,8 @@ class Label:
         else:
             src["key"] = list(self.key)
         d: dict[str, Any] = {"kind": self.kind, "source": src}
+        if self.renamed_from:
+            d["renamed_from"] = self.renamed_from
         if self.properties:
             d["properties"] = list(self.properties)
         d["readers"] = list(self.readers)
@@ -174,9 +177,17 @@ class Spec:
                                                      for e in self.exclude):
             raise SpecError("exclude is a list of `table` or `table:column,column` strings")
         self.exclude = list(self.exclude)
+        olds = [l.renamed_from for l in self.labels.values() if l.renamed_from]
         for l in self.labels.values():
             if not IDENT.match(l.name):
                 raise SpecError(f"label {l.name!r} is not a plain identifier")
+            if l.renamed_from is not None:
+                if not isinstance(l.renamed_from, str) or not IDENT.match(l.renamed_from):
+                    raise SpecError(f"label {l.name}: renamed_from must be a plain identifier")
+                if l.renamed_from in self.labels:
+                    raise SpecError(f"label {l.name}: renamed_from {l.renamed_from} is still a label of this spec")
+                if olds.count(l.renamed_from) > 1:
+                    raise SpecError(f"more than one label is renamed_from {l.renamed_from}")
             for r in l.readers:
                 if not IDENT.match(r):
                     raise SpecError(f"reader role {r!r} on {l.name} is not a plain identifier")
@@ -223,6 +234,7 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
         to_key=list(src.get("to_key") or []),
         row_acl=row_acl,
         inferred=dict(d["inferred"]) if d.get("inferred") else None,
+        renamed_from=d.get("renamed_from") or None,
     )
 
 
@@ -241,8 +253,25 @@ class Change:
         return f"{self.kind:8} {self.label}: {self.detail}{flag}"
 
 
+def renames(spec: Spec) -> dict[str, str]:
+    """Earlier label name -> its name in spec, for the labels spec renames."""
+    return {l.renamed_from: n for n, l in spec.labels.items() if l.renamed_from}
+
+
+def _ends_in(l: Label, names: dict[str, str]) -> str:
+    """The endpoints of l with its end labels' names translated by names."""
+    if l.kind != "edge" or not names:
+        return _ends(l)
+    c = copy.copy(l)
+    c.from_label, c.to_label = names.get(l.from_label, l.from_label), names.get(l.to_label, l.to_label)
+    return _ends(c)
+
+
 def label_identity_changes(old: Spec, a: Label, new: Spec, b: Label) -> list[str]:
-    """How label b of new means something other than label a of old: source, kind, key, endpoints."""
+    """How label b of new means something other than label a of old: source, kind, key, endpoints.
+
+    End labels new renames count as the same labels.
+    """
     what = []
     if a.kind != b.kind:
         what.append(f"kind {a.kind} -> {b.kind}")
@@ -250,7 +279,7 @@ def label_identity_changes(old: Spec, a: Label, new: Spec, b: Label) -> list[str
         what.append(f"source {old.schema}.{a.table} -> {new.schema}.{b.table}")
     if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
         what.append(f"key {list(a.key)} -> {list(b.key)}")
-    if a.is_edge and b.is_edge and _ends(a) != _ends(b):
+    if a.is_edge and b.is_edge and _ends_in(a, renames(new)) != _ends(b):
         what.append(f"endpoints {_ends(a)} -> {_ends(b)}")
     return what
 
@@ -262,18 +291,26 @@ def identity_changes(old: Spec, new: Spec) -> dict[str, list[str]]:
     version would show them, and the new readers, under the new one.
     """
     out: dict[str, list[str]] = {}
-    for name in sorted(set(old.labels) & set(new.labels)):
-        what = label_identity_changes(old, old.labels[name], new, new.labels[name])
-        if what:
-            out[name] = what
+    for name, b in sorted(new.labels.items()):
+        src = b.renamed_from if b.renamed_from in old.labels else name
+        if src in old.labels:
+            what = label_identity_changes(old, old.labels[src], new, b)
+            if what:
+                out[name] = what
     return out
 
 
 def diff(old: Spec, new: Spec) -> list[Change]:
     """Changes from old to new. Additions of readers or removal of row ACLs widen access."""
     out: list[Change] = []
+    moved = {o: n for o, n in renames(new).items() if o in old.labels and n not in old.labels}
     for name in sorted(set(old.labels) | set(new.labels)):
+        if name in moved:
+            continue  # reported under its new name
         a, b = old.labels.get(name), new.labels.get(name)
+        if a is None and b.renamed_from in moved:
+            a = old.labels[b.renamed_from]
+            out.append(Change("renamed", name, f"from {b.renamed_from}, history kept"))
         if a is None:
             detail = f"{b.kind} from {b.table}, readers={b.readers}"
             if b.kind == "edge":
@@ -289,7 +326,7 @@ def diff(old: Spec, new: Spec) -> list[Change]:
             out.append(Change("changed", name, f"source {a.kind}:{a.table} -> {b.kind}:{b.table}"))
         if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
             out.append(Change("changed", name, f"key {list(a.key)} -> {list(b.key)}"))
-        ends_a, ends_b = _ends(a), _ends(b)
+        ends_a, ends_b = _ends_in(a, moved), _ends(b)
         if ends_a != ends_b:
             out.append(Change("changed", name, f"endpoints {ends_a} -> {ends_b}", inferred=bool(b.inferred)))
         if a.inferred != b.inferred:
