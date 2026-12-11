@@ -316,6 +316,53 @@ def test_prune_deletes_ended_versions_and_the_edges_into_them(loaded):
     assert any("were pruned" in n for n in status.check(conn, "shopgraph").notes)
 
 
+
+def _with_updated_at(conn):
+    roles(conn)
+    for t in ("customers", "orders"):
+        conn.execute(f"ALTER TABLE shop.{t} ADD COLUMN updated_at timestamptz")
+        conn.execute(f"UPDATE shop.{t} SET updated_at = '2025-12-01Z'")
+    spec, _ = drafted(conn)
+    for name in ("Customers", "Orders", "ORDERS_CUSTOMER"):
+        spec.labels[name].valid_from = "updated_at"
+    apply_spec(conn, spec)
+    return spec
+
+
+def test_a_restored_row_does_not_overlap_its_own_history(database):
+    with db.connect(database) as conn:
+        spec = _with_updated_at(conn)
+        loader.load(conn, conn, spec, T1)
+        conn.execute("ALTER TABLE shop.orders DROP CONSTRAINT orders_customer_id_fkey")
+        saved = conn.execute("SELECT * FROM shop.customers WHERE id = 1").fetchone()
+        conn.execute("DELETE FROM shop.customers WHERE id = 1")
+        loader.load(conn, conn, spec, T2)  # Ada ends at T2
+        conn.execute("INSERT INTO shop.customers VALUES (%s, %s, %s, %s, %s)", saved)  # restored, updated_at December
+        stats = loader.load(conn, conn, spec, T2 + timedelta(days=10))
+        assert stats.valid_from_fallback.get("Customers") == 1
+        assert names(conn, "sales_north", BETWEEN) == ["Ada", "Cyd"]  # one Ada, not two
+        assert names(conn, "sales_north", T2 + timedelta(days=5)) == ["Cyd"]
+        assert names(conn, "sales_north", T2 + timedelta(days=10)) == ["Ada", "Cyd"]
+
+
+def test_a_back_dated_change_keeps_a_later_edge_connected(database):
+    with db.connect(database) as conn:
+        spec = _with_updated_at(conn)
+        loader.load(conn, conn, spec, T1)
+        jan20 = datetime(2026, 1, 20, tzinfo=UTC)
+        conn.execute("INSERT INTO shop.orders VALUES (103, 1, 10, 1, '2026-01-20Z')")
+        loader.load(conn, conn, spec, jan20)
+        conn.execute("UPDATE shop.customers SET name = 'Ada L', updated_at = '2026-01-10Z' WHERE id = 1")
+        loader.load(conn, conn, spec, T2)
+
+        def placed(at):
+            return [str(x).strip('"') for x in ids(conn, "sales_north", "shopgraph",
+                    "MATCH (o:Orders {id: 103})-[:ORDERS_CUSTOMER]->(c:Customers) RETURN c.name", at)]
+        assert placed(datetime(2026, 1, 21, tzinfo=UTC)) == ["Ada L"]  # Ada L since the 10th, the order since the 20th
+        assert placed(datetime(2026, 1, 19, tzinfo=UTC)) == []
+        assert placed(T2) == ["Ada L"]
+
+
 def test_a_load_that_read_an_older_applied_version_is_refused(database):
     with db.connect(database) as conn:
         roles(conn)
@@ -498,3 +545,13 @@ def test_known_at_shows_the_graph_before_a_later_load(loaded):
         "SELECT count(*) FROM shopgraph.\"Customers\" WHERE governed_ontology.prop(properties, '_closed_at') IS NOT NULL"
     ).fetchone()[0]
     assert closed == 1
+
+
+def test_renamed_from_refuses_when_both_names_exist(loaded):
+    conn, spec = loaded
+    v2 = Spec.from_dict(spec.to_dict())
+    v2.version = 2
+    v2.labels["Products"].renamed_from = "Payments"  # both labels exist in the graph
+    v2.labels.pop("Payments"), v2.labels.pop("PAYMENTS_ORDER")
+    with pytest.raises(ValueError, match="has both Payments and Products"):
+        apply_spec(conn, v2)

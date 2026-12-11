@@ -76,12 +76,14 @@ def _instant(v: Any) -> datetime | None:
 
 
 def _start(stats: LoadStats, label: str, wanted: datetime | None, replaces: dict | None,
-           as_of: datetime, count: bool = True) -> datetime:
-    """When a new version starts: wanted, if it is no later than the load and after the version it replaces."""
+           as_of: datetime, count: bool = True, floor: datetime | None = None) -> datetime:
+    """When a new version starts: wanted, if it is no later than the load, after the version it
+    replaces, and not before floor, the end of the key's latest closed version (a row that comes
+    back after a delete must not overlap its own history)."""
     if wanted is None:
         return as_of
     prev = datetime.fromisoformat(replaces["_valid_from"]) if replaces and "_valid_from" in replaces else None
-    if wanted > as_of or (prev is not None and wanted <= prev):
+    if wanted > as_of or (prev is not None and wanted <= prev) or (floor is not None and wanted < floor):
         if count:
             stats.bump("valid_from_fallback", label)
         return as_of
@@ -120,14 +122,24 @@ def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[
     return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
-def _open_versions(conn: psycopg.Connection, graph: str, label: Label) -> dict[str, tuple[str, dict, str | None, str | None]]:
-    """key -> (id, props, start_id, end_id) for versions whose _valid_to is missing."""
+def _open_versions(conn: psycopg.Connection, graph: str, label: Label,
+                   ended: dict[str, datetime] | None = None) -> dict[str, tuple[str, dict, str | None, str | None]]:
+    """key -> (id, props, start_id, end_id) for versions whose _valid_to is missing.
+
+    ended, when given, is filled with key -> the latest _valid_to of the key's closed versions.
+    """
     cols = "id, properties::text" + (", start_id, end_id" if label.is_edge else ", NULL, NULL")
     out = {}
     for gid, props, s, e in conn.execute(f"SELECT {cols} FROM {qi(graph)}.{qi(label.name)}"):
         p = db.loads(props)
-        if "_valid_to" not in p and "_key" in p:
+        if "_key" not in p:
+            continue
+        if "_valid_to" not in p:
             out[p["_key"]] = (str(gid), p, None if s is None else str(s), None if e is None else str(e))
+        elif ended is not None:
+            t = datetime.fromisoformat(p["_valid_to"])
+            if p["_key"] not in ended or t > ended[p["_key"]]:
+                ended[p["_key"]] = t
     return out
 
 
@@ -186,7 +198,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 alt_keys.setdefault(e.to_label, set()).add(tuple(e.to_key))
         by_alt: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {}
         for label in spec.vertices():
-            open_v = _open_versions(graph_conn, g, label)
+            ended_v: dict[str, datetime] = {}
+            open_v = _open_versions(graph_conn, g, label, ended_v)
             seen: set[str] = set()
             ids: dict[str, str] = {}
             alts = alt_keys.get(label.name, set())
@@ -207,7 +220,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 wanted = _instant(row[label.valid_from]) if label.valid_from else None
                 if label.valid_from and wanted is None:
                     stats.bump("valid_from_fallback", label.name)
-                start = _start(stats, label.name, wanted, old[1] if old else None, as_of)
+                start = _start(stats, label.name, wanted, old[1] if old else None, as_of, floor=ended_v.get(k))
                 if old:
                     _close(graph_conn, g, label.name, old[0], old[1], start.isoformat(), now)
                     stats.bump("closed", label.name)
@@ -237,7 +250,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 by_alt[(label.name, alt)] = index
 
         for label in spec.edges():
-            open_e = _open_versions(graph_conn, g, label)
+            ended_e: dict[str, datetime] = {}
+            open_e = _open_versions(graph_conn, g, label, ended_e)
             seen = set()
             counts: dict[str, int] = {}
             for row in _source_rows(source_conn, spec.schema, label):
@@ -266,17 +280,22 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     continue
                 # never before either end's version starts, so the edge is not visible without its ends
                 ends = max(starts.get(start, as_of), starts.get(end, as_of))
-                if label.valid_from:
-                    wanted = _instant(row[label.valid_from])
-                    if wanted is None:
-                        stats.bump("valid_from_fallback", label.name)
-                    else:
-                        wanted = max(wanted, ends)
-                elif old and _business(old[1]) == payload:
-                    wanted = ends  # only an end got a new version: the edge moves with it
+                if old and _business(old[1]) == payload:
+                    # only an end got a new version: the edge moves with it, but not before the
+                    # version it replaces began. If that end was back-dated before it, the old
+                    # version ends where it began and is never visible, which is right: its end
+                    # vertex version had ended by then.
+                    begin = max(ends, datetime.fromisoformat(old[1].get("_valid_from") or at))
                 else:
                     wanted = None
-                begin = _start(stats, label.name, wanted, old[1] if old else None, as_of, count=bool(label.valid_from))
+                    if label.valid_from:
+                        wanted = _instant(row[label.valid_from])
+                        if wanted is None:
+                            stats.bump("valid_from_fallback", label.name)
+                        else:
+                            wanted = max(wanted, ends)
+                    begin = _start(stats, label.name, wanted, old[1] if old else None, as_of,
+                                   count=bool(label.valid_from), floor=ended_e.get(k))
                 if old:
                     _close(graph_conn, g, label.name, old[0], old[1], begin.isoformat(), now)
                     stats.bump("closed", label.name)

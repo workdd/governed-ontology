@@ -88,16 +88,24 @@ def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried
     # vertices: by source table
     drafted_v = {l.table: l for l in draft.vertices()}
     vname: dict[str, str] = {}  # draft vertex name -> name in the result
+    held: set[str] = set()  # tables of reviewed vertices dropped here: never re-drafted with the source's grants
     for r in reviewed.vertices():
         d = drafted_v.get(r.table)
         if d is None or not _source_exists(r, tables):
-            res.dropped.append(f"{r.name} (source {r.table} " + ("is gone)" if d is None else "lost key columns)"))
+            res.dropped.append(f"{r.name} (source {r.table} " + ("is gone)" if d is None else "lost a key or row ACL column)"))
+            held.add(r.table)
             continue
         out.labels[r.name] = _merge(r, d, tables[r.table], res)
         vname[d.name] = r.name
         res.kept.append(r.name)
     for d in draft.vertices():
         if d.name in vname:
+            continue
+        if d.table in held:
+            # drafted afresh it would carry every source reader and column and no row ACL:
+            # a reviewed label must not come back wider than it was reviewed
+            res.notes.append(f"{d.name}: {d.table} had a reviewed label that was dropped; "
+                             "not drafted again, add it back by hand after review")
             continue
         why = excluded_by(out.exclude, d)
         if why:

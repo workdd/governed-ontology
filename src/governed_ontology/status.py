@@ -63,6 +63,9 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
     age = st.now - row[1]
     if max_age is not None and age > max_age:
         st.problems.append(f"the last load ran {_human(age)} ago, more than {_human(max_age)}")
+    if row[3] is None:
+        st.notes.append("the last load ran with a spec file, not an applied version; "
+                        "whether it matches the applied version is not checked")
     if st.applied_version is not None and row[3] is not None and row[3] != st.applied_version:
         st.problems.append(f"v{st.applied_version} was applied after the last load (v{row[3]}); load again")
     from .prune import last_prune

@@ -4,8 +4,8 @@ description: >-
   A read-only REST API over an Apache AGE graph governed by governed-ontology, with the load
   and its freshness check as CronJobs. PostgreSQL with AGE runs elsewhere.
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.2.1
+appVersion: "0.2.1"
 home: https://github.com/workdd/governed-ontology
 sources:
   - https://github.com/workdd/governed-ontology

@@ -1,3 +1,3 @@
 """governed-ontology: Apache AGE graphs with inherited permissions and point-in-time history."""
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"

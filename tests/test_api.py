@@ -28,9 +28,13 @@ def _start(dsn, **kw):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
-    def call(path, body=None, token=None, method=None):
+    def call(path, body=None, token=None, method=None, ctype="application/json", host=None):
         data = json.dumps(body).encode() if isinstance(body, dict) else body
         req = urllib.request.Request(base + path, data=data, method=method or ("POST" if data is not None else "GET"))
+        if data is not None and ctype:
+            req.add_header("Content-Type", ctype)
+        if host:
+            req.add_header("Host", host)
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         try:
@@ -60,7 +64,11 @@ def test_the_api_answers_as_its_login(served):  # noqa: F811
         assert call("/v1/query", {"cypher": "MATCH (n) DETACH DELETE n"}, token=TOKEN)[0] == 400
         assert call("/v1/query", {**q, "role": "finance"}, token=TOKEN)[0] == 400  # no view-as through the API
         assert call("/v1/query", b"not json", token=TOKEN)[0] == 400
-        assert call("/v1/propose", b"graph: x", token=TOKEN)[0] == 400  # turned off
+        assert call("/v1/propose", b"graph: x", token=TOKEN, ctype="application/yaml")[0] == 400  # turned off
+        assert call("/v1/query", q, token=TOKEN, ctype="text/plain")[0] == 415
+        assert call("/v1/query", {**q, "columns": "abc"}, token=TOKEN)[0] == 400
+        assert call("/v1/query", {**q, "max_rows": None}, token=TOKEN)[0] == 400
+        assert call("/v1/query", {**q, "as_of": 5}, token=TOKEN)[0] == 400
         assert call("/v1/nothing", token=TOKEN)[0] == 404 and call("/v1/query", token=TOKEN)[0] == 405
         assert call("/openapi.json", token=TOKEN)[1]["info"]["title"] == "governed-ontology"
     finally:
@@ -76,5 +84,22 @@ def test_versions_spec_and_diff(served):  # noqa: F811
         assert "graph: shopgraph" in call("/v1/spec")[1]["yaml"]
         assert call("/v1/diff?from=1&to=1")[1] == {"changes": ["no changes"]}
         assert call("/v1/diff?from=1")[0] == 400 and call("/v1/spec?version=9")[0] == 400
+    finally:
+        server.shutdown()
+
+
+@pytest.mark.integration
+def test_the_api_refuses_rebinding_hosts_and_bad_lengths(served):  # noqa: F811
+    import socket
+    server, call = _start(served["admin"])  # loopback, no token
+    port = server.server_address[1]
+    try:
+        assert call("/v1/whoami", host=f"evil.example:{port}")[0] == 403
+        assert call("/v1/whoami", host=f"localhost:{port}")[0] == 200
+        assert call("/v1/whoami", host="127.0.0.1:1")[0] == 403
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+            s.sendall(f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n"
+                      "Content-Length: -1\r\n\r\n".encode())
+            assert b" 400 " in s.recv(4096).split(b"\r\n", 1)[0]
     finally:
         server.shutdown()

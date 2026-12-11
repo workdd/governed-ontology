@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.1 (unreleased)
+
+Fixes from a review of the 0.2.0 changes.
+
+- **load**: a row restored after a delete, with an old change time, could start a version that overlapped its own closed one, so one key showed twice. Versions of a key no longer start before its latest closed version ended.
+- **load**: after a back-dated vertex change, an edge that began after that date pointed at no visible vertex until the load. The moved edge now starts when the version it replaces began.
+- **init --from-spec**: a reviewed vertex dropped because a key or row ACL column was gone came back as a new label with every source reader and column and no row ACL. Its table is no longer drafted again.
+- **api**:
+  - Requests are limited: a 30 s timeout per connection, 32 at once, and health answers reused for 5 s.
+  - A negative or non-numeric Content-Length is refused.
+  - Without a token, only loopback Host names are served (DNS rebinding).
+  - POST needs `application/json` (query) or a YAML type (propose).
+  - Wrong body types and database errors return 400 instead of dropping the connection.
+- **apply**: `renamed_from` fails with a message when both the old and the new label exist, instead of reporting a rename that did not happen.
+- **status** notes a last load that ran from a spec file. `python -m governed_ontology.cli` offers every command. Helm pods do not mount a service account token.
+
 ## 0.2.0 (2026-12-12)
 
 ### Time and history
