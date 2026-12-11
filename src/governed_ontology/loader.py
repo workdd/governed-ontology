@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 import psycopg
@@ -51,6 +51,9 @@ class LoadStats:
     dangling_edges: dict[str, int] = field(default_factory=dict)  # a key that points at no row
     no_relation: dict[str, int] = field(default_factory=dict)  # a NULL key: the row has no such relation
     retired: dict[str, int] = field(default_factory=dict)  # open rows closed because the label left the spec
+    # versions started at the load time although the label names a valid_from column:
+    # the value was NULL, later than the load, or not after the version it replaces
+    valid_from_fallback: dict[str, int] = field(default_factory=dict)
 
     def bump(self, bucket: str, label: str, n: int = 1) -> None:
         d = getattr(self, bucket)
@@ -58,8 +61,31 @@ class LoadStats:
 
     def as_dict(self) -> dict[str, Any]:
         return {k: getattr(self, k)
-                for k in ("created", "closed", "unchanged", "dangling_edges", "no_relation", "retired")
-                if k not in ("no_relation", "retired") or getattr(self, k)}
+                for k in ("created", "closed", "unchanged", "dangling_edges", "no_relation", "retired",
+                          "valid_from_fallback")
+                if k in ("created", "closed", "unchanged", "dangling_edges") or getattr(self, k)}
+
+
+def _instant(v: Any) -> datetime | None:
+    """A source change time as an aware datetime: timestamp without zone as UTC, a date at midnight UTC."""
+    if isinstance(v, datetime):
+        return v if v.tzinfo else v.replace(tzinfo=UTC)
+    if isinstance(v, date):
+        return datetime.combine(v, time(), UTC)
+    return None
+
+
+def _start(stats: LoadStats, label: str, wanted: datetime | None, replaces: dict | None,
+           as_of: datetime, count: bool = True) -> datetime:
+    """When a new version starts: wanted, if it is no later than the load and after the version it replaces."""
+    if wanted is None:
+        return as_of
+    prev = datetime.fromisoformat(replaces["_valid_from"]) if replaces and "_valid_from" in replaces else None
+    if wanted > as_of or (prev is not None and wanted <= prev):
+        if count:
+            stats.bump("valid_from_fallback", label)
+        return as_of
+    return wanted
 
 
 def _key(values: list[Any]) -> str:
@@ -84,6 +110,8 @@ def _business(props: dict[str, Any]) -> dict[str, Any]:
 
 def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[str] = frozenset()) -> list[dict[str, Any]]:
     cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns) | set(extra)
+    if label.valid_from:
+        cols.add(label.valid_from)
     if label.row_acl:
         cols.add(label.row_acl.column)
     collist = ", ".join(qi(c) for c in sorted(cols))
@@ -150,6 +178,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             db.ensure_label(graph_conn, g, l.name, l.is_edge)
 
         current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
+        starts: dict[str, datetime] = {}  # open vertex id -> when its version started
         # edges that point at a unique key other than the primary key: label -> those keys
         alt_keys: dict[str, set[tuple[str, ...]]] = {}
         for e in spec.edges():
@@ -172,17 +201,23 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 old = open_v.get(k)
                 if old and _business(old[1]) == payload:
                     ids[k] = old[0]
+                    starts[old[0]] = datetime.fromisoformat(old[1].get("_valid_from") or at)
                     stats.bump("unchanged", label.name)
                     continue
+                wanted = _instant(row[label.valid_from]) if label.valid_from else None
+                if label.valid_from and wanted is None:
+                    stats.bump("valid_from_fallback", label.name)
+                start = _start(stats, label.name, wanted, old[1] if old else None, as_of)
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], at, now)
+                    _close(graph_conn, g, label.name, old[0], old[1], start.isoformat(), now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=at, _loaded_at=now)
+                props = dict(payload, _key=k, _valid_from=start.isoformat(), _loaded_at=now)
                 (gid,) = graph_conn.execute(
                     f"INSERT INTO {qi(g)}.{qi(label.name)} (properties) VALUES (%s::ag_catalog.agtype) RETURNING id",
                     (db.dumps(props),),
                 ).fetchone()
                 ids[k] = str(gid)
+                starts[str(gid)] = start
                 stats.bump("created", label.name)
             for k, (gid, props, _, _) in open_v.items():
                 if k not in seen:
@@ -229,10 +264,23 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 if old and _business(old[1]) == payload and old[2] == start and old[3] == end:
                     stats.bump("unchanged", label.name)
                     continue
+                # never before either end's version starts, so the edge is not visible without its ends
+                ends = max(starts.get(start, as_of), starts.get(end, as_of))
+                if label.valid_from:
+                    wanted = _instant(row[label.valid_from])
+                    if wanted is None:
+                        stats.bump("valid_from_fallback", label.name)
+                    else:
+                        wanted = max(wanted, ends)
+                elif old and _business(old[1]) == payload:
+                    wanted = ends  # only an end got a new version: the edge moves with it
+                else:
+                    wanted = None
+                begin = _start(stats, label.name, wanted, old[1] if old else None, as_of, count=bool(label.valid_from))
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], at, now)
+                    _close(graph_conn, g, label.name, old[0], old[1], begin.isoformat(), now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=at, _loaded_at=now)
+                props = dict(payload, _key=k, _valid_from=begin.isoformat(), _loaded_at=now)
                 graph_conn.execute(
                     f"INSERT INTO {qi(g)}.{qi(label.name)} (start_id, end_id, properties) "
                     "VALUES (%s::ag_catalog.graphid, %s::ag_catalog.graphid, %s::ag_catalog.agtype)",

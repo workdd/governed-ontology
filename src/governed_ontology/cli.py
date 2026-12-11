@@ -97,11 +97,15 @@ def main() -> None:
 @click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
               help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
                    "`exclude` list, matching labels by source table and columns. Never adds readers or properties.")
+@click.option("--valid-from-column", "valid_from_column", metavar="COLUMN",
+              help="Start each row's versions at this source column (such as updated_at) on every table that has it "
+                   "as a date or timestamp; labels that already name one keep theirs.")
 @click.option("--strict", is_flag=True, help="With --from-spec: fail when the draft has a label the reviewed spec "
                                              "neither has nor excludes.")
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
-         llm_model: str, llm_samples: bool, from_spec: str | None, strict: bool) -> None:
+         llm_model: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
+         strict: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     if naming_file and llm_naming:
         raise click.UsageError("use --naming or --llm-naming, not both")
@@ -147,6 +151,15 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         if strict and res.new:
             raise click.ClickException(f"{len(res.new)} drafted label(s) are not in {from_spec}: "
                                        f"{', '.join(res.new)}. Add them, or list their source under `exclude`.")
+    if valid_from_column:
+        set_on = []
+        for l in spec.labels.values():
+            t = tables.get(l.table)
+            typ = t.column_types.get(valid_from_column, ("", ""))[0] if t else ""
+            if l.valid_from is None and typ.startswith(("date", "timestamp")):
+                l.valid_from = valid_from_column
+                set_on.append(l.name)
+        click.echo(f"valid_from {valid_from_column}: {len(set_on)} label(s): {', '.join(set_on) or '-'}", err=True)
     for w in warnings:
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()

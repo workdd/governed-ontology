@@ -167,6 +167,9 @@ def _merge(r: Label, d: Label, t: Table, res: Carried) -> Label:
     """Reviewed label r, checked against drafted label d (or r itself) and its source table t as it is now."""
     m = copy.deepcopy(r)
     cols = set(t.columns)
+    if r.valid_from and r.valid_from not in cols:
+        m.valid_from = None
+        res.notes.append(f"{r.name}: valid_from column {r.valid_from} is gone at the source; versions start at the load")
     m.properties = [p for p in r.properties if p in cols]
     gone = [p for p in r.properties if p not in cols]
     if gone:

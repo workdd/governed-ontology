@@ -114,6 +114,8 @@ labels:
     readers: [finance, sales]
 ```
 
+Versions start at the load time unless a label names a source column with each row's change time: `source: {table: customers, key: [id], valid_from: updated_at}`. A new or changed row then starts at that value and ends the version it replaces there; an edge never starts before its two endpoint versions. When the value is NULL, later than the load, or not after the version it replaces, the load time is used and counted under `valid_from_fallback` in the load's stats. Deleted rows still end at the load time. `init --valid-from-column updated_at` sets it on every table that has that column as a date or timestamp.
+
 To rename a label without losing its history, give it the new name and `renamed_from: OLD_NAME`. `apply` renames the AGE label in place, `diff` shows `renamed`, and the next `load` changes nothing. A rename must keep the label's source, key and endpoints. After the rename, a query under the old name returns no rows rather than an error.
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
