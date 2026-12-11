@@ -27,6 +27,13 @@ def test_overview_counts_follow_the_role_and_time(served):  # noqa: F811
         d.overview(role="x; DROP")
 
 
+def test_last_load_says_unknown_when_the_login_cannot_read_the_load_log(served):  # noqa: F811
+    o = Data(served["nina"], "shopgraph").overview()
+    assert o["last_load"] is None and "load_log" in o["last_load_error"]
+    admin = Data(served["admin"], "shopgraph").overview()
+    assert admin["last_load"] and admin["last_load_error"] is None
+
+
 def test_matrix_and_audit(served):  # noqa: F811
     d = Data(served["admin"], "shopgraph")
     m = d.matrix(roles=["sales_north", "support", "finance"], with_audit=True)
