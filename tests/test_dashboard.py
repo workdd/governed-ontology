@@ -113,6 +113,15 @@ def test_allowed_host_accepts_a_forwarded_loopback_port(served):  # noqa: F811
         assert call(url + "/", {"Host": "localhost:9000"})[0] == 200
         assert call(url + "/", {"Host": "localhost:9001"})[0] == 403
         assert call(url + "/", {"Host": "evil.example:9000"})[0] == 403
+        assert call(url + "/", {"Host": "localhost"})[0] == 403  # port 80 was not allowed
+    finally:
+        server.shutdown()
+        server.server_close()
+    server = serve(served["admin"], "shopgraph", port=0, allowed_hosts=("localhost:80",))
+    url = f"http://127.0.0.1:{server.server_address[1]}"
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        assert call(url + "/", {"Host": "localhost"})[0] == 200  # the browser drops :80
     finally:
         server.shutdown()
         server.server_close()

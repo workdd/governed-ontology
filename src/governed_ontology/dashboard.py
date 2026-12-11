@@ -424,6 +424,8 @@ def check_allowed_host(value: str) -> str:
 
 def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", *(check_allowed_host(h) for h in extra_hosts)}
+    # a browser drops the default port 80 from Host, so localhost:80 also arrives as plain localhost
+    allowed_hosts |= {h.rsplit(":", 1)[0] for h in allowed_hosts if h.endswith(":80")}
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "governed-ontology"
