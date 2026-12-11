@@ -1,0 +1,51 @@
+# The graph to serve and load.
+graph: shopgraph
+
+image:
+  repository: ghcr.io/workdd/governed-ontology
+  tag: ""          # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# A Secret you create, not this chart. Keys:
+#   ONTOLOGY_DSN                 the API's login: a reader role, never a superuser
+#   GOVERNED_ONTOLOGY_API_TOKEN  bearer token for the API, 16+ characters
+#   LOAD_DSN                     the load's login: owns the graph tables (used by the load CronJob)
+#   ONTOLOGY_SOURCE_DSN          the relational source, read only (used by the load CronJob)
+existingSecret: ""
+
+api:
+  enabled: true
+  replicas: 1
+  port: 8080
+  allowPropose: false
+  resources: {}
+  service:
+    type: ClusterIP
+    port: 8080
+
+# Loads run on a schedule; the freshness check runs after them and fails its Job when the
+# graph is stale, so the cluster's Job alerts see it.
+load:
+  enabled: false
+  schedule: "0 2 * * *"
+  resources: {}
+status:
+  enabled: false
+  schedule: "0 3 * * *"
+  maxAge: 1d
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

@@ -1,0 +1,64 @@
+{{- if .Values.load.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "go.fullname" . }}-load
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: load
+spec:
+  schedule: {{ .Values.load.schedule | quote }}
+  concurrencyPolicy: Forbid   # loads of one graph also wait on a database lock
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: {{- include "go.labels" . | nindent 12 }}
+            app.kubernetes.io/component: load
+        spec:
+          restartPolicy: Never
+          {{- include "go.podCommon" . | nindent 10 }}
+          containers:
+            - name: load
+              image: {{ include "go.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["load", "--graph", {{ .Values.graph | quote }}]
+              env:
+                - name: ONTOLOGY_DSN
+                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: LOAD_DSN}}
+                - name: ONTOLOGY_SOURCE_DSN
+                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: ONTOLOGY_SOURCE_DSN}}
+              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+              resources: {{- toYaml .Values.load.resources | nindent 16 }}
+{{- end }}
+{{- if .Values.status.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "go.fullname" . }}-status
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: status
+spec:
+  schedule: {{ .Values.status.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0   # a stale graph fails the Job once, for the cluster's Job alerts
+      template:
+        metadata:
+          labels: {{- include "go.labels" . | nindent 12 }}
+            app.kubernetes.io/component: status
+        spec:
+          restartPolicy: Never
+          {{- include "go.podCommon" . | nindent 10 }}
+          containers:
+            - name: status
+              image: {{ include "go.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["status", "--graph", {{ .Values.graph | quote }}, "--max-age", {{ .Values.status.maxAge | quote }}]
+              env:
+                - name: ONTOLOGY_DSN
+                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: LOAD_DSN}}
+              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+{{- end }}

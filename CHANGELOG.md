@@ -34,6 +34,11 @@
 - **REST API**: `governed-ontology api` serves the MCP tools as JSON endpoints with an OpenAPI document, as one login, with a bearer token beyond loopback ([#104](https://github.com/workdd/governed-ontology/issues/104)).
 - **Agent skills**: `skills/governed-ontology-build` and `skills/governed-ontology-query` ([#95](https://github.com/workdd/governed-ontology/issues/95)).
 
+### Deployment
+
+- **Container image** with the CLI, REST API and MCP server, pushed to `ghcr.io/workdd/governed-ontology` on release, and a **Helm chart** (`charts/governed-ontology`) for the API and the load and freshness CronJobs ([#105](https://github.com/workdd/governed-ontology/issues/105)).
+- `governed-ontology --version`.
+
 ### Project
 
 - A benchmark against NVIDIA Auto Ontology on 70 BIRD databases (`bench/`).

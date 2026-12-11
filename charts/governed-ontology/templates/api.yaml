@@ -1,0 +1,58 @@
+{{- if .Values.api.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "go.fullname" . }}-api
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.api.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels: {{- include "go.labels" . | nindent 8 }}
+        app.kubernetes.io/component: api
+    spec:
+      {{- include "go.podCommon" . | nindent 6 }}
+      containers:
+        - name: api
+          image: {{ include "go.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["api", "--graph", {{ .Values.graph | quote }}, "--host", "0.0.0.0", "--port", {{ .Values.api.port | quote }}
+                 {{- if .Values.api.allowPropose }}, "--allow-propose"{{ end }}]
+          env:
+            - name: ONTOLOGY_DSN
+              valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: ONTOLOGY_DSN}}
+            - name: GOVERNED_ONTOLOGY_API_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: GOVERNED_ONTOLOGY_API_TOKEN}}
+          ports:
+            - name: http
+              containerPort: {{ .Values.api.port }}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          resources: {{- toYaml .Values.api.resources | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "go.fullname" . }}-api
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  type: {{ .Values.api.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: {{ .Values.api.service.port }}
+      targetPort: http
+{{- end }}
