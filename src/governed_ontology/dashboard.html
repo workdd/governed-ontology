@@ -252,8 +252,8 @@ async function overview() {
       card("Applied version", o.applied_version ?? "none", o.approvers.length ? "approvers " + o.approvers.join(", ") : ""),
       card("Labels readable", `${visible.length} / ${o.labels.length}`, `as ${o.viewing_as}`),
       card("Vertices visible", vtx, `edges ${edg}`),
-      card("Last load", o.last_load ? o.last_load.as_of.slice(0, 19).replace("T", " ") : "never",
-           o.last_load ? "by " + o.last_load.loaded_by : ""),
+      card("Last load", o.last_load ? o.last_load.as_of.slice(0, 19).replace("T", " ") : (o.last_load_error ? "unknown" : "never"),
+           o.last_load ? "by " + o.last_load.loaded_by : (o.last_load_error || "")),
       card("Reading at", o.as_of === "now" ? "now" : o.as_of.slice(0, 19).replace("T", " "), "governed_ontology.as_of"),
     );
     table($("labels"), ["Label", "Kind", "Source table", "Readers", "Row ACL", { t: "Visible", num: true }],

@@ -145,12 +145,17 @@ class Data:
             spec = self._spec(conn)
             bypass, = conn.execute(
                 "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", (role or who["user"],)).fetchone()
+            last, last_error = None, None
             try:
                 last = conn.execute(
                     "SELECT as_of, loaded_at, loaded_by, ontology_version FROM governed_ontology.load_log "
                     "WHERE graph = %s ORDER BY as_of DESC LIMIT 1", (self.graph,)).fetchone()
-            except psycopg.Error:
-                last = None
+            except psycopg.errors.UndefinedTable:
+                pass  # nothing was ever loaded into this database
+            except psycopg.errors.InsufficientPrivilege:
+                last_error = "no access to governed_ontology.load_log"
+            except psycopg.Error as e:
+                last_error = e.diag.message_primary or type(e).__name__
             labels = []
             for l in (spec.labels.values() if spec else []):
                 labels.append({
@@ -166,6 +171,7 @@ class Data:
             "applied_version": spec.version if spec else None,
             "approvers": spec.approvers if spec else [], "vle_roles": spec.vle_roles if spec else [],
             "last_load": dict(zip(("as_of", "loaded_at", "loaded_by", "ontology_version"), last)) if last else None,
+            "last_load_error": last_error,
             "labels": labels,
         })
 

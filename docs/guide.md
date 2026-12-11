@@ -245,7 +245,7 @@ To see all of this on the synthetic shop in one command, on a fresh database: `e
 
 **Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Export only what its viewers may see: the files hold the rows of every exported role.
 
-**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
+**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. The Last load card and the load history need `SELECT` on `governed_ontology.load_log`; without it the card says *unknown* and names the missing grant, while *never* means nothing was loaded. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
 ### Demo scenarios
 
