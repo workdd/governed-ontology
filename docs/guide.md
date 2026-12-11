@@ -116,6 +116,20 @@ labels:
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
+### Drafting again after a review
+
+When the source schema changes, draft again from the spec you reviewed instead of from scratch:
+
+```bash
+governed-ontology init --schema shop --graph shopgraph --from-spec ontology.yaml -o ontology-v2.yaml --strict
+```
+
+Labels are matched by what they read, not by name: a vertex by its source table, an edge by its table and the columns of both ends, in either direction. A matched label keeps the reviewed name, direction, key, `row_acl` and properties; `governance`, `policy`, `naming` and `exclude` come along, and `version` goes up by one. Edges you added by hand stay while their columns exist.
+
+It never widens access. A label keeps only the readers that still have SELECT on its table and the properties that still exist; roles granted or columns added at the source since the review are reported, not added. Labels whose table or columns are gone are dropped and reported.
+
+`exclude` in the reviewed spec lists sources to leave out of every re-draft: `payments` leaves out a table and the edges on it, `orders:warehouse_id` leaves out the edge of that foreign key. With `--strict`, a drafted label the reviewed spec neither has nor excludes fails the run, so a new table cannot reach the graph without review.
+
 ## Inferring relations
 
 `init` can look for columns that reference another table without a declared foreign key. No naming rule is built in: name candidates come only from the schema's own naming conventions, which Claude reads or you write.
@@ -206,7 +220,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 
 | Command | What it does |
 | --- | --- |
-| `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them |
+| `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |

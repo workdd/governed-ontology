@@ -89,6 +89,7 @@ class Spec:
     min_approvals: int = 1
     vle_roles: list[str] = field(default_factory=list)
     naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
+    exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
 
     # ---- construction -------------------------------------------------
     @classmethod
@@ -108,6 +109,7 @@ class Spec:
             min_approvals=int(gov.get("min_approvals", 1)),
             vle_roles=list(pol.get("vle_roles") or []),
             naming=copy.deepcopy(d.get("naming") or {}),
+            exclude=d.get("exclude") or [],
         )
         for name, ld in (d.get("labels") or {}).items():
             spec.labels[name] = _label_from_dict(name, ld)
@@ -132,6 +134,8 @@ class Spec:
         }
         if self.naming:  # left out when empty, so specs written before it keep their digest
             d["naming"] = copy.deepcopy(self.naming)
+        if self.exclude:  # likewise
+            d["exclude"] = list(self.exclude)
         d["labels"] = {n: l.to_dict() for n, l in self.labels.items()}
         return d
 
@@ -166,6 +170,10 @@ class Spec:
         if not isinstance(self.naming.get("aliases") or {}, dict) or any(
                 not isinstance(self.naming.get(k) or [], list) for k in ("table_prefixes", "column_patterns")):
             raise SpecError("naming: table_prefixes and column_patterns are lists, aliases is a mapping")
+        if not isinstance(self.exclude, list) or any(not isinstance(e, str) or not e.partition(":")[0]
+                                                     for e in self.exclude):
+            raise SpecError("exclude is a list of `table` or `table:column,column` strings")
+        self.exclude = list(self.exclude)
         for l in self.labels.values():
             if not IDENT.match(l.name):
                 raise SpecError(f"label {l.name!r} is not a plain identifier")
@@ -307,6 +315,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
     added_v = set(new.vle_roles) - set(old.vle_roles)
     if set(new.vle_roles) != set(old.vle_roles):
         out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
+    if set(old.exclude) != set(new.exclude):  # what re-drafts leave out, not who sees what
+        out.append(Change("changed", "(exclude)", f"{sorted(old.exclude)} -> {sorted(new.exclude)}"))
     if old.naming != new.naming:  # changes which candidates inference makes, not who sees what
         out.append(Change("changed", "(naming)", f"{_naming_str(old.naming)} -> {_naming_str(new.naming)}"))
     return out

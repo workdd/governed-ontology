@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 import psycopg
 
-from . import backend, db, governance, infer as infer_mod, introspect
+from . import backend, carry, db, governance, infer as infer_mod, introspect
 from .spec import Spec, diff as spec_diff, label_identity_changes
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
@@ -90,12 +90,22 @@ def main() -> None:
 @click.option("--llm-naming", is_flag=True, help="Let Claude read the schema's naming conventions, once per schema.")
 @click.option("--llm-model", default="claude-opus-5-5", show_default=True)
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
+@click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
+              help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
+                   "`exclude` list, matching labels by source table and columns. Never adds readers or properties.")
+@click.option("--strict", is_flag=True, help="With --from-spec: fail when the draft has a label the reviewed spec "
+                                             "neither has nor excludes.")
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
-         llm_model: str, llm_samples: bool) -> None:
+         llm_model: str, llm_samples: bool, from_spec: str | None, strict: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     if naming_file and llm_naming:
         raise click.UsageError("use --naming or --llm-naming, not both")
+    if strict and not from_spec:
+        raise click.UsageError("--strict needs --from-spec")
+    reviewed = Spec.load(from_spec) if from_spec else None
+    if reviewed is not None and reviewed.graph != graph:
+        raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
     with db.connect(source) as conn:
         tables = introspect.read_tables(conn, schema)
         spec, warnings = introspect.draft_spec(tables, graph, schema)
@@ -120,6 +130,19 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
                 if c.accepted or c.inclusion >= threshold:
                     click.echo(f"infer: {c}", err=True)
             click.echo(f"infer: {len(added)} relation(s) added: {', '.join(added) or '-'}", err=True)
+    if reviewed is not None:
+        res = carry.carry_over(spec, reviewed, tables)
+        spec = res.spec
+        for n in res.notes:
+            click.echo(f"from-spec: {n}", err=True)
+        for what, items in (("dropped", res.dropped), ("excluded", res.excluded), ("new, review", res.new)):
+            for i in items:
+                click.echo(f"from-spec: {what}: {i}", err=True)
+        click.echo(f"from-spec: v{spec.version}: {len(res.kept)} kept, {len(res.new)} new, "
+                   f"{len(res.excluded)} excluded, {len(res.dropped)} dropped", err=True)
+        if strict and res.new:
+            raise click.ClickException(f"{len(res.new)} drafted label(s) are not in {from_spec}: "
+                                       f"{', '.join(res.new)}. Add them, or list their source under `exclude`.")
     for w in warnings:
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()

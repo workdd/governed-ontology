@@ -187,3 +187,51 @@ def test_identity_changes_counts_the_source_schema():
     old = Spec(graph="g", version=1, schema="shop", labels={"A": Label("A", "vertex", "a", key=["id"])})
     new = Spec(graph="g", version=2, schema="archive", labels={"A": Label("A", "vertex", "a", key=["id"])})
     assert identity_changes(old, new) == {"A": ["source shop.a -> archive.a"]}
+
+
+def _carry_tables():
+    from governed_ontology.introspect import Table
+    return {
+        "a": Table("a", ["id", "b_id", "c_id"], ["id"], readers=["r1"]),
+        "b": Table("b", ["id"], ["id"], readers=["r1"]),
+        "c": Table("c", ["id"], ["id"], readers=["r1"]),
+    }
+
+
+def _carry_spec(labels, **kw):
+    return Spec.from_dict({"graph": "ggg", "version": 3, "labels": labels, **kw})
+
+
+def test_carry_over_matches_by_source_and_keeps_hand_added_edges():
+    from governed_ontology.carry import carry_over
+    v = lambda t: {"source": {"table": t, "key": ["id"]}, "readers": ["r1"]}  # noqa: E731
+    e = lambda f, t, fc, tc: {"kind": "edge", "readers": ["r1"],  # noqa: E731
+                              "source": {"table": "a", "from": f, "to": t, "from_columns": fc, "to_columns": tc}}
+    draft = _carry_spec({"A": v("a"), "B": v("b"), "C": v("c"),
+                         "A_B": e("A", "B", ["id"], ["b_id"]), "A_C": e("A", "C", ["id"], ["c_id"])})
+    reviewed = _carry_spec({"Alpha": v("a"), "B": v("b"),
+                            "HAS_ALPHA": e("B", "Alpha", ["b_id"], ["id"]),          # flipped by review
+                            "LINKS": e("Alpha", "B", ["id"], ["id"])},               # added by hand
+                           exclude=["a:c_id"])
+    res = carry_over(draft, reviewed, _carry_tables())
+    s = res.spec
+    assert s.version == 4 and set(s.labels) == {"Alpha", "B", "C", "HAS_ALPHA", "LINKS"}
+    assert (s.labels["HAS_ALPHA"].from_label, s.labels["HAS_ALPHA"].to_label) == ("B", "Alpha")
+    assert res.new == ["C"] and res.excluded == ["A_C (a:c_id)"]
+    assert any("LINKS: not drafted" in n for n in res.notes)
+
+    # a source column gone drops the edge; a drafted name a reviewed label already uses gets a suffix
+    tables = _carry_tables()
+    tables["a"].columns.remove("b_id")
+    draft.labels.pop("A_B")
+    renamed = _carry_spec({"C": v("a"), "B": v("b"), "HAS_ALPHA": e("B", "C", ["b_id"], ["id"])})
+    res = carry_over(draft, renamed, tables)
+    assert res.dropped == ["HAS_ALPHA (source columns are gone)"] and "C_" in res.spec.labels
+    assert res.spec.labels["A_C"].to_label == "C_"
+
+
+def test_exclude_must_be_strings():
+    with pytest.raises(SpecError, match="exclude"):
+        _carry_spec({}, exclude=[{"table": "a"}])
+    old, new = _carry_spec({}), _carry_spec({}, exclude=["a"])
+    assert [c.label for c in diff(old, new)] == ["(exclude)"] and "exclude" not in old.to_dict()

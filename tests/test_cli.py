@@ -181,3 +181,54 @@ def test_init_naming_from_a_file(database, tmp_path):
     assert bad.exit_code != 0 and "must be lists" in bad.output
     bad = run(*args, "--naming", str(naming_file), "--llm-naming", ok=False)
     assert bad.exit_code != 0 and "not both" in bad.output
+
+
+def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
+    first = tmp_path / "v1.yaml"
+    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph"]
+    run(*args, "-o", str(first))
+    d = yaml.safe_load(first.read_text())
+    labels = d["labels"]
+    # review: rename, flip one edge, narrow readers and properties, add a row ACL, leave a table out
+    labels["Customer"] = labels.pop("Customers")
+    labels["Customer"]["properties"].remove("email")
+    labels["Customer"]["readers"].remove("support")
+    labels["Customer"]["row_acl"] = {"column": "region", "role": "region_{value}"}
+    placed = labels.pop("ORDERS_CUSTOMER")
+    s = placed["source"]
+    s["from"], s["to"], s["from_columns"], s["to_columns"] = "Customer", "Orders", s["to_columns"], s["from_columns"]
+    labels["PLACED"] = placed
+    del labels["Payments"], labels["PAYMENTS_ORDER"]
+    d["exclude"] = ["payments"]
+    d["governance"]["approvers"] = ["ontology_owner"]
+    first.write_text(yaml.safe_dump(d, sort_keys=False))
+
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("ALTER TABLE shop.customers ADD COLUMN tier text")
+        c.execute("CREATE TABLE shop.stores (id int PRIMARY KEY, name text)")
+        c.execute("GRANT SELECT ON shop.stores TO sales")
+    try:
+        second = tmp_path / "v2.yaml"
+        out = run(*args, "-o", str(second), "--from-spec", str(first)).output
+        assert "1 new" in out and "new, review: Stores" in out and "excluded: Payments (payments)" in out
+        assert "source columns ['email', 'tier'] are not properties" in out
+        assert "source readers ['support'] of customers are not readers" in out
+        v2 = yaml.safe_load(second.read_text())
+        assert v2["version"] == 2 and v2["exclude"] == ["payments"]
+        assert v2["governance"]["approvers"] == ["ontology_owner"]
+        c2 = v2["labels"]["Customer"]
+        assert "email" not in c2["properties"] and "tier" not in c2["properties"]
+        assert "support" not in c2["readers"] and c2["row_acl"]["column"] == "region"
+        assert v2["labels"]["PLACED"]["source"]["from"] == "Customer"
+        assert {"Customers", "ORDERS_CUSTOMER", "Payments", "PAYMENTS_ORDER"}.isdisjoint(v2["labels"])
+
+        strict = run(*args, "-o", str(tmp_path / "v3.yaml"), "--from-spec", str(first), "--strict", ok=False)
+        assert strict.exit_code != 0 and "not in" in strict.output and "Stores" in strict.output
+        assert not (tmp_path / "v3.yaml").exists()
+        d["exclude"].append("stores")
+        first.write_text(yaml.safe_dump(d, sort_keys=False))
+        run(*args, "-o", str(tmp_path / "v3.yaml"), "--from-spec", str(first), "--strict")
+    finally:
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("DROP TABLE shop.stores")
+            c.execute("ALTER TABLE shop.customers DROP COLUMN tier")
