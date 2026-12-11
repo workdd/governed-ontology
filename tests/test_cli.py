@@ -113,6 +113,7 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
 
     v2 = tmp_path / "v2.yaml"
     d["version"] = 2
+    original = d["labels"]["ORDERS_CUSTOMER"]
     d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]  # same name, now orders -> products
     v2.write_text(yaml.safe_dump(d, sort_keys=False))
     proposed = run("ontology", "propose", "--dsn", database, str(v2))
@@ -123,6 +124,35 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
     assert "new label name" in refused.output
     with psycopg.connect(database, autocommit=True) as c:
         assert c.execute("SELECT max(version) FROM governed_ontology.apply_log").fetchone()[0] == 1
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'editor') THEN "
+                  "CREATE ROLE editor NOLOGIN; END IF; END $$")
+
+    # retire the label, then bring the name back with the new meaning: still refused
+    d["labels"].pop("ORDERS_CUSTOMER")
+    d["version"] = 3
+    v3 = tmp_path / "v3.yaml"
+    v3.write_text(yaml.safe_dump(d, sort_keys=False))
+    run("ontology", "propose", "--dsn", database, str(v3))
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "3")
+    run("apply", "--dsn", database, "--graph", "shopgraph")
+    d["version"] = 4
+    d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]
+    v4 = tmp_path / "v4.yaml"
+    v4.write_text(yaml.safe_dump(d, sort_keys=False))
+    # a proposer who cannot read the applied versions or the labels still gets the proposal in
+    proposed = run("ontology", "propose", "--dsn", as_role(database, "editor"), str(v4))
+    assert "proposed shopgraph v4" in proposed.output and "could not check" in proposed.output
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "4")
+    refused = run("apply", "--dsn", database, "--graph", "shopgraph", ok=False)
+    assert refused.exit_code != 0 and "ORDERS_CUSTOMER: endpoints" in refused.output
+    # the same name with its original meaning comes back fine
+    d["version"] = 5
+    d["labels"]["ORDERS_CUSTOMER"] = original
+    v5 = tmp_path / "v5.yaml"
+    v5.write_text(yaml.safe_dump(d, sort_keys=False))
+    run("ontology", "propose", "--dsn", database, str(v5))
+    run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "5")
+    run("apply", "--dsn", database, "--graph", "shopgraph")
 
 
 def test_init_naming_from_a_file(database, tmp_path):

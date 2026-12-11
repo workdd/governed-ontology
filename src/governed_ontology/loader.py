@@ -126,6 +126,13 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         # transaction time of this load, read after the lock: a load that waited for another
         # must stamp a later time than everything that load wrote
         clock = graph_conn.execute("SELECT clock_timestamp()").fetchone()[0]
+        if ontology_version is not None and graph_conn.execute(
+                "SELECT to_regclass('governed_ontology.apply_log')").fetchone()[0]:
+            # apply takes this lock too: a version applied while this load waited means the spec is stale
+            applied = graph_conn.execute(
+                "SELECT max(version) FROM governed_ontology.apply_log WHERE graph = %s", (g,)).fetchone()[0]
+            if applied is not None and applied != ontology_version:
+                raise ValueError(f"{g} v{applied} was applied after this load read v{ontology_version}; load again")
         now = clock.isoformat()
         # without a given time, valid time is the database's clock too: readers filter on the
         # database's now(), so a client clock ahead of it would put fresh rows in the future

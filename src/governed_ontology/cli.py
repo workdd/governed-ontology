@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import click
+import psycopg
 
 from . import backend, db, governance, infer as infer_mod, introspect
-from .spec import Spec, diff as spec_diff, identity_changes
+from .spec import Spec, diff as spec_diff, label_identity_changes
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
 
@@ -30,12 +31,27 @@ def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
 
 
 def _relabeled(conn, spec: Spec) -> dict[str, list[str]]:
-    """Labels spec keeps by name for another relationship while they already hold rows."""
-    try:
-        applied = governance.applied_spec(conn, spec.graph)
-    except governance.GovernanceError:
-        return {}
-    changes = identity_changes(applied, spec)
+    """Labels spec keeps by name for another relationship while they already hold rows.
+
+    Each label is compared with the newest applied version that defined it, so a label
+    retired by an earlier version and brought back with another meaning is caught too.
+    Raises GovernanceError or psycopg.Error when the applied versions cannot be read:
+    an unchecked spec must not pass as one without conflicts.
+    """
+    versions = [v for (v,) in conn.execute(
+        "SELECT DISTINCT version FROM governed_ontology.apply_log WHERE graph = %s ORDER BY version DESC",
+        (spec.graph,)).fetchall()] if conn.execute("SELECT to_regclass('governed_ontology.apply_log')").fetchone()[0] else []
+    seen: dict[str, tuple[Spec, object]] = {}
+    for v in versions:
+        old = governance.get_spec(conn, spec.graph, v)
+        for name, label in old.labels.items():
+            seen.setdefault(name, (old, label))
+    changes = {}
+    for name, label in spec.labels.items():
+        if name in seen:
+            what = label_identity_changes(seen[name][0], seen[name][1], spec, label)
+            if what:
+                changes[name] = what
     loaded = backend.for_connection(conn).labels_with_rows(spec.graph, list(changes)) if changes else set()
     return {name: what for name, what in changes.items() if name in loaded}
 
@@ -199,10 +215,16 @@ def propose(dsn: str, spec_file: str) -> None:
         except governance.GovernanceError:
             prev = None
         governance.propose(conn, spec)
-        relabeled = _relabeled(conn, spec)
+        try:  # advisory: the proposal is stored either way, and apply checks again as the owner
+            relabeled, unchecked = _relabeled(conn, spec), None
+        except (governance.GovernanceError, psycopg.Error) as e:
+            relabeled, unchecked = {}, getattr(getattr(e, "diag", None), "message_primary", None) or str(e)
     click.echo(f"proposed {spec.graph} v{spec.version}")
     if relabeled:
         click.echo("warning: apply will refuse this version. " + _relabel_message(spec, relabeled), err=True)
+    if unchecked:
+        click.echo(f"note: could not check label meanings against the applied versions ({unchecked}); "
+                   "apply checks them again", err=True)
     if prev is None:
         prev = Spec(graph=spec.graph, version=0, schema=spec.schema)
     for c in spec_diff(prev, spec):
@@ -251,6 +273,8 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
     with db.connect(dsn) as conn, conn.transaction():
         # one transaction under a per-graph lock: the policy and its apply_log row commit together or not at all
         governance.lock(conn, graph)
+        # also the load lock: a load that read the old version cannot write after this apply
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
         try:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:

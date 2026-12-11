@@ -233,6 +233,20 @@ class Change:
         return f"{self.kind:8} {self.label}: {self.detail}{flag}"
 
 
+def label_identity_changes(old: Spec, a: Label, new: Spec, b: Label) -> list[str]:
+    """How label b of new means something other than label a of old: source, kind, key, endpoints."""
+    what = []
+    if a.kind != b.kind:
+        what.append(f"kind {a.kind} -> {b.kind}")
+    if (old.schema, a.table) != (new.schema, b.table):
+        what.append(f"source {old.schema}.{a.table} -> {new.schema}.{b.table}")
+    if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
+        what.append(f"key {list(a.key)} -> {list(b.key)}")
+    if a.is_edge and b.is_edge and _ends(a) != _ends(b):
+        what.append(f"endpoints {_ends(a)} -> {_ends(b)}")
+    return what
+
+
 def identity_changes(old: Spec, new: Spec) -> dict[str, list[str]]:
     """Labels a new version keeps by name but points at another source or relationship.
 
@@ -241,16 +255,7 @@ def identity_changes(old: Spec, new: Spec) -> dict[str, list[str]]:
     """
     out: dict[str, list[str]] = {}
     for name in sorted(set(old.labels) & set(new.labels)):
-        a, b = old.labels[name], new.labels[name]
-        what = []
-        if a.kind != b.kind:
-            what.append(f"kind {a.kind} -> {b.kind}")
-        if a.table != b.table:
-            what.append(f"table {a.table} -> {b.table}")
-        if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
-            what.append(f"key {list(a.key)} -> {list(b.key)}")
-        if a.is_edge and b.is_edge and _ends(a) != _ends(b):
-            what.append(f"endpoints {_ends(a)} -> {_ends(b)}")
+        what = label_identity_changes(old, old.labels[name], new, new.labels[name])
         if what:
             out[name] = what
     return out

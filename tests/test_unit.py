@@ -180,3 +180,10 @@ def test_identity_changes_flags_a_kept_name_with_another_meaning():
     got = identity_changes(old, new)
     assert set(got) == {"A", "E"}
     assert got["A"] == ["key ['id'] -> ['uid']"] and got["E"][0].startswith("endpoints")
+
+
+def test_identity_changes_counts_the_source_schema():
+    from governed_ontology.spec import Label, Spec, identity_changes
+    old = Spec(graph="g", version=1, schema="shop", labels={"A": Label("A", "vertex", "a", key=["id"])})
+    new = Spec(graph="g", version=2, schema="archive", labels={"A": Label("A", "vertex", "a", key=["id"])})
+    assert identity_changes(old, new) == {"A": ["source shop.a -> archive.a"]}

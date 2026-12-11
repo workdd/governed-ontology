@@ -227,6 +227,23 @@ def test_load_counts_null_keys_apart_from_dangling_ones(loaded):
     assert stats.created.get("ORDERS_PRODUCT") == 1
 
 
+def test_a_load_that_read_an_older_applied_version_is_refused(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        governance.install(conn)
+        governance.propose(conn, spec)
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE reviewer")
+            governance.approve(conn, spec.graph, spec.version)
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+        loader.load(conn, conn, spec, T1, ontology_version=1)
+        conn.execute("INSERT INTO governed_ontology.apply_log (graph, version) VALUES ('shopgraph', 2)")
+        with pytest.raises(ValueError, match="v2 was applied after this load read v1"):
+            loader.load(conn, conn, spec, T2, ontology_version=1)
+
+
 def test_load_without_a_time_uses_the_database_clock(database, monkeypatch):
     """A client clock ahead of the database must not put just-loaded rows in the database's future."""
     class Ahead(datetime):
