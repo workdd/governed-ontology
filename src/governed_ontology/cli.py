@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 
 from . import backend, db, governance, infer as infer_mod, introspect
-from .spec import Spec, diff as spec_diff
+from .spec import Spec, diff as spec_diff, identity_changes
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
 
@@ -27,6 +27,25 @@ def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
     With indexes, also index the id columns the policy looks up; returns how many were created.
     """
     return backend.for_connection(conn).apply(spec, indexes=indexes)
+
+
+def _relabeled(conn, spec: Spec) -> dict[str, list[str]]:
+    """Labels spec keeps by name for another relationship while they already hold rows."""
+    try:
+        applied = governance.applied_spec(conn, spec.graph)
+    except governance.GovernanceError:
+        return {}
+    changes = identity_changes(applied, spec)
+    loaded = backend.for_connection(conn).labels_with_rows(spec.graph, list(changes)) if changes else set()
+    return {name: what for name, what in changes.items() if name in loaded}
+
+
+def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:
+    lines = [f"{spec.graph} v{spec.version} keeps these label names for a different relationship, "
+             "and the labels already hold rows loaded under the old one:"]
+    lines += [f"  {name}: {'; '.join(what)}" for name, what in bad.items()]
+    lines.append("Give the new relationship a new label name: the old label is then retired and keeps its history.")
+    return "\n".join(lines)
 
 
 @click.group()
@@ -180,7 +199,10 @@ def propose(dsn: str, spec_file: str) -> None:
         except governance.GovernanceError:
             prev = None
         governance.propose(conn, spec)
+        relabeled = _relabeled(conn, spec)
     click.echo(f"proposed {spec.graph} v{spec.version}")
+    if relabeled:
+        click.echo("warning: apply will refuse this version. " + _relabel_message(spec, relabeled), err=True)
     if prev is None:
         prev = Spec(graph=spec.graph, version=0, schema=spec.schema)
     for c in spec_diff(prev, spec):
@@ -243,6 +265,9 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
                 made = backend.for_connection(conn).ensure_indexes(spec)
                 click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
             return
+        relabeled = _relabeled(conn, spec)
+        if relabeled:
+            raise click.ClickException(_relabel_message(spec, relabeled))
         made = apply_spec(conn, spec, indexes=indexes)
         governance.record_apply(conn, spec)
     click.echo(f"applied {graph} v{spec.version}" + (f", {made} indexes created" if indexes else ""))

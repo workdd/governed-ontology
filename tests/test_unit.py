@@ -163,3 +163,20 @@ def test_backend_lookup():
         backend.for_connection(object(), "neo4j")
     assert issubclass(backend.PermissionDenied, backend.BackendError)
     assert issubclass(backend.QueryError, backend.BackendError)
+
+
+def test_identity_changes_flags_a_kept_name_with_another_meaning():
+    from governed_ontology.spec import Label, Spec, identity_changes
+    old = Spec(graph="g", version=1, schema="s", labels={
+        "A": Label("A", "vertex", "a", key=["id"]),
+        "E": Label("E", "edge", "e", from_label="A", to_label="A", from_columns=["x"], to_columns=["y"]),
+        "Same": Label("Same", "vertex", "same", key=["id"], readers=["r1"]),
+    })
+    new = Spec(graph="g", version=2, schema="s", labels={
+        "A": Label("A", "vertex", "a", key=["uid"]),
+        "E": Label("E", "edge", "e", from_label="A", to_label="A", from_columns=["y"], to_columns=["x"]),
+        "Same": Label("Same", "vertex", "same", key=["id"], readers=["r2"], properties=["p"]),
+    })
+    got = identity_changes(old, new)
+    assert set(got) == {"A", "E"}
+    assert got["A"] == ["key ['id'] -> ['uid']"] and got["E"][0].startswith("endpoints")

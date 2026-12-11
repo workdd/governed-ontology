@@ -233,6 +233,29 @@ class Change:
         return f"{self.kind:8} {self.label}: {self.detail}{flag}"
 
 
+def identity_changes(old: Spec, new: Spec) -> dict[str, list[str]]:
+    """Labels a new version keeps by name but points at another source or relationship.
+
+    Rows already in such a label were loaded under the old meaning; applying the new
+    version would show them, and the new readers, under the new one.
+    """
+    out: dict[str, list[str]] = {}
+    for name in sorted(set(old.labels) & set(new.labels)):
+        a, b = old.labels[name], new.labels[name]
+        what = []
+        if a.kind != b.kind:
+            what.append(f"kind {a.kind} -> {b.kind}")
+        if a.table != b.table:
+            what.append(f"table {a.table} -> {b.table}")
+        if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
+            what.append(f"key {list(a.key)} -> {list(b.key)}")
+        if a.is_edge and b.is_edge and _ends(a) != _ends(b):
+            what.append(f"endpoints {_ends(a)} -> {_ends(b)}")
+        if what:
+            out[name] = what
+    return out
+
+
 def diff(old: Spec, new: Spec) -> list[Change]:
     """Changes from old to new. Additions of readers or removal of row ACLs widen access."""
     out: list[Change] = []
@@ -251,6 +274,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
             continue
         if a.kind != b.kind or a.table != b.table:
             out.append(Change("changed", name, f"source {a.kind}:{a.table} -> {b.kind}:{b.table}"))
+        if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
+            out.append(Change("changed", name, f"key {list(a.key)} -> {list(b.key)}"))
         ends_a, ends_b = _ends(a), _ends(b)
         if ends_a != ends_b:
             out.append(Change("changed", name, f"endpoints {ends_a} -> {ends_b}", inferred=bool(b.inferred)))
