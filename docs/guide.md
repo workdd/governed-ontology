@@ -114,6 +114,8 @@ labels:
     readers: [finance, sales]
 ```
 
+To rename a label without losing its history, give it the new name and `renamed_from: OLD_NAME`. `apply` renames the AGE label in place, `diff` shows `renamed`, and the next `load` changes nothing. A rename must keep the label's source, key and endpoints. After the rename, a query under the old name returns no rows rather than an error.
+
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
 ### Drafting again after a review

@@ -49,6 +49,34 @@ def ensure_label(conn: psycopg.Connection, graph: str, label: str, edge: bool) -
     conn.execute(f"SELECT ag_catalog.{fn}(%s, %s)", (graph, label))
 
 
+def rename_label(conn: psycopg.Connection, graph: str, old: str, new: str, edge: bool) -> bool:
+    """Rename label old to new in place, keeping its rows, ids, history and policies.
+
+    Does nothing when old does not exist or new already does, so a spec that keeps
+    `renamed_from` can be applied again. Besides the catalog name and the table, the id
+    column's default names the label, so it is set again for the new name.
+    """
+    from .policy import ql, qi
+
+    rows = {name: (kind, seq) for name, kind, seq in conn.execute(
+        "SELECT l.name, l.kind::text, l.seq_name::text FROM ag_catalog.ag_label l "
+        "JOIN ag_catalog.ag_graph g ON g.graphid = l.graph WHERE g.name = %s AND l.name IN (%s, %s)",
+        (graph, old, new))}
+    if old not in rows or new in rows:
+        return False
+    kind, seq = rows[old]
+    if (kind == "e") != edge:
+        raise ValueError(f"label {old} in {graph} is not an {'edge' if edge else 'vertex'} label, cannot rename it to {new}")
+    conn.execute("UPDATE ag_catalog.ag_label l SET name = %s FROM ag_catalog.ag_graph g "
+                 "WHERE g.graphid = l.graph AND g.name = %s AND l.name = %s", (new, graph, old))
+    conn.execute(f"ALTER TABLE {qi(graph)}.{qi(old)} RENAME TO {qi(new)}")
+    conn.execute(
+        f"ALTER TABLE {qi(graph)}.{qi(new)} ALTER COLUMN id SET DEFAULT ag_catalog._graphid("
+        f"(ag_catalog._label_id({ql(graph)}::name, {ql(new)}::name))::integer, "
+        f"nextval({ql(qi(graph) + '.' + qi(seq))}::regclass))")
+    return True
+
+
 def ensure_indexes(conn: psycopg.Connection, graph: str, label: str, edge: bool) -> list[str]:
     """Index the columns the access policy looks up: id, and for an edge start_id and end_id.
 

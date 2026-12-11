@@ -235,3 +235,21 @@ def test_exclude_must_be_strings():
         _carry_spec({}, exclude=[{"table": "a"}])
     old, new = _carry_spec({}), _carry_spec({}, exclude=["a"])
     assert [c.label for c in diff(old, new)] == ["(exclude)"] and "exclude" not in old.to_dict()
+
+
+def test_renamed_from_is_checked_and_translates_endpoints():
+    from governed_ontology.spec import identity_changes
+    v = lambda t, **kw: {"source": {"table": t, "key": ["id"]}, **kw}  # noqa: E731
+    e = {"kind": "edge", "source": {"table": "a", "from": "A", "to": "B", "from_columns": ["id"], "to_columns": ["b"]}}
+    old = _carry_spec({"A": v("a"), "B": v("b"), "E": e})
+    new = _carry_spec({"A": v("a"), "Bee": v("b", renamed_from="B"),
+                       "E": {**e, "source": {**e["source"], "to": "Bee"}}})
+    assert identity_changes(old, new) == {}
+    assert [str(c) for c in diff(old, new)] == ["renamed  Bee: from B, history kept"]
+    moved = _carry_spec({"A": v("a"), "Bee": v("c", renamed_from="B"),
+                         "E": {**e, "source": {**e["source"], "to": "Bee"}}})
+    assert identity_changes(old, moved) == {"Bee": ["source public.b -> public.c"]}
+    with pytest.raises(SpecError, match="still a label"):
+        _carry_spec({"A": v("a"), "B": v("b", renamed_from="A")})
+    with pytest.raises(SpecError, match="more than one"):
+        _carry_spec({"X": v("a", renamed_from="Z"), "Y": v("b", renamed_from="Z")})

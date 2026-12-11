@@ -46,14 +46,16 @@ def _relabeled(conn, spec: Spec) -> dict[str, list[str]]:
         old = governance.get_spec(conn, spec.graph, v)
         for name, label in old.labels.items():
             seen.setdefault(name, (old, label))
-    changes = {}
+    changes, src = {}, {}
     for name, label in spec.labels.items():
-        if name in seen:
-            what = label_identity_changes(seen[name][0], seen[name][1], spec, label)
+        # a renamed label is compared with the label it renames, whose rows it takes over
+        old_name = name if name in seen else label.renamed_from if label.renamed_from in seen else None
+        if old_name:
+            what = label_identity_changes(seen[old_name][0], seen[old_name][1], spec, label)
             if what:
-                changes[name] = what
-    loaded = backend.for_connection(conn).labels_with_rows(spec.graph, list(changes)) if changes else set()
-    return {name: what for name, what in changes.items() if name in loaded}
+                changes[name], src[name] = what, old_name
+    loaded = backend.for_connection(conn).labels_with_rows(spec.graph, list(src.values())) if changes else set()
+    return {name: what for name, what in changes.items() if src[name] in loaded}
 
 
 def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:

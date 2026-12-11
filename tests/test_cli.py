@@ -232,3 +232,42 @@ def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
         with psycopg.connect(database, autocommit=True) as c:
             c.execute("DROP TABLE shop.stores")
             c.execute("ALTER TABLE shop.customers DROP COLUMN tier")
+
+
+def test_a_rename_goes_through_governance_and_keeps_its_meaning(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
+                  "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
+    f = tmp_path / "spec.yaml"
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f))
+    d = yaml.safe_load(f.read_text())
+    d["governance"]["approvers"] = ["ontology_owner"]
+
+    def ship(version, ok=True):
+        d["version"] = version
+        f.write_text(yaml.safe_dump(d, sort_keys=False))
+        proposed = run("ontology", "propose", "--dsn", database, str(f)).output
+        run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph",
+            "--version", str(version))
+        return proposed, run("apply", "--dsn", database, "--graph", "shopgraph", ok=ok)
+
+    run("ontology", "install", "--dsn", database)
+    ship(1)
+    run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-01-01")
+
+    labels = d["labels"]
+    labels["Customer"] = {**labels.pop("Customers"), "renamed_from": "Customers"}
+    labels["PLACED_BY"] = {**labels.pop("ORDERS_CUSTOMER"), "renamed_from": "ORDERS_CUSTOMER"}
+    labels["PLACED_BY"]["source"]["to"] = "Customer"
+    proposed, _ = ship(2)
+    assert "renamed  Customer: from Customers" in proposed and "apply will refuse" not in proposed
+    loaded = run("load", "--dsn", database, "--source", database, "--graph", "shopgraph", "--as-of", "2026-02-01")
+    assert "retired" not in loaded.output
+
+    # a rename may not change what the label reads
+    labels["Item"] = {**labels.pop("Products"), "renamed_from": "Products"}
+    labels["Item"]["source"]["table"] = "customers"
+    labels["ORDERS_PRODUCT"]["source"]["to"] = "Item"
+    proposed, refused = ship(3, ok=False)
+    assert "apply will refuse" in proposed
+    assert refused.exit_code != 0 and "Item: source shop.products -> shop.customers" in refused.output

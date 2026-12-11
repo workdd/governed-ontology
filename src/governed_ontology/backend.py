@@ -88,6 +88,9 @@ class AgeBackend:
         with conn.transaction():
             db.ensure_graph(conn, spec.graph)
             for l in spec.labels.values():
+                if l.renamed_from:
+                    db.rename_label(conn, spec.graph, l.renamed_from, l.name, l.is_edge)
+            for l in spec.labels.values():
                 db.ensure_label(conn, spec.graph, l.name, l.is_edge)
                 if indexes:
                     made += len(db.ensure_indexes(conn, spec.graph, l.name, l.is_edge))

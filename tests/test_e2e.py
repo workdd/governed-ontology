@@ -227,6 +227,41 @@ def test_load_counts_null_keys_apart_from_dangling_ones(loaded):
     assert stats.created.get("ORDERS_PRODUCT") == 1
 
 
+
+def test_a_renamed_label_keeps_its_rows_ids_and_history(loaded, database):
+    conn, spec = loaded
+    before = sorted(r[0] for r in conn.execute('SELECT id::text FROM shopgraph."Customers"'))
+    v2 = Spec.from_dict(spec.to_dict())
+    v2.version = 2
+    customer = v2.labels.pop("Customers")
+    customer.name, customer.renamed_from = "Customer", "Customers"
+    placed = v2.labels.pop("ORDERS_CUSTOMER")
+    placed.name, placed.renamed_from, placed.to_label = "PLACED_BY", "ORDERS_CUSTOMER", "Customer"
+    v2.labels.update({"Customer": customer, "PLACED_BY": placed})
+    v2.validate()
+    assert [str(c) for c in diff(spec, v2)] == [
+        "renamed  Customer: from Customers, history kept", "renamed  PLACED_BY: from ORDERS_CUSTOMER, history kept"]
+    apply_spec(conn, v2)
+    apply_spec(conn, v2)  # renamed_from left in the spec: applying again changes nothing
+    assert sorted(r[0] for r in conn.execute('SELECT id::text FROM shopgraph."Customer"')) == before
+
+    conn.execute("INSERT INTO shop.customers VALUES (4, 'Dee', 'north', NULL)")
+    stats = loader.load(conn, conn, v2, T2)
+    assert stats.created == {"Customer": 1} and stats.closed == {} and not stats.retired
+
+    def north(at, label="Customer"):
+        return sorted(str(v).strip('"') for v in ids(conn, "sales_north", "shopgraph",
+                                                    f"MATCH (c:{label}) RETURN c.name", at))
+    assert north(BETWEEN) == ["Ada", "Cyd"]  # history from before the rename, under the new name
+    assert north(None) == ["Ada", "Cyd", "Dee"] and north(None, "Customers") == []
+    placed_by = ids(conn, "sales_north", "shopgraph", "MATCH (o)-[:PLACED_BY]->(c:Customer) RETURN o.id", BETWEEN)
+    assert sorted(int(str(x)) for x in placed_by) == [100, 102]
+    # a session that knew the old name sees the new one
+    with db.connect(database) as other, other.transaction():
+        assert db.cypher(other, "shopgraph", "MATCH (c:Customer) RETURN count(c)", ["x"])[0][0] == "4"
+        assert db.cypher(other, "shopgraph", "CREATE (c:Customer {id: 9}) RETURN label(c)", ["x"])[0][0] == '"Customer"'
+
+
 def test_a_load_that_read_an_older_applied_version_is_refused(database):
     with db.connect(database) as conn:
         roles(conn)
