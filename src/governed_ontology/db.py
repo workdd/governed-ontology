@@ -14,8 +14,9 @@ import psycopg
 from .policy import qi, ql
 
 
-def connect(dsn: str, autocommit: bool = True) -> psycopg.Connection:
-    conn = psycopg.connect(dsn, autocommit=autocommit)
+def connect(dsn: str, autocommit: bool = True, connect_timeout: int | None = None) -> psycopg.Connection:
+    kw = {"connect_timeout": connect_timeout} if connect_timeout else {}
+    conn = psycopg.connect(dsn, autocommit=autocommit, **kw)
     prepare(conn)
     return conn
 

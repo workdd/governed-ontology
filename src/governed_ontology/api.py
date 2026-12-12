@@ -24,7 +24,9 @@ from .mcp_server import MAX_ROWS, ToolError, Tools
 
 MAX_BODY = 1 << 20  # 1 MiB: a query or a spec, not a data upload
 MAX_REQUESTS = 32  # requests served at once; more get 503 instead of a thread each
-TIMEOUT = 30  # seconds a connection may take to send its request
+TIMEOUT = 10  # seconds one read from a connection may wait
+REQUEST_DEADLINE = 30  # seconds a connection may take in all: a client sending a byte at a time is cut off
+HEALTH_CONNECT_TIMEOUT = 3  # seconds a health check waits for the database
 HEALTH_TTL = 5  # seconds a health answer is reused, so probes cannot open a connection each
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 POST_TYPES = {"/v1/query": ("application/json",), "/v1/propose": ("application/yaml", "application/x-yaml", "text/yaml")}
@@ -79,21 +81,43 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
     health_lock = threading.Lock()
 
     def healthy() -> bool:
-        with health_lock:
-            if time.monotonic() - health["at"] > HEALTH_TTL:
-                try:
-                    with db.connect(tools.dsn) as conn:
-                        conn.execute("SELECT 1")
-                    health["ok"] = True
-                except Exception:  # a health check says down, not why
-                    health["ok"] = False
-                health["at"] = time.monotonic()
+        if time.monotonic() - health["at"] <= HEALTH_TTL:
             return health["ok"]
+        if not health_lock.acquire(blocking=False):
+            return health["ok"]  # another request is checking: answer with the last result, do not queue
+        try:
+            try:
+                with db.connect(tools.dsn, connect_timeout=HEALTH_CONNECT_TIMEOUT) as conn:
+                    conn.execute("SELECT 1")
+                health["ok"] = True
+            except Exception:  # a health check says down, not why
+                health["ok"] = False
+            health["at"] = time.monotonic()
+            return health["ok"]
+        finally:
+            health_lock.release()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "governed-ontology"
         sys_version = ""
         timeout = TIMEOUT  # a connection that never finishes its request does not hold a thread forever
+
+        def setup(self) -> None:
+            super().setup()
+            # the socket timeout bounds one read; this bounds the whole connection
+            self._deadline = threading.Timer(REQUEST_DEADLINE, self._expire)
+            self._deadline.daemon = True
+            self._deadline.start()
+
+        def _expire(self) -> None:
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        def finish(self) -> None:
+            self._deadline.cancel()
+            super().finish()
 
         def log_message(self, fmt: str, *args: Any) -> None:  # no request lines on stderr by default
             pass

@@ -103,3 +103,36 @@ def test_the_api_refuses_rebinding_hosts_and_bad_lengths(served):  # noqa: F811
             assert b" 400 " in s.recv(4096).split(b"\r\n", 1)[0]
     finally:
         server.shutdown()
+
+
+@pytest.mark.integration
+def test_a_slow_client_is_cut_off_at_the_request_deadline(served, monkeypatch):  # noqa: F811
+    import socket
+    import time
+
+    from governed_ontology import api
+    monkeypatch.setattr(api, "REQUEST_DEADLINE", 1.5)
+    monkeypatch.setattr(api, "TIMEOUT", 5)
+    server, call = _start(served["admin"])
+    port = server.server_address[1]
+    try:
+        began = time.monotonic()
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as s:
+            closed = False
+            for b in b"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1\r\n":  # one byte every 0.2 s, never finishing
+                try:
+                    s.sendall(bytes([b]))
+                    if s.recv(1, socket.MSG_DONTWAIT) == b"":
+                        closed = True
+                        break
+                except BlockingIOError:
+                    pass
+                except OSError:
+                    closed = True
+                    break
+                time.sleep(0.2)
+            assert closed
+        assert time.monotonic() - began < 4  # the deadline, not one read timeout per byte
+        assert call("/healthz")[0] == 200  # the server still answers
+    finally:
+        server.shutdown()

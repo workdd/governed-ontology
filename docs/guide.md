@@ -391,7 +391,7 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 | `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |
 | `POST /v1/propose` | A spec in YAML, for review. Only with `--allow-propose`; a person approves |
 
-A permission error is 403, a refused or malformed request 400, a missing or wrong token 401. There is no "view as": a caller cannot ask for another role. Put TLS in front of it (an ingress or a reverse proxy); the server speaks plain HTTP.
+A permission error is 403, a refused or malformed request 400, a missing or wrong token 401. There is no "view as": a caller cannot ask for another role. Put TLS in front of it (an ingress or a reverse proxy); the server speaks plain HTTP. The server serves 32 requests at once and cuts a connection off after 30 seconds, so many slow clients can still fill it: when it is reachable beyond trusted callers, let the proxy limit connections per client.
 
 ## Deploy (container and Helm)
 

@@ -284,7 +284,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     # only an end got a new version: the edge moves with it, but not before the
                     # version it replaces began. If that end was back-dated before it, the old
                     # version ends where it began and is never visible, which is right: its end
-                    # vertex version had ended by then.
+                    # vertex version had ended by then. The key holds both ends' keys, so a change
+                    # in the valid_from column alone changes nothing here, as for a vertex.
                     begin = max(ends, datetime.fromisoformat(old[1].get("_valid_from") or at))
                 else:
                     wanted = None
