@@ -94,6 +94,10 @@ def main() -> None:
                    "earlier spec. Without --naming or --llm-naming there are no name candidates.")
 @click.option("--llm-naming", is_flag=True, help="Let Claude read the schema's naming conventions, once per schema.")
 @click.option("--llm-model", default="claude-opus-5-5", show_default=True)
+@click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
+              envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
+              help="sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the local `claude` CLI "
+                   "with its own login, such as a Claude subscription; for local use.")
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 @click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
               help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
@@ -105,7 +109,7 @@ def main() -> None:
                                              "neither has nor excludes.")
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
-         llm_model: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
+         llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
          strict: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     if naming_file and llm_naming:
@@ -119,16 +123,21 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         tables = introspect.read_tables(conn, schema)
         spec, warnings = introspect.draft_spec(tables, graph, schema)
         if infer or llm or llm_propose or naming_file or llm_naming:
-            naming = _naming(tables, naming_file, llm_naming, llm_model)
+            from .judge import make_client
+            try:
+                client = make_client(llm_backend) if (llm or llm_propose or llm_naming) else None
+            except RuntimeError as e:
+                raise click.ClickException(str(e)) from e
+            naming = _naming(tables, naming_file, llm_naming, llm_model, client)
             if naming:
                 spec.naming = naming.to_dict()
             judge = proposer = None
             if llm:
                 from .judge import ClaudeJudge
-                judge = ClaudeJudge(model=llm_model)
+                judge = ClaudeJudge(model=llm_model, client=client)
             if llm_propose:
                 from .judge import ClaudeProposer
-                proposer = ClaudeProposer(model=llm_model)
+                proposer = ClaudeProposer(model=llm_model, client=client)
             opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample, naming=naming,
                                      judge=judge, proposer=proposer, send_samples=llm_samples)
             cands = infer_mod.infer(conn, schema, tables, opts)
@@ -171,7 +180,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(text, nl=False)
 
 
-def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> infer_mod.Naming:
+def _naming(tables, naming_file: str | None, llm_naming: bool, model: str, client=None) -> infer_mod.Naming:
     """Naming conventions from a file or from Claude, cleaned against the tables and reported."""
     if naming_file:
         import yaml
@@ -188,7 +197,7 @@ def _naming(tables, naming_file: str | None, llm_naming: bool, model: str) -> in
     elif llm_naming:
         from .judge import ClaudeNamer
         try:
-            naming = ClaudeNamer(model=model).read(tables)
+            naming = ClaudeNamer(model=model, client=client).read(tables)
         except RuntimeError as e:
             click.echo(f"infer: naming not read ({e}); no name candidates", err=True)
             return infer_mod.Naming()

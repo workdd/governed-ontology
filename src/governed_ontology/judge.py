@@ -9,6 +9,10 @@ source data to a third party by default.
 from __future__ import annotations
 
 import json
+import shutil
+import subprocess
+import tempfile
+import types
 
 from .infer import Candidate, Naming, Proposal, Verdict, describe
 from .introspect import Table
@@ -51,6 +55,68 @@ def prompt(c: Candidate, child: Table, parent: Table, samples: list[str] | None)
 NO_CREDENTIALS = "no Anthropic credentials (run `ant auth login` or set ANTHROPIC_API_KEY), not judged"
 
 
+class LLMCallError(Exception):
+    """A call through ClaudeCodeClient failed; the message says why."""
+
+
+def _sdk():
+    """The anthropic module, or stand-ins whose errors are never raised when only Claude Code is used."""
+    try:
+        import anthropic
+        return anthropic
+    except ImportError:
+        class _Never(Exception):
+            status_code = 0
+        return types.SimpleNamespace(AuthenticationError=_Never, RateLimitError=_Never, APIStatusError=_Never,
+                                     APIConnectionError=_Never, APIError=_Never)
+
+
+class ClaudeCodeClient:
+    """Calls Claude through the local Claude Code CLI (`claude -p`), with the login Claude Code already has,
+    such as a Claude subscription. It stands in for the SDK client: `beta.messages.create` with a system
+    prompt, one user message and a JSON schema. Tools, MCP servers and settings are turned off, and it runs
+    in the temp directory, so the call sees only the prompt. Meant for local development and evaluation
+    with your own Claude Code; use the SDK and an API key for anything shared or automated."""
+
+    def __init__(self, command: str = "claude", timeout: int = 600):
+        if shutil.which(command) is None:
+            raise RuntimeError(f"Claude Code CLI `{command}` not found on PATH")
+        self.command, self.timeout = command, timeout
+        self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(create=self.create))
+
+    def create(self, *, model: str, system: str, messages: list[dict], output_config: dict, **_):
+        schema = output_config["format"]["schema"]
+        cmd = [self.command, "-p", "--model", model, "--no-session-persistence", "--setting-sources", "",
+               "--strict-mcp-config", "--tools", "", "--output-format", "json",
+               "--system-prompt", system, "--json-schema", json.dumps(schema)]
+        try:
+            p = subprocess.run(cmd, input=messages[0]["content"], capture_output=True, text=True,
+                               timeout=self.timeout, cwd=tempfile.gettempdir())
+        except subprocess.TimeoutExpired as e:
+            raise LLMCallError("Claude Code timed out") from e
+        try:
+            d = json.loads(p.stdout)
+        except ValueError as e:
+            raise LLMCallError(f"Claude Code failed (exit {p.returncode}): {(p.stderr or p.stdout).strip()[:200]}") from e
+        if d.get("is_error") or d.get("subtype") != "success":
+            raise LLMCallError(f"Claude Code error: {str(d.get('result') or d.get('subtype'))[:200]}")
+        out = d.get("structured_output")
+        if out is None:
+            raise LLMCallError("Claude Code gave no structured answer")
+        used = next(iter(d.get("modelUsage") or {}), model)
+        return types.SimpleNamespace(stop_reason="end_turn", model=used,
+                                     content=[types.SimpleNamespace(type="text", text=json.dumps(out))])
+
+
+def make_client(backend: str):
+    """None for the SDK (each caller makes its own), or a ClaudeCodeClient."""
+    if backend == "sdk":
+        return None
+    if backend == "claude-code":
+        return ClaudeCodeClient()
+    raise ValueError(f"unknown LLM backend {backend!r}: use sdk or claude-code")
+
+
 class ClaudeJudge:
     """Judge with Claude through the official SDK. Needs `pip install governed-ontology[llm]`."""
 
@@ -66,7 +132,7 @@ class ClaudeJudge:
         self.effort = effort
 
     def judge(self, c: Candidate, child: Table, parent: Table, samples: list[str] | None) -> Verdict:
-        import anthropic
+        anthropic = _sdk()
 
         name = f"claude:{self.model}"
         try:
@@ -84,6 +150,8 @@ class ClaudeJudge:
             if "authentication method" not in str(e):
                 raise
             return Verdict(False, 0.0, NO_CREDENTIALS, name, True)
+        except LLMCallError as e:
+            return Verdict(False, 0.0, f"{e}, not judged", name, True)
         except anthropic.AuthenticationError:
             return Verdict(False, 0.0, NO_CREDENTIALS, name, True)
         except anthropic.RateLimitError:
@@ -185,7 +253,7 @@ class ClaudeProposer:
 
     def propose(self, child: Table, tables: dict[str, Table],
                 samples: dict[str, list[str]] | None) -> list[Proposal]:
-        import anthropic
+        anthropic = _sdk()
 
         self.calls += 1
         try:
@@ -202,6 +270,8 @@ class ClaudeProposer:
             if "authentication method" in str(e):
                 raise RuntimeError(NO_CREDENTIALS) from e
             raise
+        except LLMCallError as e:
+            raise RuntimeError(str(e)) from e
         except anthropic.APIError as e:
             raise RuntimeError(f"API error: {type(e).__name__}") from e
         if response.stop_reason in ("refusal", "max_tokens"):
@@ -285,7 +355,7 @@ class ClaudeNamer:
         self.client, self.model, self.effort = client, model, effort
 
     def read(self, tables: dict[str, Table]) -> Naming:
-        import anthropic
+        anthropic = _sdk()
 
         try:
             response = self.client.beta.messages.create(
@@ -301,6 +371,8 @@ class ClaudeNamer:
             if "authentication method" in str(e):
                 raise RuntimeError(NO_CREDENTIALS) from e
             raise
+        except LLMCallError as e:
+            raise RuntimeError(str(e)) from e
         except anthropic.APIError as e:
             raise RuntimeError(f"API error: {type(e).__name__}") from e
         if response.stop_reason in ("refusal", "max_tokens"):

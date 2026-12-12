@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **init**: `--llm-backend claude-code` runs `--llm-naming`, `--llm` and `--llm-propose` through the local `claude` CLI and its login (for example a Claude subscription), with no API key. Tools, MCP servers and settings are off for these calls.
+
 ## 0.2.2 (2026-12-12)
 
 - **api**: a connection is cut off 30 s after it opens, not only after 30 s without a byte, so clients sending one byte at a time cannot hold every slot for long ([#111](https://github.com/workdd/governed-ontology/issues/111)). Reads wait at most 10 s each.

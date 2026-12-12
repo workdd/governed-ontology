@@ -393,3 +393,51 @@ def test_spec_copies_naming():
     new = Spec.from_dict(old.to_dict())
     new.naming["aliases"]["b"] = "t"
     assert old.naming["aliases"] == {"a": "t"} and [c.label for c in diff(old, new)] == ["(naming)"]
+
+
+def _fake_claude(tmp_path, monkeypatch, reply: dict, exit_code: int = 0):
+    """A `claude` on PATH that records its arguments and stdin and prints reply as JSON."""
+    import stat
+    script = tmp_path / "claude"
+    record = f"open({str(tmp_path / 'args.json')!r}, 'w')"
+    script.write_text("#!/usr/bin/env python3\nimport json, sys\n"
+                      f"{record}.write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read()}}))\n"
+                      f"print({json.dumps(json.dumps(reply))})\nsys.exit({exit_code})\n")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{tmp_path}:{__import__('os').environ['PATH']}")
+    return tmp_path / "args.json"
+
+
+def test_claude_code_backend_judges_through_the_cli(tmp_path, monkeypatch):
+    from governed_ontology.judge import ClaudeJudge, make_client
+    args = _fake_claude(tmp_path, monkeypatch, {"subtype": "success", "is_error": False, "result": "",
+                                                "structured_output": {"related": True, "confidence": 1.4, "reason": "r"},
+                                                "modelUsage": {"claude-opus-5-5": {}}})
+    child = Table("reviews", ["id", "written_by"], ["id"], [], [])
+    parent = Table("customers", ["id"], ["id"], [], [])
+    c = Candidate("reviews", "written_by", "customers", "id", "value_only", distinct=3, contained=3)
+    v = ClaudeJudge(client=make_client("claude-code")).judge(c, child, parent, None)
+    assert (v.related, v.confidence, v.judge, v.failed) == (True, 1.0, "claude:claude-opus-5-5", False)
+    sent = json.loads(args.read_text())
+    assert "written_by" in sent["stdin"]  # the prompt goes on stdin, not the command line
+    argv = sent["argv"]
+    assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv
+    assert json.loads(argv[argv.index("--json-schema") + 1])["required"] == ["related", "confidence", "reason"]
+
+
+def test_claude_code_backend_failures_are_reported_not_raised(tmp_path, monkeypatch):
+    from governed_ontology.judge import ClaudeJudge, ClaudeNamer, make_client
+    _fake_claude(tmp_path, monkeypatch, {"subtype": "success", "is_error": True, "result": "Not logged in"}, 1)
+    c = Candidate("reviews", "written_by", "customers", "id", "value_only")
+    t = Table("reviews", ["id", "written_by"], ["id"], [], [])
+    v = ClaudeJudge(client=make_client("claude-code")).judge(c, t, t, None)
+    assert v.failed and "Not logged in" in v.reason
+    with pytest.raises(RuntimeError, match="Not logged in"):
+        ClaudeNamer(client=make_client("claude-code")).read({"reviews": t})
+
+
+def test_claude_code_backend_needs_the_cli(monkeypatch):
+    from governed_ontology.judge import make_client
+    monkeypatch.setenv("PATH", "/nonexistent")
+    with pytest.raises(RuntimeError, match="not found on PATH"):
+        make_client("claude-code")
