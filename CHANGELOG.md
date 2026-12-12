@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.2 (unreleased)
+## 0.2.2 (2026-12-12)
 
 - **api**: a connection is cut off 30 s after it opens, not only after 30 s without a byte, so clients sending one byte at a time cannot hold every slot for long ([#111](https://github.com/workdd/governed-ontology/issues/111)). Reads wait at most 10 s each.
 - **api**: `/healthz` waits at most 3 s for the database and never queues behind another health check; it answers with the last result instead.
