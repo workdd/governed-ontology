@@ -1,6 +1,6 @@
 [project]
 name = "governed-ontology"
-version = "0.2.1"
+version = "0.2.2"
 description = "Build Apache AGE graphs from relational sources with inherited permissions, row-level security, point-in-time queries and governed ontology versions."
 readme = "README.md"
 license = "Apache-2.0"
