@@ -1,0 +1,20 @@
+{
+ "db": "card_games",
+ "arm": "judge-cc",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{table}{key}"
+  ],
+  "aliases": {
+   "parent": "sets",
+   "set": "sets"
+  },
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 31,
+ "seconds": 102.1,
+ "errors": []
+}

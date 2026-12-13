@@ -41,6 +41,19 @@ On the 10 dev databases all four arms ran. Precision, recall and F1 per arm: [re
 | governed: `--llm-propose` | 0.89 | 0.93 | 68 |
 | NVIDIA Auto Ontology | 0.74 | 0.89 | 388 |
 
+### The package's own calls, through Claude Code
+
+The arms above sent the prompts through a local proxy. `naming-cc` and `judge-cc` run the same arms through the package's `ClaudeNamer` and `ClaudeJudge` with `--llm-backend claude-code`, on the 10 dev databases that are loaded.
+
+| Arm | Relations found | Same as the proxy run | LLM calls | Failed calls |
+| --- | --- | --- | --- | --- |
+| naming-cc | 68 (proxy: 69) | 68 | 10 | 0 |
+| judge-cc | 69 (proxy: 69) | 69 | 369 | 0 |
+
+The one difference is a relation in thrombosis_prediction that the naming arm found through the proxy and not through Claude Code; the judge arm found it both ways.
+
+Load and query times as a graph grows: [scale/](scale/README.md).
+
 ## Setup
 
 | | |
@@ -81,7 +94,7 @@ uv run --no-project -p 3.12 --with sentence-transformers --with torch python ben
 AO_CALL_LOG=ao_calls.jsonl uv run --no-project -p 3.12 --with httpx --with numpy python bench/auto_ontology/model_proxy.py &
 
 # 3. governed-ontology arms
-uv run --with httpx python bench/run_governed.py postgresql://postgres@127.0.0.1:5544 bench/results naming   # also: judge, propose
+uv run --with httpx python bench/run_governed.py postgresql://postgres@127.0.0.1:5544 bench/results naming   # also: judge, propose, naming-cc, judge-cc
 
 # 4. NVIDIA Auto Ontology
 git clone https://github.com/NVIDIA/auto-ontology && git -C auto-ontology checkout 3997bd8e8206c074bd41e477429b77c1c21c7e98

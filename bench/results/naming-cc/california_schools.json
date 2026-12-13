@@ -1,0 +1,16 @@
+{
+ "db": "california_schools",
+ "arm": "naming-cc",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 1,
+ "seconds": 11.6,
+ "errors": []
+}

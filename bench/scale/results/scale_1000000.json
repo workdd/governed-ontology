@@ -1,0 +1,39 @@
+{
+ "n": 1000000,
+ "indexes": false,
+ "fill_s": 9.628,
+ "source_rows": {
+  "customers": 100000,
+  "products": 1000,
+  "orders": 1000000,
+  "payments": 800000,
+  "reviews": 500000
+ },
+ "load_first_s": 107.306,
+ "created": 5701000,
+ "graph_mb": 1202.5,
+ "load_same_s": 65.495,
+ "unchanged": 5701000,
+ "load_changed_s": 67.777,
+ "changed_created": 39100,
+ "changed_closed": 39100,
+ "queries_ms": {
+  "count orders": {
+   "owner": 152.18,
+   "sales_north": 1479.84,
+   "sales_north_as_of_first": 1467.28
+  },
+  "one order's customer": {
+   "owner": 137.67,
+   "sales_north": 9614.68,
+   "sales_north_as_of_first": 9668.95
+  },
+  "customers in a region": {
+   "owner": 45.92,
+   "sales_north": 202.12,
+   "sales_north_as_of_first": 201.05
+  }
+ },
+ "prune_s": 850.853,
+ "pruned": 39100
+}

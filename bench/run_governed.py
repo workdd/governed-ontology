@@ -8,6 +8,10 @@ Arms:
 The LLM goes through an OpenAI-compatible endpoint (the same local proxy the
 auto-ontology run uses), with the prompts and schemas of governed_ontology.judge.
 
+naming-cc and judge-cc run the same arms through the package's own ClaudeNamer and
+ClaudeJudge with the claude-code backend (`--llm-backend claude-code`): the local
+`claude` CLI and its login, no proxy.
+
     python bench/run_governed.py DSN_WITHOUT_DBNAME OUT_DIR ARM [db ...]
 """
 
@@ -68,7 +72,50 @@ class ProxyProposer:
                          max(0.0, min(1.0, float(r["confidence"]))), str(r["reason"])) for r in d["relations"]]
 
 
+class CountingClient:
+    """A ClaudeCodeClient that counts calls, for the -cc arms."""
+
+    def __init__(self) -> None:
+        from governed_ontology.judge import ClaudeCodeClient
+        self.inner = ClaudeCodeClient()
+        self.calls = 0
+        self.beta = self
+        self.messages = self
+
+    def create(self, **kw):
+        self.calls += 1
+        return self.inner.create(**kw)
+
+
+def run_cc(dsn: str, name: str, arm: str) -> dict:
+    from governed_ontology.judge import ClaudeJudge, ClaudeNamer
+    client = CountingClient()
+    opts = Options()
+    if arm == "judge-cc":
+        opts.judge = ClaudeJudge(client=client)
+    t = time.time()
+    with db.connect(f"{dsn}/bird_{name}") as conn:
+        tables = introspect.read_tables(conn, "public")
+        try:
+            raw = ClaudeNamer(client=client).read(tables)
+        except RuntimeError as e:
+            return {"db": name, "arm": arm, "relations": [], "naming": None, "llm_calls": client.calls,
+                    "seconds": round(time.time() - t, 1), "errors": [f"naming failed ({e})"]}
+        opts.naming, dropped = raw.cleaned(tables)
+        opts.errors += [f"naming: dropped {d}" for d in dropped]
+        naming = opts.naming.to_dict()
+        cands = infer.infer(conn, "public", tables, opts)
+    failed = [f"{c.child}.{c.column} -> {c.parent}: {c.verdict.reason}" for c in cands
+              if c.verdict is not None and c.verdict.failed]
+    found = [{"child": c.child, "columns": list(c.columns), "parent": c.parent,
+              "parent_columns": list(c.parent_columns), "method": c.method} for c in cands if c.accepted]
+    return {"db": name, "arm": arm, "relations": found, "naming": naming, "llm_calls": client.calls,
+            "seconds": round(time.time() - t, 1), "errors": opts.errors + failed}
+
+
 def run(dsn: str, name: str, arm: str) -> dict:
+    if arm in ("naming-cc", "judge-cc"):
+        return run_cc(dsn, name, arm)
     if arm not in ("naming", "judge", "propose"):
         raise SystemExit(f"unknown arm {arm}")
     proxy = Proxy()

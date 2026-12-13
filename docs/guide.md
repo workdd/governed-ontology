@@ -160,7 +160,7 @@ Start with `--llm-naming`. Add `--llm-propose` when the schema has references th
 
 **Through Claude Code.** `--llm-backend claude-code` (or `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code`) sends the same prompts and schemas through the local `claude` CLI instead of the SDK. It uses the login Claude Code already has, such as a Claude subscription, so no API key is needed.
 - **What the call sees:** the CLI runs `claude -p` with tools, MCP servers and settings off, in the temp directory. The call sees only the prompt.
-- **Measured:** on the BIRD dev databases, naming through Claude Code found 68 relations against 69 through the proxy, and all 68 are among the proxy's.
+- **Measured:** on the BIRD dev databases, naming through Claude Code found 68 relations against 69 through the proxy, and all 68 are among the proxy's. The judge found the same 69 as the proxy, and all 369 calls succeeded ([benchmark](../bench/README.md)).
 - **Scope:** it is meant for your own local work and evaluation. For anything shared or automated, use the SDK with an API key.
 
 `--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
