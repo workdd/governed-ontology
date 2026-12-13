@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **prune**: edges into deleted vertex versions are found with one join per end against an indexed, analyzed list, instead of an `EXISTS` with an `OR` that scanned the list for every edge ([#118](https://github.com/workdd/governed-ontology/issues/118)).
 - **load**: versions are written a chunk of 5,000 rows per statement instead of one statement per row. A first load of 58,000 elements went from 28 s to 1.6 s ([#116](https://github.com/workdd/governed-ontology/issues/116)).
 - **apply** indexes the id columns the access policy looks up by default; `--no-indexes` skips them. Without them, one order's customer as an RLS reader took 1.2 s at 10,000 orders instead of 92 ms.
 
