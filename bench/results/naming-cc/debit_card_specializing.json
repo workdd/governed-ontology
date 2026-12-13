@@ -1,0 +1,61 @@
+{
+ "db": "debit_card_specializing",
+ "arm": "naming-cc",
+ "relations": [
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "gasstationid"
+   ],
+   "parent": "gasstations",
+   "parent_columns": [
+    "gasstationid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "transactions_1k",
+   "columns": [
+    "productid"
+   ],
+   "parent": "products",
+   "parent_columns": [
+    "productid"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "yearmonth",
+   "columns": [
+    "customerid"
+   ],
+   "parent": "customers",
+   "parent_columns": [
+    "customerid"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}"
+  ],
+  "aliases": {},
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 1,
+ "seconds": 6.6,
+ "errors": []
+}

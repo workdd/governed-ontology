@@ -1,0 +1,19 @@
+{
+ "db": "card_games",
+ "arm": "naming-cc",
+ "relations": [],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{table}{key}",
+   "{key}"
+  ],
+  "aliases": {
+   "set": "sets"
+  },
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 1,
+ "seconds": 267.2,
+ "errors": []
+}

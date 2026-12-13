@@ -1,0 +1,26 @@
+{
+ "db": "thrombosis_prediction",
+ "arm": "judge-cc",
+ "relations": [
+  {
+   "child": "laboratory",
+   "columns": [
+    "id"
+   ],
+   "parent": "patient",
+   "parent_columns": [
+    "id"
+   ],
+   "method": "value_only"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [],
+  "aliases": {},
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 2,
+ "seconds": 11.1,
+ "errors": []
+}

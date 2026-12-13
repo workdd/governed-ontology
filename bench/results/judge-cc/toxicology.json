@@ -1,0 +1,51 @@
+{
+ "db": "toxicology",
+ "arm": "judge-cc",
+ "relations": [
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "atom_id2"
+   ],
+   "parent": "atom",
+   "parent_columns": [
+    "atom_id"
+   ],
+   "method": "name_rule"
+  },
+  {
+   "child": "connected",
+   "columns": [
+    "bond_id"
+   ],
+   "parent": "bond",
+   "parent_columns": [
+    "bond_id"
+   ],
+   "method": "name_rule"
+  }
+ ],
+ "naming": {
+  "table_prefixes": [],
+  "column_patterns": [
+   "{key}",
+   "{key}2"
+  ],
+  "aliases": {},
+  "by": "llm:claude-opus-5-5"
+ },
+ "llm_calls": 1,
+ "seconds": 638.5,
+ "errors": []
+}
