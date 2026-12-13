@@ -243,7 +243,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
-| `apply` | Create labels and apply the policy of the newest certified version. `--indexes` indexes the id columns the policy looks up; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
+| `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `prune` | Delete versions whose valid time ended before `--before`, and edges into them; open versions stay. Counts only, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |

@@ -143,14 +143,70 @@ def _open_versions(conn: psycopg.Connection, graph: str, label: Label,
     return out
 
 
-def _close(conn: psycopg.Connection, graph: str, label: str, gid: str, props: dict, at: str,
-           now: str) -> None:
-    """End a version at valid time at; now is the wall-clock time of the load that closes it."""
-    props = dict(props, _valid_to=at, _closed_at=now)
-    conn.execute(
-        f"UPDATE {qi(graph)}.{qi(label)} SET properties = %s::ag_catalog.agtype WHERE id = %s::ag_catalog.graphid",
-        (db.dumps(props), gid),
-    )
+CHUNK = 5000  # rows per statement when writing versions
+
+
+class _Writes:
+    """The writes of one label, sent a chunk at a time instead of one statement per row.
+
+    Nothing in a load reads a label after it starts writing it, so writes can wait until flush().
+    """
+
+    def __init__(self, conn: psycopg.Connection, graph: str, label: str, edge: bool):
+        self.conn, self.table, self.edge = conn, f"{qi(graph)}.{qi(label)}", edge
+        self.closes: list[tuple[str, str]] = []
+        self.vertices: list[tuple[str, str]] = []  # key, properties
+        self.edges: list[tuple[str, str, str]] = []  # start, end, properties
+
+    def close(self, gid: str, props: dict, at: str, now: str) -> None:
+        """End a version at valid time at; now is the wall-clock time of the load that closes it."""
+        self.closes.append((gid, db.dumps(dict(props, _valid_to=at, _closed_at=now))))
+        if len(self.closes) >= CHUNK:
+            self._flush_closes()
+
+    def add_vertex(self, key: str, props: dict) -> None:
+        self.vertices.append((key, db.dumps(props)))
+
+    def add_edge(self, start: str, end: str, props: dict) -> None:
+        self.edges.append((start, end, db.dumps(props)))
+        if len(self.edges) >= CHUNK:
+            self._flush_edges()
+
+    def _flush_closes(self) -> None:
+        if self.closes:
+            gids, props = map(list, zip(*self.closes))
+            self.conn.execute(
+                f"UPDATE {self.table} AS x SET properties = v.p::ag_catalog.agtype "
+                "FROM unnest(%s::text[], %s::text[]) AS v(id, p) "
+                "WHERE x.id OPERATOR(ag_catalog.=) v.id::ag_catalog.graphid", (gids, props))
+            self.closes = []
+
+    def _flush_edges(self) -> None:
+        if self.edges:
+            starts, ends, props = map(list, zip(*self.edges))
+            self.conn.execute(
+                f"INSERT INTO {self.table} (start_id, end_id, properties) "
+                "SELECT s::ag_catalog.graphid, e::ag_catalog.graphid, p::ag_catalog.agtype "
+                "FROM unnest(%s::text[], %s::text[], %s::text[]) AS v(s, e, p)", (starts, ends, props))
+            self.edges = []
+
+    def flush(self) -> dict[str, str]:
+        """Write what is pending; returns key -> id of the vertices inserted."""
+        self._flush_closes()
+        self._flush_edges()
+        made: dict[str, str] = {}
+        for i in range(0, len(self.vertices), CHUNK):
+            chunk = self.vertices[i:i + CHUNK]
+            rows = self.conn.execute(
+                f"INSERT INTO {self.table} (properties) SELECT p::ag_catalog.agtype FROM unnest(%s::text[]) AS v(p) "
+                "RETURNING id::text, ag_catalog.agtype_access_operator(properties, '\"_key\"'::ag_catalog.agtype)::text",
+                ([p for _, p in chunk],)).fetchall()
+            for gid, key in rows:
+                made[key] = gid  # agtype strings cast to text come out unquoted
+        if len(made) != len(self.vertices):
+            raise RuntimeError(f"{self.table}: inserted {len(made)} vertices for {len(self.vertices)} keys")
+        self.vertices = []
+        return made
 
 
 def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
@@ -200,6 +256,8 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         for label in spec.vertices():
             ended_v: dict[str, datetime] = {}
             open_v = _open_versions(graph_conn, g, label, ended_v)
+            writes = _Writes(graph_conn, g, label.name, edge=False)
+            new_starts: dict[str, datetime] = {}
             seen: set[str] = set()
             ids: dict[str, str] = {}
             alts = alt_keys.get(label.name, set())
@@ -222,20 +280,18 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     stats.bump("valid_from_fallback", label.name)
                 start = _start(stats, label.name, wanted, old[1] if old else None, as_of, floor=ended_v.get(k))
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], start.isoformat(), now)
+                    writes.close(old[0], old[1], start.isoformat(), now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=start.isoformat(), _loaded_at=now)
-                (gid,) = graph_conn.execute(
-                    f"INSERT INTO {qi(g)}.{qi(label.name)} (properties) VALUES (%s::ag_catalog.agtype) RETURNING id",
-                    (db.dumps(props),),
-                ).fetchone()
-                ids[k] = str(gid)
-                starts[str(gid)] = start
+                writes.add_vertex(k, dict(payload, _key=k, _valid_from=start.isoformat(), _loaded_at=now))
+                new_starts[k] = start
                 stats.bump("created", label.name)
             for k, (gid, props, _, _) in open_v.items():
                 if k not in seen:
-                    _close(graph_conn, g, label.name, gid, props, at, now)
+                    writes.close(gid, props, at, now)
                     stats.bump("closed", label.name)
+            for k, gid in writes.flush().items():
+                ids[k] = gid
+                starts[gid] = new_starts[k]
             current[label.name] = ids
             for alt in alts:
                 index: dict[str, str] = {}
@@ -252,6 +308,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         for label in spec.edges():
             ended_e: dict[str, datetime] = {}
             open_e = _open_versions(graph_conn, g, label, ended_e)
+            writes = _Writes(graph_conn, g, label.name, edge=True)
             seen = set()
             counts: dict[str, int] = {}
             for row in _source_rows(source_conn, spec.schema, label):
@@ -298,19 +355,15 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                     begin = _start(stats, label.name, wanted, old[1] if old else None, as_of,
                                    count=bool(label.valid_from), floor=ended_e.get(k))
                 if old:
-                    _close(graph_conn, g, label.name, old[0], old[1], begin.isoformat(), now)
+                    writes.close(old[0], old[1], begin.isoformat(), now)
                     stats.bump("closed", label.name)
-                props = dict(payload, _key=k, _valid_from=begin.isoformat(), _loaded_at=now)
-                graph_conn.execute(
-                    f"INSERT INTO {qi(g)}.{qi(label.name)} (start_id, end_id, properties) "
-                    "VALUES (%s::ag_catalog.graphid, %s::ag_catalog.graphid, %s::ag_catalog.agtype)",
-                    (start, end, db.dumps(props)),
-                )
+                writes.add_edge(start, end, dict(payload, _key=k, _valid_from=begin.isoformat(), _loaded_at=now))
                 stats.bump("created", label.name)
             for k, (gid, props, _, _) in open_e.items():
                 if k not in seen:
-                    _close(graph_conn, g, label.name, gid, props, at, now)
+                    writes.close(gid, props, at, now)
                     stats.bump("closed", label.name)
+            writes.flush()
 
         # labels the spec no longer lists: their open versions end at this load; history stays
         for name, kind in graph_conn.execute(
@@ -320,9 +373,11 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             if name in spec.labels:
                 continue
             gone = Label(name=name, kind="edge" if kind == "e" else "vertex", table="")
+            writes = _Writes(graph_conn, g, name, edge=gone.is_edge)
             for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
-                _close(graph_conn, g, name, gid, props, at, now)
+                writes.close(gid, props, at, now)
                 stats.bump("retired", name)
+            writes.flush()
 
         graph_conn.execute(
             "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",

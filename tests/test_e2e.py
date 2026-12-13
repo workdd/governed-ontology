@@ -555,3 +555,22 @@ def test_renamed_from_refuses_when_both_names_exist(loaded):
     v2.labels.pop("Payments"), v2.labels.pop("PAYMENTS_ORDER")
     with pytest.raises(ValueError, match="has both Payments and Products"):
         apply_spec(conn, v2)
+
+
+def test_loads_in_small_chunks_match_one_statement_per_chunk(database, monkeypatch):
+    """Chunk boundaries inside a label change nothing: versions, ids and edges come out the same."""
+    monkeypatch.setattr(loader, "CHUNK", 2)
+    with db.connect(database) as conn:
+        roles(conn)
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        first = loader.load(conn, conn, spec, T1)
+        assert first.created["Customers"] == 3 and first.created["ORDERS_CUSTOMER"] == 3
+        conn.execute("UPDATE shop.customers SET name = name || '!' ")
+        conn.execute("DELETE FROM shop.reviews WHERE id IN (1, 2, 3)")
+        again = loader.load(conn, conn, spec, T2)
+        assert again.closed["Customers"] == 3 and again.created["Customers"] == 3
+        assert again.closed["ORDERS_CUSTOMER"] == 3 and again.created["ORDERS_CUSTOMER"] == 3  # moved with the ends
+        assert names(conn, "sales_north", BETWEEN) == ["Ada", "Cyd"]
+        assert names(conn, "sales_north") == ["Ada!", "Cyd!"]
+        assert len(ids(conn, "sales_north", "shopgraph", "MATCH (o)-[e:ORDERS_CUSTOMER]->(c) RETURN e")) == 2

@@ -313,8 +313,9 @@ def status(dsn: str, graph: str) -> None:
 @main.command()
 @DSN
 @click.option("--graph", required=True)
-@click.option("--indexes", is_flag=True,
-              help="Also index id, start_id and end_id of every label, which the access policy looks up.")
+@click.option("--indexes/--no-indexes", default=True, show_default=True,
+              help="Index id, start_id and end_id of every label, which the access policy looks up. Without "
+                   "them a reader's query scans every row the policy checks (bench/scale).")
 @click.option("--reapply", is_flag=True,
               help="If the newest certified version is already applied, apply its policy again with this "
                    "release's SQL (after an upgrade); no new apply_log row.")
@@ -328,7 +329,9 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
         try:
             spec = governance.certified_to_apply(conn, graph)
         except governance.GovernanceError as e:
-            if not ((indexes or reapply) and "already applied" in str(e)):
+            # --indexes given on its own adds indexes to the applied version; the default does not
+            asked = click.get_current_context().get_parameter_source("indexes") == click.core.ParameterSource.COMMANDLINE
+            if not (((indexes and asked) or reapply) and "already applied" in str(e)):
                 raise click.ClickException(str(e)) from e
             # nothing new to apply: the applied version again, no new apply_log row
             spec = governance.applied_spec(conn, graph)
