@@ -44,17 +44,28 @@ def prune(conn: psycopg.Connection, graph: str, before: datetime, apply: bool = 
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
         conn.execute("CREATE TEMP TABLE governed_ontology_pruned (id ag_catalog.graphid) ON COMMIT DROP")
         labels = _labels(conn, graph)
+        pruned_vertices = False
+        analyzed = False
         for name, edge in labels:
             t = f"{qi(graph)}.{qi(name)}"
+            if edge and pruned_vertices and not analyzed:
+                conn.execute("CREATE INDEX ON governed_ontology_pruned (id)")
+                conn.execute("ANALYZE governed_ontology_pruned")  # temp tables get no statistics on their own
+                analyzed = True
             if edge:
-                n = conn.execute(
-                    f"DELETE FROM {t} e WHERE ({ended}) OR EXISTS (SELECT 1 FROM governed_ontology_pruned p "
-                    "WHERE p.id OPERATOR(ag_catalog.=) e.start_id OR p.id OPERATOR(ag_catalog.=) e.end_id)",
-                    (before,)).rowcount
+                n = conn.execute(f"DELETE FROM {t} WHERE {ended}", (before,)).rowcount
+                if pruned_vertices:
+                    # one join per end, not an OR inside EXISTS: an OR makes every edge scan the deleted ids
+                    for end in ("start_id", "end_id"):
+                        n += conn.execute(
+                            f"DELETE FROM {t} e USING governed_ontology_pruned p "
+                            f"WHERE e.{end} OPERATOR(ag_catalog.=) p.id").rowcount
             else:
                 n = conn.execute(
                     f"WITH d AS (DELETE FROM {t} WHERE {ended} RETURNING id) "
                     "INSERT INTO governed_ontology_pruned SELECT id FROM d", (before,)).rowcount
+            if not edge and n:
+                pruned_vertices = True
             if n:
                 counts[name] = n
         if apply:
