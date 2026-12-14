@@ -574,3 +574,18 @@ def test_loads_in_small_chunks_match_one_statement_per_chunk(database, monkeypat
         assert names(conn, "sales_north", BETWEEN) == ["Ada", "Cyd"]
         assert names(conn, "sales_north") == ["Ada!", "Cyd!"]
         assert len(ids(conn, "sales_north", "shopgraph", "MATCH (o)-[e:ORDERS_CUSTOMER]->(c) RETURN e")) == 2
+
+
+def test_a_jsonb_column_loads_as_structure_and_reloads_unchanged(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        conn.execute("ALTER TABLE shop.customers ADD COLUMN tags jsonb")
+        conn.execute("""UPDATE shop.customers SET tags = '{"tier": "gold", "seen": [1, 2]}'""")
+        spec, _ = drafted(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        assert "tags" in spec.labels["Customers"].properties
+        rows = db.cypher(conn, "shopgraph", "MATCH (c:Customers) RETURN c.tags.seen[1]", ["x"])
+        assert {str(r[0]) for r in rows} == {"2"}  # a list, not the repr string
+        stats = loader.load(conn, conn, spec, T2)
+        assert stats.created == {} and stats.closed == {}
