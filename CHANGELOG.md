@@ -2,11 +2,12 @@
 
 ## Unreleased
 
+## 0.2.3 (2026-12-14)
+
 - **load**: jsonb lists and objects are stored as agtype lists and maps, so `c.tags.seen[1]` works; they were stored as their Python repr string before.
-- **prune**: edges into deleted vertex versions are found with one join per end against an indexed, analyzed list, instead of an `EXISTS` with an `OR` that scanned the list for every edge ([#118](https://github.com/workdd/governed-ontology/issues/118)).
+- **prune**: edges into deleted vertex versions are found with one join per end against an indexed, analyzed list, instead of an `EXISTS` with an `OR` that scanned the list for every edge. At 1,000,000 orders it went from 920 s to 2.5 s ([#118](https://github.com/workdd/governed-ontology/issues/118)).
 - **load**: versions are written a chunk of 5,000 rows per statement instead of one statement per row. A first load of 58,000 elements went from 28 s to 1.6 s ([#116](https://github.com/workdd/governed-ontology/issues/116)).
 - **apply** indexes the id columns the access policy looks up by default; `--no-indexes` skips them. Without them, one order's customer as an RLS reader took 1.2 s at 10,000 orders instead of 92 ms.
-
 - **init**: `--llm-backend claude-code` runs `--llm-naming`, `--llm` and `--llm-propose` through the local `claude` CLI and its login (for example a Claude subscription), with no API key. Tools, MCP servers and settings are off for these calls.
 
 ## 0.2.2 (2026-12-12)
