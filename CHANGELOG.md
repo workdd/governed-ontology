@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-18)
 
 - **Meaning and terms**: a label can carry `meaning` (a description, synonyms and a description per property), and a spec can define `terms`: business terms and metrics with a definition, an expression for agents to adapt (never run by the server) and the labels they read. `init --llm-describe` drafts both, from column comments first; with `--from-spec` it fills only empty slots and keeps reviewed text. `diff` reports them, and a term whose labels shrink is marked as widening access. The database hands them out by role: `labels` adds the meaning of labels the role can read, and the new `terms` tool and `GET /v1/terms` list only terms whose labels it can all read. A term that names a label outside its own `labels` is refused, so a hidden label's name cannot reach a role through a term. Run `governed-ontology ontology install` again to add the `terms` functions.
 
