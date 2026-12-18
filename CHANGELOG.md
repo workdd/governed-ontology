@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-18)
 
 - **quickstart**: one command from a source schema to a graph an agent can query. It drafts the spec, proposes it, approves version 1 as a separate approver role (`GRAPH_approver`, created and granted to you, or `--approver`), applies, loads, and prints a `claude mcp add` command that connects as a reader role. The two-person rule still holds: the proposer and the approver are different roles.
 
