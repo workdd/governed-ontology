@@ -8,13 +8,15 @@
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
+**通过 MCP 把 AI 代理连接到 PostgreSQL，代理只能看到其数据库角色可读的内容。** 一条命令 `governed-ontology quickstart` 就把模式变成带有描述和业务术语、已审批并已加载的图，并输出 `claude mcp add` 命令。
+
 **从关系型数据库在 [Apache AGE](https://age.apache.org/) 或不带扩展的普通 PostgreSQL 上构建本体图谱，并对其进行治理：** 每个节点谁可以看到，图谱在任意日期是什么样子，每次变更由谁批准。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 
 **[在线演示](https://workdd.github.io/governed-ontology/)**：在仪表盘中查看访问权限和时间场景，由 CI 在真实的 PostgreSQL 上生成。
 
-**状态：alpha (0.2)。** 已在 PostgreSQL 16 与 AGE 1.6.0 上测试。读者角色无论用哪种 Cypher 形式都无法读取隐藏的行、边或路径，也无法通过报错推断隐藏的值。但 PostgreSQL 向所有角色公开的目录元数据仍然可见：大致行数、标签名、策略内容和角色名。超级用户、表的所有者以及 `vle_roles` 中的角色被信任可查看整个图谱。`init` 的 LLM 选项仍处于实验阶段。详见[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)；如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
+**状态：alpha (0.7)。** 已在 PostgreSQL 16 与 AGE 1.6.0 上测试。读者角色无论用哪种 Cypher 形式都无法读取隐藏的行、边或路径，也无法通过报错推断隐藏的值。但 PostgreSQL 向所有角色公开的目录元数据仍然可见：大致行数、标签名、策略内容和角色名。超级用户、表的所有者以及 `vle_roles` 中的角色被信任可查看整个图谱。`init` 的 LLM 选项仍处于实验阶段。详见[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)；如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。在这一映射之上，它还保存标签的含义以及基于标签定义的业务术语：由 LLM 起草，与规格的其他部分一起审批；每个角色只能拿到自己可读标签的含义。类层次、公理等本体约束不在建模范围内。
 
@@ -52,7 +54,7 @@ governed-ontology 生成策略封住前两条路径，收回第三条路径背�
 在自己的数据库上，一条命令就能把模式变成代理可以查询的图：
 
 ```bash
-pip install 'governed-ontology[mcp]'
+pip install governed-ontology
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude
 governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgraph
 ```
@@ -62,7 +64,7 @@ governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgr
 供他人使用的图，请逐步执行：
 
 ```bash
-pip install governed-ontology                 # 需要 MCP 服务器时用 'governed-ontology[mcp]'
+pip install governed-ontology
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
 export ONTOLOGY_DSN=postgresql://...          # 图谱所在的 PostgreSQL（有无 AGE 均可）

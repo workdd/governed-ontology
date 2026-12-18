@@ -430,7 +430,7 @@ Each scenario runs one query side by side; each column draws what that role, at 
 `governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
 
 ```bash
-pip install "governed-ontology[mcp]"
+pip install governed-ontology
 
 # Claude Code
 claude mcp add shopgraph -e ONTOLOGY_DSN="postgresql://nina:secret@localhost:5432/app" \

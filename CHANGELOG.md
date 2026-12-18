@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **MCP Registry**: listed as `io.github.workdd/governed-ontology`. `server.json` describes how a client runs it (`uvx governed-ontology mcp --graph G` with `ONTOLOGY_DSN`), and each release publishes it to the registry from GitHub Actions after the PyPI upload.
+- **mcp is a dependency**: `pip install governed-ontology` is enough for `governed-ontology mcp`; the `mcp` extra still installs and adds nothing.
+- **README** leads with what the tool gives an agent: MCP access to PostgreSQL limited to what the database role may read.
+
 ## 0.7.1 (2026-12-18)
 
 - **describe**: Claude gets, for each label, the words its description must not use (other labels and their tables), so a label is no longer left undescribed because a sentence said "orders". Terms are asked to name a label only when they read it, and their expressions come as openCypher on AGE and as SQL on the plain PostgreSQL store. On the shop example every label is now described, and every drafted expression runs.
