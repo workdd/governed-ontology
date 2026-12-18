@@ -1,0 +1,94 @@
+# Reviewed spec for the notes example: the `init --infer` draft plus the access decisions.
+#   Note:    a team's note is seen by that team's members; a note without a team by every member
+#   Passage: a retrieval chunk takes its note's access through PASSAGE_NOTE (row_acl.from)
+graph: notegraph
+version: 1
+source:
+  schema: notes
+governance:
+  approvers:
+  - ontology_owner
+  min_approvals: 1
+policy:
+  vle_roles:
+  - graph_admin
+naming:
+  table_prefixes: []
+  column_patterns:
+  - '{table}_id'
+  aliases: {}
+  by: file
+labels:
+  Note:
+    kind: vertex
+    source:
+      table: note
+      key:
+      - id
+      valid_from: updated_at
+    properties:
+    - id
+    - team
+    - title
+    - updated_at
+    readers:
+    - member
+    row_acl:
+      column: team
+      role: team_{value}
+      if_missing: readers
+  Passage:
+    kind: vertex
+    source:
+      table: passage
+      key:
+      - id
+    properties:
+    - id
+    - note_id
+    - position
+    - body
+    readers:
+    - member
+    row_acl:
+      from: PASSAGE_NOTE
+  Team:
+    kind: vertex
+    source:
+      table: team
+      key:
+      - slug
+    properties:
+    - slug
+    - name
+    readers:
+    - member
+  NOTE_TEAM:
+    kind: edge
+    source:
+      table: note
+      from: Note
+      to: Team
+      from_columns:
+      - id
+      to_columns:
+      - team
+    readers:
+    - member
+  PASSAGE_NOTE:
+    kind: edge
+    source:
+      table: passage
+      from: Passage
+      to: Note
+      from_columns:
+      - id
+      to_columns:
+      - note_id
+    readers:
+    - member
+    inferred:
+      method: name_rule
+      inclusion: 1.0
+      values_checked: 4
+      pattern: '{table}_id'

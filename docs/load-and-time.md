@@ -6,10 +6,10 @@
 
 ```mermaid
 flowchart LR
-  src[("원본 DB<br>shop.customers 등")] -- "load: 전체 행 읽기" --> cmp["열린 버전과 비교"]
-  g[("AGE 그래프<br>라벨 테이블")] -- "열린 버전 읽기" --> cmp
-  cmp -- "바뀐 행: 닫고 새로 열기" --> g
-  cmp -- "적재 기록 한 줄" --> log[("governed_ontology.load_log")]
+  src[("원본 DB<br>shop.customers 등")] -- "load: 전체 행 읽기" --> diffstep["열린 버전과 비교"]
+  g[("AGE 그래프<br>라벨 테이블")] -- "열린 버전 읽기" --> diffstep
+  diffstep -- "바뀐 행: 닫고 새로 열기" --> g
+  diffstep -- "적재 기록 한 줄" --> log[("governed_ontology.load_log")]
   r["읽기 역할<br>as_of, known_at 설정"] -- "Cypher" --> g
 ```
 
