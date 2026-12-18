@@ -538,12 +538,9 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, gr
                    "then run quickstart again with another --graph", err=True)
         return
     as_reader = _with_role(dsn, readers[0])
-    from importlib.util import find_spec  # not import: the MCP SDK binds the process's stdio when imported
-    install_hint = "" if find_spec("mcp") else "pip install 'governed-ontology[mcp]'\n"
     click.echo(
         f"\n{graph} is ready. Readers: {', '.join(readers)}.\n"
         f"Connect an agent as one of them; it sees only what that role may read:\n\n"
-        f"{install_hint}"
         f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}\n\n"
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
         f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "

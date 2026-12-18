@@ -1,5 +1,7 @@
 # governed-ontology
 
+<!-- mcp-name: io.github.workdd/governed-ontology -->
+
 **English** | [한국어](https://github.com/workdd/governed-ontology/blob/main/README.ko.md) | [简体中文](https://github.com/workdd/governed-ontology/blob/main/README.zh-CN.md)
 
 [![test](https://github.com/workdd/governed-ontology/actions/workflows/test.yml/badge.svg)](https://github.com/workdd/governed-ontology/actions/workflows/test.yml)
@@ -8,13 +10,15 @@
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
+**Connect AI agents to your PostgreSQL through MCP, and they see only what their database role may read.** One command, `governed-ontology quickstart`, turns a schema into a graph with descriptions and business terms, approved and loaded, and prints the `claude mcp add` line.
+
 **Build an ontology graph from your relational database, on [Apache AGE](https://age.apache.org/) or on plain PostgreSQL with no extension, and govern it:** who may see each node, what the graph looked like on any date, and who approved each change.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 
 **[Live demo](https://workdd.github.io/governed-ontology/)**: the access and time scenarios in the dashboard, built from a real PostgreSQL by CI.
 
-**Status: alpha (0.2).** Tested on PostgreSQL 16 with AGE 1.6.0. Reader roles cannot reach hidden rows, edges or paths through any Cypher shape, nor learn a hidden value from an error. They can still see catalog metadata that PostgreSQL shows to every role: approximate row counts, label names, policy text and role names. Superusers, table owners and roles in `vle_roles` are trusted with the whole graph. The LLM options of `init` are experimental. Details: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).
+**Status: alpha (0.7).** Tested on PostgreSQL 16 with AGE 1.6.0. Reader roles cannot reach hidden rows, edges or paths through any Cypher shape, nor learn a hidden value from an error. They can still see catalog metadata that PostgreSQL shows to every role: approximate row counts, label names, policy text and role names. Superusers, table owners and roles in `vle_roles` are trusted with the whole graph. The LLM options of `init` are experimental. Details: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. On top of that mapping it keeps what labels mean and the business terms defined on them, drafted by an LLM and approved like the rest of the spec; each role gets only the meaning of labels it can read. It does not model ontological constraints such as class hierarchies or axioms.
 
@@ -52,7 +56,7 @@ governed-ontology generates the policies that close the first two, revokes the f
 On your own database, one command takes a schema to a graph an agent can query:
 
 ```bash
-pip install 'governed-ontology[mcp]'
+pip install governed-ontology
 ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
 governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgraph
 ```
@@ -62,7 +66,7 @@ It drafts the spec from the schema and its grants, approves version 1 as a separ
 Each step on its own, for a graph others will use:
 
 ```bash
-pip install governed-ontology                 # 'governed-ontology[mcp]' for the MCP server
+pip install governed-ontology
 ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
 export ONTOLOGY_DSN=postgresql://...          # where the graph lives: PostgreSQL with AGE, or without it

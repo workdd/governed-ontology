@@ -17,11 +17,11 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Database",
 ]
-dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8", "anthropic>=1.0"]
+dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8", "anthropic>=1.0", "mcp>=2"]
 
 [project.optional-dependencies]
 llm = []  # kept so `governed-ontology[llm]` still installs; anthropic is a dependency now
-mcp = ["mcp>=2"]
+mcp = []  # kept so `governed-ontology[mcp]` still installs; mcp is a dependency now
 
 [project.urls]
 Homepage = "https://github.com/workdd/governed-ontology"

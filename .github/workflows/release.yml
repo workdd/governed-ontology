@@ -46,3 +46,32 @@ jobs:
           docker build -t "ghcr.io/workdd/governed-ontology:$v" -t ghcr.io/workdd/governed-ontology:latest .
           docker push "ghcr.io/workdd/governed-ontology:$v"
           docker push ghcr.io/workdd/governed-ontology:latest
+  mcp-registry:
+    # Lists this release in the official MCP Registry. The registry checks the `mcp-name:` line in the
+    # PyPI README, so it runs after the PyPI upload; GitHub OIDC proves the io.github.workdd namespace.
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.36
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version from the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          jq --arg v "$v" '.version = $v | .packages[0].version = $v' server.json > server.tmp && mv server.tmp server.json
+      - name: Wait for the release on PyPI
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          for i in $(seq 1 30); do
+            curl -sf "https://pypi.org/pypi/governed-ontology/$v/json" >/dev/null && exit 0
+            sleep 20
+          done
+          echo "governed-ontology $v is not on PyPI" >&2; exit 1
+      - name: Install mcp-publisher
+        run: |
+          curl -sfL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
