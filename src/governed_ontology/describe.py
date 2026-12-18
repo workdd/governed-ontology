@@ -176,7 +176,10 @@ LABELS_SYSTEM = (
     "For each label listed, write a one-sentence description of what one vertex or edge stands for, up to "
     "five synonyms a business user might say instead, and a short description of each property. "
     "Describe meaning, not storage: say what a value means, not its type. Use only what the names, types, "
-    "keys, comments and example values show; leave a description empty rather than guess."
+    "keys, comments and example values show; leave a description empty rather than guess. "
+    "A label may list words to avoid: they name other labels that some readers of this label may not see. "
+    "Do not use them anywhere in that label's text, in any case or as common nouns; say it another way "
+    "(for example 'a person who buys' rather than 'a person who places orders')."
 )
 
 LABELS_SCHEMA = {
@@ -214,6 +217,8 @@ TERMS_SYSTEM = (
     "such as monthly revenue or active customer. For each: a key (a lowercase identifier), the name people say, "
     "a one-sentence definition, an expression over the label properties when it is a metric (empty otherwise), "
     "the labels it reads, and synonyms. List in labels every label the definition or expression uses. "
+    "Name a label or its table, even as a common noun such as 'orders', only when the term reads it: every "
+    "label named is added to labels, and the term is then shown only to roles that can read all of them. "
     "Propose only terms the labels support; do not repeat the existing terms. Return an empty list if none fit."
 )
 
@@ -250,10 +255,30 @@ def _label_line(l: Label) -> str:
     return line
 
 
+def _avoid(l: Label, spec: Spec) -> list[str]:
+    """Words l's meaning may not use: the names of other labels, and the tables that name them."""
+    allowed = meaning_may_name(l)
+    vertex_tables = {v.table for v in spec.labels.values() if not v.is_edge}
+    own_tables = {spec.labels[n].table for n in allowed if n in spec.labels}
+    words = set()
+    for o in spec.labels.values():
+        if o.name in allowed:
+            continue
+        words.add(o.name)
+        if (not o.is_edge or o.table not in vertex_tables) and o.table not in own_tables:
+            words.add(o.table)
+    return sorted(words)
+
+
 def labels_prompt(prompt_tables: list[Table], spec: Spec, samples: dict[str, dict[str, list[str]]] | None) -> str:
     shown = {t.name for t in prompt_tables}
+    lines = []
+    for l in spec.labels.values():
+        if l.table in shown:
+            avoid = _avoid(l, spec)
+            lines.append(_label_line(l) + (f"; avoid: {', '.join(avoid)}" if avoid else ""))
     parts = ["Tables:\n" + "\n".join(catalog_entry(t) for t in prompt_tables),
-             "Labels to describe:\n" + "\n".join(_label_line(l) for l in spec.labels.values() if l.table in shown)]
+             "Labels to describe:\n" + "\n".join(lines)]
     if samples:
         lines = [f"  {t}.{c}: {', '.join(v)}" for t, cols in samples.items() for c, v in sorted(cols.items()) if v]
         if lines:
@@ -263,7 +288,14 @@ def labels_prompt(prompt_tables: list[Table], spec: Spec, samples: dict[str, dic
 
 def terms_prompt(spec: Spec, existing: list[str], labels: list[str] | None) -> str:
     chosen = [spec.labels[n] for n in labels] if labels else list(spec.labels.values())
-    parts = ["Labels:\n" + "\n".join(_label_line(l) for l in chosen)]
+    if spec.store == "postgres":
+        lang = ("Write expr as PostgreSQL SQL over the label tables: schema " + spec.graph + ", one table per "
+                "label named after it, properties in a jsonb column, such as "
+                "SELECT sum((properties->>'quantity')::numeric) FROM " + spec.graph + ".\"Orders\".")
+    else:
+        lang = ("Write expr as an openCypher query over the labels, such as "
+                "MATCH (o:Orders) RETURN sum(o.quantity).")
+    parts = [lang, "Labels:\n" + "\n".join(_label_line(l) for l in chosen)]
     if existing:
         parts.append("Existing terms (do not repeat):\n" + "\n".join(f"- {e}" for e in existing))
     return "\n\n".join(parts)
