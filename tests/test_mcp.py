@@ -9,6 +9,7 @@ from test_e2e import T1, T2, drafted, roles
 from governed_ontology import db, governance, loader
 from governed_ontology.cli import apply_spec
 from governed_ontology.mcp_server import _WRITE, ToolError, Tools, _strip_comments, build
+from governed_ontology.spec import Meaning, Term
 
 
 def test_write_clauses_are_found_outside_strings_and_comments():
@@ -135,7 +136,7 @@ def test_mcp_server_lists_tools_without_approve(served):
         return sorted(t.name for t in await server.list_tools())
 
     assert asyncio.run(names_of(build(served["nina"], "shopgraph"))) == [
-        "diff", "labels", "query", "spec", "versions", "whoami"]
+        "diff", "labels", "query", "spec", "terms", "versions", "whoami"]
     with_propose = asyncio.run(names_of(build(served["admin"], "shopgraph", allow_propose=True)))
     assert "propose" in with_propose and "approve" not in with_propose and "apply" not in with_propose
 
@@ -173,3 +174,42 @@ def test_stdio_end_to_end(served):
     text = " ".join(c.text for c in ok.content)
     assert not ok.is_error and "Ada" in text and "Cyd" in text and "Ada L." not in text
     assert denied.is_error and "permission denied" in " ".join(c.text for c in denied.content)
+
+
+def check_meaning_follows_grants(served):
+    """Apply a v2 with meaning and terms; nina (sales) gets only what her labels allow."""
+    with db.connect(served["admin"]) as conn:
+        spec = governance.applied_spec(conn, "shopgraph")
+        spec.version += 1
+        spec.labels["Customers"].meaning = Meaning(description="people who buy", synonyms=["clients"],
+                                                   properties={"name": "full name"})
+        spec.labels["Payments"].meaning = Meaning(description="money received")
+        spec.terms = {
+            "order_count": Term("order_count", "Order count", "number of Orders", ["Orders"], expr="count(*)"),
+            "paid_orders": Term("paid_orders", "Paid orders", "Orders with a Payments row", ["Orders", "Payments"]),
+        }
+        spec.validate()
+        governance.propose(conn, spec)
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE reviewer")
+            governance.approve(conn, spec.graph, spec.version)
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+
+    nina = Tools(served["nina"], "shopgraph")
+    labels = {l["label"]: l for l in nina.labels()}
+    assert labels["Customers"]["description"] == "people who buy"
+    assert labels["Customers"]["synonyms"] == ["clients"]
+    assert labels["Customers"]["property_descriptions"] == {"name": "full name"}
+    assert "Payments" not in labels and "description" not in labels["Orders"]
+    assert nina.terms() == [{"term": "order_count", "name": "Order count", "definition": "number of Orders",
+                             "expr": "count(*)", "labels": ["Orders"]}]
+    with db.connect(served["admin"]) as conn:
+        conn.execute('REVOKE SELECT ON shopgraph."Orders" FROM sales')
+    assert nina.terms() == []
+    return nina
+
+
+@pytest.mark.integration
+def test_terms_and_meaning_follow_label_grants(served):
+    check_meaning_follows_grants(served)

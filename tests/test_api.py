@@ -8,6 +8,7 @@ import urllib.request
 import pytest
 from test_mcp import served  # noqa: F401  (fixture)
 
+from governed_ontology import db
 from governed_ontology.api import is_loopback, openapi, serve
 
 TOKEN = "t0ken-for-tests-only"
@@ -134,5 +135,21 @@ def test_a_slow_client_is_cut_off_at_the_request_deadline(served, monkeypatch): 
             assert closed
         assert time.monotonic() - began < 4  # the deadline, not one read timeout per byte
         assert call("/healthz")[0] == 200  # the server still answers
+    finally:
+        server.shutdown()
+
+
+@pytest.mark.integration
+def test_terms_endpoint(served):  # noqa: F811
+    from test_mcp import check_meaning_follows_grants
+    check_meaning_follows_grants(served)
+    with db.connect(served["admin"]) as conn:
+        conn.execute('GRANT SELECT ON shopgraph."Orders" TO sales')  # the check revoked it at its end
+    server, call = _start(served["nina"], token=TOKEN)
+    try:
+        status, body = call("/v1/terms?x=1", token=TOKEN)
+        assert status == 200 and [t["term"] for t in body["terms"]] == ["order_count"]
+        labels = {l["label"]: l for l in call("/v1/labels", token=TOKEN)[1]}
+        assert labels["Customers"]["description"] == "people who buy"
     finally:
         server.shutdown()

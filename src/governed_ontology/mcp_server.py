@@ -169,7 +169,27 @@ class Tools:
                     item["from"], item["to"] = l.from_label, l.to_label
                 if l.row_acl:
                     item["row_acl"] = l.row_acl.describe()
+                m = l.meaning
+                if m:
+                    item["description"] = m.description
+                    item["synonyms"] = list(m.synonyms) or None
+                    item["property_descriptions"] = dict(m.properties) or None
             out.append({k: v for k, v in item.items() if v is not None})
+        return out
+
+    def terms(self) -> list[dict[str, Any]]:
+        """Business terms whose labels the current role may all read, from the applied spec."""
+        with self._connect() as conn:
+            try:
+                found = governance.terms(conn, self.graph)
+            except governance.GovernanceError as e:
+                raise ToolError(str(e)) from e
+        out = []
+        for key in sorted(found):
+            t = found[key]
+            item = {"term": key, "name": t.get("name"), "definition": t.get("definition"), "expr": t.get("expr"),
+                    "labels": t.get("labels"), "synonyms": t.get("synonyms")}
+            out.append({k: v for k, v in item.items() if v})
         return out
 
     def query(self, cypher: str, columns: list[str] | None = None, as_of: str | None = None,
@@ -262,7 +282,8 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
         instructions=(
             intro +
             "Rows the role may not see are filtered by the database, so an empty result can mean "
-            "'not visible' as well as 'absent'. Start with labels to see what is readable. "
+            "'not visible' as well as 'absent'. Start with labels to see what is readable and what it means, "
+            "and terms for business terms and metrics defined on it. "
             "Use as_of (ISO date) to read the graph as it was at that time."
         ),
     )
@@ -290,6 +311,12 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
     def labels() -> list[dict[str, Any]]:
         """Vertex and edge labels the current role can read, with properties and edge endpoints."""
         return t.labels()
+
+    @tool()
+    def terms() -> list[dict[str, Any]]:
+        """Business terms and metrics: name, definition, an expression to adapt (never run by the server),
+        and the labels it reads. Only terms whose labels you can all read are listed."""
+        return t.terms()
 
     if store == "postgres":
         @tool()

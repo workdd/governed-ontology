@@ -25,11 +25,15 @@ using an option you have not seen here.
    - `--llm-naming` lets Claude read the schema's naming conventions once and adds relations that
      have no foreign key; every candidate must pass a value inclusion check.
    - `--valid-from-column updated_at` starts each row's versions at that column instead of the load time.
+   - `--llm-describe` drafts what labels and properties mean and business terms on them, from column
+     comments first. Reviewed text is kept on re-drafts; only empty slots are filled.
    - Read every warning it prints. A role that can read only some columns is not mapped: RLS hides
      rows, not properties.
 2. **Review with the user.** Show the draft. Decide with them: label names, edge directions,
    `governance.approvers` and `min_approvals`, `row_acl` (which column decides the role that sees a
    row), and `policy.vle_roles` (roles trusted with variable-length paths and graph stats).
+   Read every `meaning` and `terms` entry: they reach agents as fact. A term is shown only to roles that
+   can read all its `labels`; if the spec refuses a term for naming a label it does not list, add that label.
    Never add readers the source does not grant; `grants` reports drift.
 3. **Install once.** `governed-ontology ontology install`.
 4. **Propose.** `governed-ontology ontology propose ontology.yaml`. Read the diff it prints:

@@ -16,7 +16,7 @@
 
 **Status: alpha (0.2).** Tested on PostgreSQL 16 with AGE 1.6.0. Reader roles cannot reach hidden rows, edges or paths through any Cypher shape, nor learn a hidden value from an error. They can still see catalog metadata that PostgreSQL shows to every role: approximate row counts, label names, policy text and role names. Superusers, table owners and roles in `vle_roles` are trusted with the whole graph. The LLM options of `init` are experimental. Details: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).
 
-**Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
+**Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. On top of that mapping it keeps what labels mean and the business terms defined on them, drafted by an LLM and approved like the rest of the spec; each role gets only the meaning of labels it can read. It does not model ontological constraints such as class hierarchies or axioms.
 
 **Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). Neo4j and Memgraph are on the [roadmap](https://github.com/workdd/governed-ontology/issues/61).
 
@@ -40,6 +40,7 @@ governed-ontology generates the policies that close the first two, revokes the f
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. With indexes, a reader's one-customer query on 2,000 customers and 10,000 orders takes 5 ms ([limits](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions, starting at a source change-time column such as `updated_at` when the label names one. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
+| **Meaning that follows access** | `init --llm-describe` drafts descriptions, synonyms and business terms such as monthly revenue, from column comments first. They are approved with the spec, and the database hands each role only the descriptions of labels it can read and only terms whose labels it can all read. |
 | **Leak audit** | `audit` queries the graph as each role and compares the result with what the approved spec allows, and reports grants the spec does not list. |
 
 ## For LLM agents
@@ -82,7 +83,7 @@ Both tools find relations that a schema does not declare, so that is where we me
 
 - Of the 637 declared keys, governed-ontology found 418 (66%) and Auto Ontology 303 (48%). Both found 249, governed-ontology alone 169, Auto Ontology alone 54, and both missed 165.
 - Precision: 93% against 89% (31 and 37 wrong edges). Some wrong edges are real references that BIRD does not declare, such as `tags.wikipostid -> posts.id`.
-- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions that governed-ontology does not make.
+- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions; governed-ontology writes those only with `--llm-describe`, which this comparison did not run.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="Recall per database: governed-ontology higher on 31, equal on 30, Auto Ontology higher on 9" width="100%"></p>
 
@@ -105,6 +106,7 @@ Method, caveats and the commands to reproduce: [bench/README.md](https://github.
 | Relations | A model proposes foreign key candidates, kept when the data confirms them | The schema's naming conventions read by an LLM once, or an LLM that judges or proposes; every candidate must pass a value inclusion check |
 | Access | MCP calls run with the signed-in user's permissions in the app | GRANT, row-level security and row ACLs on every label, checked per role by `audit` |
 | Time | Not described in its README | Valid-time versions on every row; `as_of` reads any past instant |
+| Terms and descriptions | Drafted by models from schemas, metadata and query history; certified by experts | Drafted from column comments and an LLM (`--llm-describe`); approved with the spec; shown per role by the database |
 | Change review | Experts certify terms in the UI or API | Spec versions proposed and approved by different database roles, enforced by triggers |
 | Runs as | Web app, backend, ingestion and MCP services | One Python package against your database; a container image and a Helm chart for the REST API and scheduled loads |
 

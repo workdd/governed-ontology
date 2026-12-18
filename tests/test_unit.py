@@ -357,3 +357,167 @@ def test_payload_takes_the_inherited_acl():
     assert _payload({"id": 1}, order) == {"_acl": ""}                      # no parent: if_missing deny
     open_ = Spec.from_dict(inheriting(if_missing="readers")).labels["Order"]
     assert _payload({"id": 1}, open_) == {}
+
+
+# ---- meaning and terms ------------------------------------------------
+def _with(meaning=None, terms=None, **labels):
+    import copy
+    d = copy.deepcopy(BASE)
+    if meaning is not None:
+        d["labels"]["Customer"]["meaning"] = meaning
+    if terms is not None:
+        d["terms"] = terms
+    for name, ld in labels.items():
+        d["labels"][name] = ld
+    return d
+
+
+def _term(definition, labels, **kw):
+    return {"revenue": {"name": "Revenue", "definition": definition, "labels": labels, **kw}}
+
+
+def test_meaning_and_terms_round_trip_and_old_digest_kept():
+    plain = Spec.from_dict(BASE)
+    s = Spec.from_dict(_with({"description": "a buyer", "synonyms": ["client"],
+                              "properties": {"name": "full name"}, "by": "llm:x"},
+                             _term("sum over Order", ["Order"], expr="sum(amount)")))
+    assert Spec.from_yaml(s.to_yaml()).to_dict() == s.to_dict()
+    assert s.labels["Customer"].meaning.properties == {"name": "full name"}
+    assert s.terms["revenue"].labels == ["Order"] and s.terms["revenue"].expr == "sum(amount)"
+    assert "meaning" not in plain.to_dict()["labels"]["Customer"] and "terms" not in plain.to_dict()
+    assert Spec.from_dict(plain.to_dict()).digest() == plain.digest()
+    assert Spec.from_dict(_with({"by": "llm:x"})).digest() == plain.digest()  # empty meaning left out
+
+
+@pytest.mark.parametrize("bad, msg", [
+    ({"properties": {"nope": "x"}}, "not a property"),
+    ({"description": "x" * 1001}, "1000"),
+    ({"synonyms": ["s"] * 21}, "20"),
+    ({"colour": "red"}, "meaning may only hold"),
+    ({"synonyms": "client"}, "list"),
+])
+def test_meaning_is_checked(bad, msg):
+    with pytest.raises(SpecError, match=msg):
+        Spec.from_dict(_with(bad))
+
+
+@pytest.mark.parametrize("terms, msg", [
+    (_term("x", []), "at least one label"),
+    (_term("x", ["Ghost"]), "unknown label Ghost"),
+    (_term("orders of all customers", ["Order"]), r"mentions \['Customer'\]"),
+    (_term("x", ["Order"], expr="y" * 2001), "2000"),
+    (_term("", ["Order"]), "definition"),
+    ({"bad key": {"name": "n", "definition": "d", "labels": ["Order"]}}, "identifier"),
+])
+def test_terms_are_checked(terms, msg):
+    with pytest.raises(SpecError, match=msg):
+        Spec.from_dict(_with(terms=terms))
+
+
+@pytest.mark.parametrize("definition", ["Order의 합계", "sum of \"Order\" rows", "OrderArchive", "all orders"])
+def test_term_text_matching_accepts_these(definition):
+    # Korean particle and quotes still name Order (listed); OrderArchive is another word;
+    # the table name orders needs only the vertex Order, not the edge PLACED that also reads it
+    Spec.from_dict(_with(terms=_term(definition, ["Order"])))
+
+
+def test_term_names_a_label_the_spec_renamed():
+    d = _with(terms=_term("x", ["Old"]))
+    d["labels"]["Customer"]["renamed_from"] = "Old"
+    with pytest.raises(SpecError, match="unknown label Old"):
+        Spec.from_dict(d)
+
+
+def test_mentioned_labels():
+    from governed_ontology.spec import mentioned_labels
+    s = Spec.from_dict(BASE)
+    assert mentioned_labels("PLACED by customers", s) == {"PLACED", "Customer"}
+    assert mentioned_labels("placed_at column", s) == set()
+
+
+def test_diff_reports_meaning_and_terms():
+    old = Spec.from_dict(_with({"description": "a buyer", "properties": {"name": "full name"}},
+                               {"revenue": {"name": "Revenue", "definition": "sum", "labels": ["Order", "Customer"]},
+                                "gone": {"name": "Gone", "definition": "x", "labels": ["Order"]}}))
+    new = Spec.from_dict(_with({"description": "a paying buyer", "synonyms": ["client"],
+                                "properties": {"name": "legal name"}},
+                               {"revenue": {"name": "Revenue", "definition": "sum", "labels": ["Order"]},
+                                "late": {"name": "Late", "definition": "y", "expr": "z", "labels": ["Order"]}}))
+    changes = {str(c).split("  [")[0].strip(): c for c in diff(old, new)}
+    assert "changed  Customer: meaning: description, synonyms, properties[name]" in changes
+    assert "added    (term late): labels=['Order']" in changes
+    assert "removed  (term gone): labels=['Order']" in changes
+    shrink = changes["changed  (term revenue): labels ['Order', 'Customer'] -> ['Order']"]
+    assert shrink.widens_access
+    assert not changes["changed  Customer: meaning: description, synonyms, properties[name]"].widens_access
+    edited = Spec.from_dict(_with(terms={"revenue": {"name": "Revenue", "definition": "total", "expr": "e",
+                                                     "labels": ["Order", "Customer"]}}))
+    base = Spec.from_dict(_with(terms={"revenue": {"name": "Revenue", "definition": "sum",
+                                                   "labels": ["Order", "Customer"]}}))
+    [c] = diff(base, edited)
+    assert str(c).strip() == "changed  (term revenue): definition, expr" and not c.widens_access
+
+
+def _carry_v(t, **kw):
+    return {"source": {"table": t, "key": ["id"]}, "readers": ["r1"], **kw}
+
+
+def test_carry_keeps_meaning_and_drops_gone_properties():
+    from governed_ontology.carry import carry_over
+    draft = _carry_spec({"A": _carry_v("a", properties=["id", "b_id"]), "B": _carry_v("b")})
+    reviewed = _carry_spec({"Alpha": _carry_v("a", properties=["id", "b_id"], meaning={
+        "description": "an a", "properties": {"id": "the key", "b_id": "points at b"}, "by": "human"})})
+    tables = _carry_tables()
+    tables["a"].columns.remove("b_id")
+    s = carry_over(draft, reviewed, tables).spec
+    assert s.labels["Alpha"].meaning.to_dict() == {"description": "an a", "properties": {"id": "the key"},
+                                                   "by": "human"}
+
+
+def test_carry_drops_terms_whose_label_is_gone():
+    from governed_ontology.carry import carry_over
+    draft = _carry_spec({"A": _carry_v("a"), "B": _carry_v("b"), "C": _carry_v("c")})
+    reviewed = _carry_spec({"Alpha": _carry_v("a"), "C": _carry_v("zzz")}, terms={
+        "kept": {"name": "Kept", "definition": "on Alpha", "labels": ["Alpha"]},
+        "lost": {"name": "Lost", "definition": "on that one", "labels": ["Alpha", "C"]}})
+    res = carry_over(draft, reviewed, _carry_tables())
+    assert list(res.spec.terms) == ["kept"]
+    # C is drafted again from table c under the same name, but the term meant the reviewed C on zzz
+    assert "term lost (label C is gone)" in res.dropped
+
+
+def test_carry_narrows_a_term_that_names_a_newly_drafted_label():
+    from governed_ontology.carry import carry_over
+    draft = _carry_spec({"A": _carry_v("a"), "Beta": _carry_v("b")})
+    reviewed = _carry_spec({"Alpha": _carry_v("a")}, terms={
+        "t": {"name": "T", "definition": "Alpha rows joined to Beta", "labels": ["Alpha"]}})
+    res = carry_over(draft, reviewed, _carry_tables())
+    assert res.spec.terms["t"].labels == ["Alpha", "Beta"]
+    assert any("term t now also needs ['Beta']" in n for n in res.notes)
+
+
+# ---- final review fixes ------------------------------------------------
+def test_label_meaning_may_not_name_other_labels():
+    with pytest.raises(SpecError, match=r"label Customer: meaning mentions \['Order'\]"):
+        Spec.from_dict(_with({"description": "buys things, see Order"}))
+    with pytest.raises(SpecError, match="mentions"):
+        Spec.from_dict(_with({"properties": {"name": "as printed on orders"}}))
+    d = _with()
+    d["labels"]["PLACED"]["meaning"] = {"description": "the Customer who placed an Order"}  # its own ends
+    Spec.from_dict(d)
+
+
+def test_term_key_is_checked_like_its_text():
+    with pytest.raises(SpecError, match=r"mentions \['Customer'\]"):
+        Spec.from_dict(_with(terms={"Customer": {"name": "n", "definition": "d", "labels": ["Order"]}}))
+
+
+def test_label_names_match_case_sensitively_and_tables_do_not():
+    from governed_ontology.spec import mentioned_labels
+    d = _with()
+    d["labels"]["HAS"] = {"kind": "edge", "readers": ["sales"], "source": {
+        "table": "orders", "from": "Order", "to": "Customer", "from_columns": ["id"], "to_columns": ["customer_id"]}}
+    s = Spec.from_dict(d)
+    assert mentioned_labels("each customer who has an order", s) == set()
+    assert mentioned_labels("HAS edges and ORDERS", s) == {"HAS", "Order"}
+    Spec.from_dict({**d, "terms": _term("customers who has orders", ["Customer", "Order"])})

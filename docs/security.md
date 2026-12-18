@@ -251,6 +251,12 @@ If the existence or count of rows is itself secret, keep those rows in a separat
 - Rows loaded before `_loaded_at` existed count as known from the start under `known_at`.
 - Tested on PostgreSQL 16 with AGE 1.6.0, and on PostgreSQL 17 without AGE for the plain store.
 
+### Meaning and terms
+
+Descriptions and terms describe data, so they are handed out like it. `governed_ontology.label_shapes_for` returns a label's meaning only to roles with `SELECT` on the label, and `governed_ontology.terms_for` returns a term only to roles with `SELECT` on every label the term lists. Both are `SECURITY DEFINER` functions that read the applied spec, which readers cannot read themselves, and both refuse to answer for a role the session cannot act as.
+
+The database cannot tell which labels free text talks about, so the spec does: a term whose key, name, definition, expression or synonyms name a label, or a vertex label's source table, that is not in its `labels` is refused. Adding the label narrows who sees the term. A label's meaning may name only the label itself and an edge's two ends, which its shape already shows. The check reads names, not paraphrases or plurals of them, and descriptions are free text a person approves: a description that spells out another label's rows in other words would still show them to whoever reads the described label.
+
 ### The plain PostgreSQL store
 
 The same policy, on ordinary tables. Label tables inherit `_vertex` or `_edge`; the parents get the policy that re-checks the child's privilege through `tableoid`, as AGE's parents do, and an edge is visible only when both ends are. What changes:

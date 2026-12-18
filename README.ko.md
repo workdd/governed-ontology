@@ -16,7 +16,7 @@
 
 **상태: 알파 (0.2).** PostgreSQL 16, AGE 1.6.0 에서 검증했습니다. 읽기 역할은 어떤 형태의 Cypher 로도 숨은 행, 엣지, 경로에 닿을 수 없고, 에러를 이용해 숨은 값을 알아낼 수도 없습니다. 다만 PostgreSQL 이 모든 역할에 보여 주는 카탈로그 메타데이터, 즉 대략의 행 수, 라벨 이름, 정책 내용, 역할 이름은 보입니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 볼 수 있는 신뢰 대상입니다. `init` 의 LLM 옵션은 실험 단계입니다. 자세한 내용은 [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)에 있고, 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
 
-**범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
+**범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑 위에 라벨의 의미와 라벨로 정의한 업무 용어를 함께 둡니다. LLM 이 초안을 쓰고 스펙의 다른 부분과 같이 승인을 거치며, 역할마다 읽을 수 있는 라벨의 의미만 받습니다. 클래스 계층이나 공리 같은 온톨로지 제약은 모델링하지 않습니다.
 
 **그래프 저장소.** 그래프는 Apache AGE(Cypher 로 조회)나 일반 PostgreSQL 테이블(읽기 전용 SQL 과 이웃, 경로 조회)에 둡니다. 일반 PostgreSQL 저장소는 확장이 필요 없어서 AGE 를 설치할 수 없는 관리형 PostgreSQL 서비스에서도 쓸 수 있습니다. 두 저장소 모두 같은 spec, 승인, 행 수준 보안, 이력, audit 을 씁니다. AGE 가 없는 DB 에서는 따로 설정하지 않아도 일반 PostgreSQL 저장소를 씁니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). Neo4j 와 Memgraph 는 [로드맵](https://github.com/workdd/governed-ontology/issues/61)에 있습니다.
 
@@ -40,6 +40,7 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 | **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. 인덱스를 만들면 고객 2,000명, 주문 10,000건에서 읽기 역할의 고객 한 명 조회가 5 ms 입니다([한계](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. 라벨에 `updated_at` 같은 원본 변경 시각 컬럼을 지정하면 버전이 그 시각에 시작합니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
+| **권한을 따르는 의미** | `init --llm-describe` 가 설명, 동의어, 월매출 같은 업무 용어 초안을 씁니다. 컬럼 주석이 있으면 먼저 씁니다. 스펙과 함께 승인되고, DB 가 역할마다 읽을 수 있는 라벨의 설명과, 가리키는 라벨을 모두 읽을 수 있는 용어만 내줍니다. |
 | **유출 감사** | `audit` 가 역할마다 그래프를 조회해 승인된 스펙이 허용하는 범위와 비교하고, 스펙에 없는 권한도 보고합니다. |
 
 ## LLM 에이전트에서 쓰기
@@ -82,7 +83,7 @@ governed-ontology audit --graph shopgraph                                       
 
 - 선언된 키 637개 중 governed-ontology 는 418개(66%), Auto Ontology 는 303개(48%)를 찾았습니다. 함께 찾은 것이 249개, governed-ontology 만 찾은 것이 169개, Auto Ontology 만 찾은 것이 54개, 둘 다 놓친 것이 165개입니다.
 - 정밀도는 93% 대 89% 입니다(틀린 엣지 31개, 37개). 틀린 엣지 중에는 `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계도 있습니다.
-- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 governed-ontology 가 만들지 않는 용어, 지표, 설명 생성도 들어 있습니다.
+- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 용어, 지표, 설명 생성도 들어 있습니다. governed-ontology 는 이것을 `--llm-describe` 로만 만들고, 이 비교에서는 돌리지 않았습니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="DB 별 재현율: governed-ontology 가 높은 DB 31개, 같은 DB 30개, Auto Ontology 가 높은 DB 9개" width="100%"></p>
 
@@ -105,6 +106,7 @@ governed-ontology audit --graph shopgraph                                       
 | 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | LLM 이 한 번 읽은 스키마의 명명 관례, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
 | 접근 권한 | 앱에서 로그인한 사용자 권한으로 MCP 호출 실행 | 모든 라벨에 GRANT, 행 수준 보안, 행 ACL. `audit` 가 역할별로 검사 |
 | 시점 | README 에 설명 없음 | 모든 행에 유효 시점 버전. `as_of` 로 과거 어느 시점이든 조회 |
+| 용어와 설명 | 스키마, 메타데이터, 쿼리 이력에서 모델이 초안 작성, 전문가가 인증 | 컬럼 주석과 LLM 으로 초안 작성(`--llm-describe`), 스펙과 함께 승인, DB 가 역할별로 걸러 제공 |
 | 변경 검토 | 전문가가 UI 나 API 로 용어를 인증 | 서로 다른 DB 역할이 스펙 버전을 제안하고 승인. 트리거가 강제 |
 | 실행 형태 | 웹 앱, 백엔드, 수집, MCP 서비스 | 데이터베이스에 붙는 Python 패키지 하나 |
 
