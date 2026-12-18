@@ -154,6 +154,7 @@ It never widens access. A label keeps only the readers that still have SELECT on
 | `--naming FILE` | The `naming` section of a file you wrote, or of an earlier spec | None |
 | `--llm-naming` | Naming conventions Claude reads from the schema | One per schema |
 | `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
+| `--llm-describe` | Descriptions, synonyms and business terms ([meaning and terms](#meaning-and-terms)) | One per 30 tables, plus one for terms |
 | `--llm` (optional) | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
 
 Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
@@ -235,6 +236,38 @@ Each accepted relation is an edge label with its evidence (values below are illu
 ```
 
 `diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
+
+## Meaning and terms
+
+A label can say what it means, and a spec can define the business terms people use when they ask questions of the graph. Agents read both through `labels` and `terms`.
+
+```yaml
+labels:
+  Orders:
+    # kind, source, readers, properties as before
+    meaning:
+      description: One order a customer placed
+      synonyms: [purchase]
+      properties:
+        amount: Amount paid, tax included
+        status: placed, shipped or cancelled
+      by: comment+llm:claude-opus-5-5
+terms:
+  monthly_revenue:
+    name: Monthly revenue
+    definition: Sum of amount over Orders that are not cancelled, per calendar month
+    expr: sum(amount) FILTER (WHERE status <> 'cancelled') GROUP BY date_trunc('month', ordered_at)
+    labels: [Orders]
+    synonyms: [revenue per month]
+```
+
+- `governed-ontology init ... --llm-describe` drafts them. Column comments become property descriptions first; Claude fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
+- With `--from-spec`, reviewed meaning and terms are kept and only empty slots are filled. Delete a description to have it drafted again.
+- `by` records who wrote a block (`comment`, `llm:<model>`, `human`); nothing reads it to decide anything.
+- `expr` is for agents to adapt into a query. The server never runs it.
+- Limits: 1,000 characters per description, 2,000 per `expr`, 20 synonyms.
+
+**Who sees what.** Meaning is part of the label, so a role gets a label's description only when it can read the label. A term is listed only to roles that can read every label in its `labels`. Both are filtered by functions in the database, as label shapes are. A term whose key or text names a label it does not list would show that name to roles that cannot read it, so the spec refuses it: add the label to `labels`. A label's meaning may name only the label itself and, for an edge, its two ends; `--llm-describe` leaves a drafted sentence out when it names any other label. Label names match in their exact case, table names in any case. `diff` marks a term whose `labels` shrink as widening access, because more roles will see it; renaming one of its labels or reordering them is not a change.
 
 ## Without AGE (plain PostgreSQL)
 
@@ -404,7 +437,8 @@ Claude Desktop (`claude_desktop_config.json`):
 | Tool | What it does |
 | --- | --- |
 | `whoami` | The login role, the roles it belongs to, and the graph |
-| `labels` | Labels this role can read, with properties, edge endpoints and row ACL column |
+| `labels` | Labels this role can read, with properties, edge endpoints, row ACL column and their meaning |
+| `terms` | Business terms whose labels this role can all read: name, definition, expression and labels |
 | `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000). On a graph in plain PostgreSQL: `sql`, `neighbors` and `paths` instead ([without AGE](#without-age-plain-postgresql)) |
 | `versions` | Ontology versions with status, proposer, approvers and apply time |
 | `spec` | A spec version as YAML, the applied one by default |
@@ -434,6 +468,7 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 | `GET /healthz` | Whether the database answers; no token, no detail |
 | `GET /openapi.json` | The OpenAPI 3.1 document |
 | `GET /v1/whoami`, `GET /v1/labels` | The login and the labels it may read |
+| `GET /v1/terms` | Business terms whose labels the login may all read |
 | `POST /v1/query` | Read-only Cypher: `cypher`, `columns`, `as_of`, `known_at`, `max_rows` (up to 1000) |
 | `POST /v1/sql`, `/v1/neighbors`, `/v1/paths` | The same for a graph in plain PostgreSQL ([without AGE](#without-age-plain-postgresql)) |
 | `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |

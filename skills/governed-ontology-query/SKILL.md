@@ -18,7 +18,8 @@ user sees, so the answer is limited to what this login may see. Say so when it m
 | Tool | Use |
 | --- | --- |
 | `whoami` | The login and the roles it belongs to. Start here when access is in question |
-| `labels` | The labels this login can read, with properties, edge endpoints and the row ACL column |
+| `labels` | The labels this login can read, with properties, edge endpoints, the row ACL column and what each label and property means |
+| `terms` | Business terms and metrics defined on labels this login can read: definition, an expression to adapt, the labels to use |
 | `query` | Read-only Cypher. `columns` names the RETURN items in order; `as_of` and `known_at` take ISO dates; `max_rows` up to 1000 |
 | `sql`, `neighbors`, `paths` | Offered instead of `query` when the graph is kept in plain PostgreSQL tables (see below) |
 | `versions`, `spec`, `diff` | The ontology's versions, a spec as YAML, and what changed between two versions |
@@ -27,7 +28,8 @@ user sees, so the answer is limited to what this login may see. Say so when it m
 ## How to answer
 
 1. Call `labels` first and build queries only from the labels, properties and edge directions it
-   returns. Edge direction matters: `(a)-[:E]->(b)` follows the spec's `from` and `to`.
+   returns. When the question uses a business word such as revenue, call `terms` and build the query
+   from the term's labels and expression. Edge direction matters: `(a)-[:E]->(b)` follows the spec's `from` and `to`.
 2. Name every RETURN item in `columns`, in order.
 3. **The past:** `as_of: "2026-01-15"` answers "what was true then". Versions start at the load time,
    or at the source's change-time column when the label has `valid_from`.

@@ -13,6 +13,9 @@ from typing import Any
 import yaml
 
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+MAX_DESCRIPTION = 1000
+MAX_EXPR = 2000
+MAX_SYNONYMS = 20
 
 
 class SpecError(ValueError):
@@ -35,6 +38,145 @@ class RowAcl:
         return self.role.format(value=value)
 
 
+def _text(where: str, value: Any, limit: int) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise SpecError(f"{where} must be a string")
+    if len(value) > limit:
+        raise SpecError(f"{where} is longer than {limit} characters")
+    return value
+
+
+def _synonyms(where: str, value: Any) -> list[str]:
+    value = value or []
+    if not isinstance(value, list) or any(not isinstance(v, str) or not v for v in value):
+        raise SpecError(f"{where}.synonyms must be a list of strings")
+    if len(value) > MAX_SYNONYMS:
+        raise SpecError(f"{where}.synonyms holds more than {MAX_SYNONYMS} entries")
+    return list(value)
+
+
+@dataclass
+class Meaning:
+    """What a label and its properties mean, for people and agents. Never decides access."""
+
+    description: str | None = None
+    synonyms: list[str] = field(default_factory=list)
+    properties: dict[str, str] = field(default_factory=dict)  # property -> description
+    by: str | None = None  # who wrote it: comment, llm:<model>, or both joined by +
+
+    def is_empty(self) -> bool:
+        return not (self.description or self.synonyms or self.properties)
+
+    def text(self) -> str:
+        return "\n".join([self.description or "", *self.synonyms, *self.properties.values()])
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {}
+        if self.description:
+            d["description"] = self.description
+        if self.synonyms:
+            d["synonyms"] = list(self.synonyms)
+        if self.properties:
+            d["properties"] = dict(self.properties)
+        if self.by:
+            d["by"] = self.by
+        return d
+
+    @classmethod
+    def from_dict(cls, where: str, d: Any) -> Meaning:
+        if not isinstance(d, dict):
+            raise SpecError(f"{where}.meaning must be a mapping")
+        extra = set(d) - {"description", "synonyms", "properties", "by"}
+        if extra:
+            raise SpecError(f"{where}: meaning may only hold description, synonyms, properties and by, "
+                            f"not {sorted(extra)}")
+        props = d.get("properties") or {}
+        if not isinstance(props, dict):
+            raise SpecError(f"{where}.meaning.properties must map a property to its description")
+        return cls(
+            description=_text(f"{where}.meaning.description", d.get("description"), MAX_DESCRIPTION) or None,
+            synonyms=_synonyms(f"{where}.meaning", d.get("synonyms")),
+            properties={str(k): v for k, v in props.items()
+                        if _text(f"{where}.meaning.properties.{k}", v, MAX_DESCRIPTION)},
+            by=_text(f"{where}.meaning.by", d.get("by"), 200),
+        )
+
+
+@dataclass
+class Term:
+    """A business term or metric and the labels its definition reads."""
+
+    key: str
+    name: str
+    definition: str
+    labels: list[str]
+    expr: str | None = None  # read by agents, never run by the server
+    synonyms: list[str] = field(default_factory=list)
+    by: str | None = None
+
+    def text(self) -> str:
+        return "\n".join([self.key, self.name, self.definition, self.expr or "", *self.synonyms])
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"name": self.name, "definition": self.definition}
+        if self.expr:
+            d["expr"] = self.expr
+        d["labels"] = list(self.labels)
+        if self.synonyms:
+            d["synonyms"] = list(self.synonyms)
+        if self.by:
+            d["by"] = self.by
+        return d
+
+    @classmethod
+    def from_dict(cls, key: str, d: Any) -> Term:
+        where = f"term {key}"
+        if not isinstance(d, dict):
+            raise SpecError(f"{where} must be a mapping")
+        extra = set(d) - {"name", "definition", "expr", "labels", "synonyms", "by"}
+        if extra:
+            raise SpecError(f"{where}: unknown keys {sorted(extra)}")
+        labels = d.get("labels") or []
+        if not isinstance(labels, list) or any(not isinstance(x, str) for x in labels):
+            raise SpecError(f"{where}.labels must be a list of label names")
+        return cls(
+            key=key,
+            name=_text(f"{where}.name", d.get("name"), 200) or "",
+            definition=_text(f"{where}.definition", d.get("definition"), MAX_DESCRIPTION) or "",
+            labels=list(labels),
+            expr=_text(f"{where}.expr", d.get("expr"), MAX_EXPR) or None,
+            synonyms=_synonyms(where, d.get("synonyms")),
+            by=_text(f"{where}.by", d.get("by"), 200),
+        )
+
+
+def _word(name: str, flags: int = 0) -> re.Pattern[str]:
+    return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", flags)
+
+
+def mentioned_labels(text: str, spec: Spec) -> set[str]:
+    """Labels whose name (exact case) or source table (any case) appears in text as a word.
+
+    Label names match by case so that an edge called HAS is not found in "who has"; table names are
+    usually lower case and written so in prose, so they match in any case.
+    """
+    vertex_tables = {l.table for l in spec.labels.values() if not l.is_edge}
+    out = set()
+    for l in spec.labels.values():
+        # an edge's table names the edge only when no vertex reads it (a link table such as order_items)
+        by_table = not l.is_edge or l.table not in vertex_tables
+        if _word(l.name).search(text) or (by_table and _word(l.table, re.IGNORECASE).search(text)):
+            out.add(l.name)
+    return out
+
+
+def meaning_may_name(l: Label) -> set[str]:
+    """Labels a label's meaning may name: itself, and an edge's two ends, which its shape already shows."""
+    return {l.name} | ({l.from_label, l.to_label} if l.is_edge else set())
+
+
 @dataclass
 class Label:
     name: str
@@ -52,6 +194,7 @@ class Label:
     inferred: dict[str, Any] | None = None  # evidence for a relation that is not a declared FK
     renamed_from: str | None = None  # the label's earlier name: apply renames it in place, keeping its history
     valid_from: str | None = None  # source column with each row's change time; without it, versions start at the load
+    meaning: Meaning | None = None
 
     @property
     def is_edge(self) -> bool:
@@ -89,6 +232,8 @@ class Label:
                 d["row_acl"]["if_missing"] = self.row_acl.if_missing
         if self.inferred:
             d["inferred"] = dict(self.inferred)
+        if self.meaning and not self.meaning.is_empty():
+            d["meaning"] = self.meaning.to_dict()
         return d
 
 
@@ -104,6 +249,7 @@ class Spec:
     naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
     exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
     store: str | None = None  # "age" or "postgres"; None: the graph's own, else AGE when installed
+    terms: dict[str, Term] = field(default_factory=dict)
 
     # ---- construction -------------------------------------------------
     @classmethod
@@ -128,6 +274,11 @@ class Spec:
         )
         for name, ld in (d.get("labels") or {}).items():
             spec.labels[name] = _label_from_dict(name, ld)
+        terms = d.get("terms") or {}
+        if not isinstance(terms, dict):
+            raise SpecError("terms must map a term key to its definition")
+        for key, td in terms.items():
+            spec.terms[str(key)] = Term.from_dict(str(key), td)
         spec.validate()
         return spec
 
@@ -156,6 +307,8 @@ class Spec:
         if self.exclude:  # likewise
             d["exclude"] = list(self.exclude)
         d["labels"] = {n: l.to_dict() for n, l in self.labels.items()}
+        if self.terms:  # left out when empty, so specs written before it keep their digest
+            d["terms"] = {k: t.to_dict() for k, t in self.terms.items()}
         return d
 
     def to_yaml(self) -> str:
@@ -243,6 +396,30 @@ class Spec:
                 if not (parent.row_acl and parent.row_acl.column):
                     raise SpecError(f"label {l.name}: row_acl.from target {parent.name} has no row_acl column "
                                     "to inherit (one level only)")
+        for l in self.labels.values():
+            if l.meaning:
+                unknown = sorted(set(l.meaning.properties) - set(l.properties))
+                if unknown:
+                    raise SpecError(f"label {l.name}: meaning.properties {unknown} is not a property of the label")
+                other = sorted(mentioned_labels(l.meaning.text(), self) - meaning_may_name(l))
+                if other:
+                    # every reader of this label gets its meaning, readers of those labels or not
+                    raise SpecError(f"label {l.name}: meaning mentions {other}, which its readers may not "
+                                    "read; describe the label without naming them")
+        for key, t in self.terms.items():
+            if not IDENT.match(key):
+                raise SpecError(f"term {key!r}: the key must be an identifier")
+            if not t.name or not t.definition:
+                raise SpecError(f"term {key}: name and definition are required")
+            if not t.labels:
+                raise SpecError(f"term {key}: needs at least one label in labels")
+            for name in t.labels:
+                if name not in self.labels:
+                    raise SpecError(f"term {key}: unknown label {name}")
+            missing = mentioned_labels(t.text(), self) - set(t.labels)
+            if missing:
+                # a role that cannot read those labels would still read their names in the term
+                raise SpecError(f"term {key}: mentions {sorted(missing)} outside its labels; add them to labels")
 
 
 def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
@@ -281,6 +458,7 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
         inferred=dict(d["inferred"]) if d.get("inferred") else None,
         renamed_from=d.get("renamed_from") or None,
         valid_from=src.get("valid_from") or None,
+        meaning=Meaning.from_dict(f"label {name}", d["meaning"]) if d.get("meaning") is not None else None,
     )
 
 
@@ -400,6 +578,9 @@ def diff(old: Spec, new: Spec) -> list[Change]:
                     # whose roles decide changes: the rows may open to other roles
                     or a.row_acl.from_edge != b.row_acl.from_edge))
             out.append(Change("changed", name, f"row_acl {_acl_str(a)} -> {_acl_str(b)}", widened))
+        slots = _meaning_changes(a.meaning, b.meaning)
+        if slots:  # what labels mean, not who sees what
+            out.append(Change("changed", name, f"meaning: {', '.join(slots)}"))
     added_v = set(new.vle_roles) - set(old.vle_roles)
     if set(new.vle_roles) != set(old.vle_roles):
         out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
@@ -407,6 +588,31 @@ def diff(old: Spec, new: Spec) -> list[Change]:
         out.append(Change("changed", "(exclude)", f"{sorted(old.exclude)} -> {sorted(new.exclude)}"))
     if old.naming != new.naming:  # changes which candidates inference makes, not who sees what
         out.append(Change("changed", "(naming)", f"{_naming_str(old.naming)} -> {_naming_str(new.naming)}"))
+    for key in sorted(set(old.terms) | set(new.terms)):
+        a_t, b_t = old.terms.get(key), new.terms.get(key)
+        where = f"term {key}"
+        if a_t is None:
+            out.append(Change("added", where, f"labels={b_t.labels}"))
+        elif b_t is None:
+            out.append(Change("removed", where, f"labels={a_t.labels}"))
+        else:
+            was = {moved.get(n, n) for n in a_t.labels}  # a renamed label is the same label
+            if was != set(b_t.labels):
+                # a term is shown to roles that can read all its labels: fewer labels, more roles
+                out.append(Change("changed", where, f"labels {a_t.labels} -> {b_t.labels}",
+                                  bool(was - set(b_t.labels))))
+            text = [f for f in ("name", "definition", "expr", "synonyms") if getattr(a_t, f) != getattr(b_t, f)]
+            if text:
+                out.append(Change("changed", where, ", ".join(text)))
+    return out
+
+
+def _meaning_changes(a: Meaning | None, b: Meaning | None) -> list[str]:
+    a, b = a or Meaning(), b or Meaning()
+    out = [f for f in ("description", "synonyms") if getattr(a, f) != getattr(b, f)]
+    props = sorted(p for p in set(a.properties) | set(b.properties) if a.properties.get(p) != b.properties.get(p))
+    if props:
+        out.append(f"properties[{', '.join(props)}]")
     return out
 
 

@@ -335,3 +335,40 @@ def test_prune_counts_unless_told_yes(database):
     assert done.startswith("pruned 0 versions")
     with psycopg.connect(database, autocommit=True) as c:
         assert c.execute("SELECT count(*) FROM governed_ontology.prune_log").fetchone()[0] == 1
+
+
+def test_init_llm_describe(database, tmp_path, monkeypatch):
+    from test_describe import Scripted
+
+    import governed_ontology.judge as judge
+    client = Scripted(
+        {"labels": [{"label": "Customers", "description": "people who buy", "synonyms": ["clients"],
+                     "properties": [{"property": "name", "description": "full name"}]}]},
+        {"terms": [{"key": "order_count", "name": "Order count", "definition": "number of Orders",
+                    "expr": "count(*)", "labels": ["Orders"], "synonyms": []}]})
+    monkeypatch.setattr(judge, "make_client", lambda backend: client)
+    out_file = tmp_path / "o.yaml"
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file),
+              "--llm-describe")
+    d = yaml.safe_load(out_file.read_text())
+    assert d["labels"]["Customers"]["meaning"]["description"] == "people who buy"
+    assert d["terms"]["order_count"]["labels"] == ["Orders"]
+    assert "label(s) described, 1 term(s) added" in out.output
+    assert "Example values" not in client.calls[0]["messages"][0]["content"]
+
+
+def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tmp_path, monkeypatch):
+    import governed_ontology.describe as describe
+    import governed_ontology.judge as judge
+    from governed_ontology.spec import SpecError
+
+    def boom(*a, **k):
+        raise SpecError("term x: mentions ['Y'] outside its labels")
+    monkeypatch.setattr(judge, "make_client", lambda backend: object())
+    monkeypatch.setattr(describe, "fill_meaning", boom)
+    out_file = tmp_path / "o.yaml"
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file),
+              "--llm-describe", ok=False)
+    assert out.exit_code == 1
+    assert "describe: term x: mentions ['Y'] outside its labels; nothing written" in out.output
+    assert not out_file.exists()

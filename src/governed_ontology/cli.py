@@ -11,7 +11,7 @@ import psycopg
 
 from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
-from .spec import Spec, label_identity_changes
+from .spec import Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
@@ -99,6 +99,9 @@ def main() -> None:
               envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
               help="sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the local `claude` CLI "
                    "with its own login, such as a Claude subscription; for local use.")
+@click.option("--llm-describe", is_flag=True,
+              help="Let Claude draft what labels, properties and business terms mean (needs the llm extra). "
+                   "Column comments are used first; with --from-spec only empty slots are filled.")
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 @click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
               help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
@@ -111,7 +114,7 @@ def main() -> None:
 def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
          llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
-         strict: bool) -> None:
+         strict: bool, llm_describe: bool) -> None:
     """Draft an ontology spec from a source schema and its grants."""
     if naming_file and llm_naming:
         raise click.UsageError("use --naming or --llm-naming, not both")
@@ -171,6 +174,8 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
                 l.valid_from = valid_from_column
                 set_on.append(l.name)
         click.echo(f"valid_from {valid_from_column}: {len(set_on)} label(s): {', '.join(set_on) or '-'}", err=True)
+    if llm_describe:
+        _describe(spec, tables, source, schema, llm_model, llm_backend, llm_samples)
     for w in warnings:
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()
@@ -179,6 +184,26 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(f"wrote {output}: {len(spec.vertices())} vertex and {len(spec.edges())} edge labels", err=True)
     else:
         click.echo(text, nl=False)
+
+
+def _describe(spec: Spec, tables, source: str, schema: str, model: str, backend: str, samples: bool) -> None:
+    from .describe import ClaudeDescriber, fill_meaning
+    from .judge import make_client
+    try:
+        describer = ClaudeDescriber(model=model, client=make_client(backend))
+        before = len(spec.terms)
+        if samples:
+            with db.connect(source) as conn:
+                notes = fill_meaning(spec, tables, describer, conn, schema, send_samples=True)
+        else:
+            notes = fill_meaning(spec, tables, describer)
+    except (RuntimeError, SpecError) as e:
+        raise click.ClickException(f"describe: {e}; nothing written") from e
+    for n in notes:
+        click.echo(n, err=True)
+    described = sum(1 for l in spec.labels.values() if l.meaning and not l.meaning.is_empty())
+    click.echo(f"describe: {described} of {len(spec.labels)} label(s) described, "
+               f"{len(spec.terms) - before} term(s) added", err=True)
 
 
 def _naming(tables, naming_file: str | None, llm_naming: bool, model: str, client=None) -> infer_mod.Naming:

@@ -13,7 +13,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .spec import Label, Spec
+from .spec import Label, Spec, mentioned_labels
 
 if TYPE_CHECKING:
     from .introspect import Table
@@ -151,6 +151,17 @@ def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried
         e.from_label, e.to_label = vname[d.from_label], vname[d.to_label]
         out.labels[name] = e
         res.new.append(name)
+    kept = set(res.kept)  # a reviewed label under its reviewed name; a drafted one may reuse a dropped name
+    for key, t in reviewed.terms.items():
+        gone = [n for n in t.labels if n not in kept]
+        if gone:
+            res.dropped.append(f"term {key} (label {gone[0]} is gone)")
+        else:
+            out.terms[key] = c = copy.deepcopy(t)
+            more = sorted(mentioned_labels(c.text(), out) - set(c.labels))
+            if more:  # a new label its text names: more labels to read, fewer roles shown the term
+                c.labels += more
+                res.notes.append(f"term {key} now also needs {more}: its text names them")
     out.validate()
     return res
 
@@ -179,6 +190,8 @@ def _merge(r: Label, d: Label, t: Table, res: Carried) -> Label:
         m.valid_from = None
         res.notes.append(f"{r.name}: valid_from column {r.valid_from} is gone at the source; versions start at the load")
     m.properties = [p for p in r.properties if p in cols]
+    if m.meaning:
+        m.meaning.properties = {p: d for p, d in m.meaning.properties.items() if p in m.properties}
     gone = [p for p in r.properties if p not in cols]
     if gone:
         res.notes.append(f"{r.name}: properties {gone} are gone at the source, removed")

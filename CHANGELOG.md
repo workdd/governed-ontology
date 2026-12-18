@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Meaning and terms**: a label can carry `meaning` (a description, synonyms and a description per property), and a spec can define `terms`: business terms and metrics with a definition, an expression for agents to adapt (never run by the server) and the labels they read. `init --llm-describe` drafts both, from column comments first; with `--from-spec` it fills only empty slots and keeps reviewed text. `diff` reports them, and a term whose labels shrink is marked as widening access. The database hands them out by role: `labels` adds the meaning of labels the role can read, and the new `terms` tool and `GET /v1/terms` list only terms whose labels it can all read. A term that names a label outside its own `labels` is refused, so a hidden label's name cannot reach a role through a term. Run `governed-ontology ontology install` again to add the `terms` functions.
+
 ## 0.4.0 (2026-12-18)
 
 - **Plain PostgreSQL store**: a graph can live in ordinary PostgreSQL tables with no extension, for managed services where AGE cannot be installed. Label tables inherit `_vertex` and `_edge` and get the same generated row-level security, history, approval and audit as on AGE. A new graph goes to AGE when the database has it and to plain PostgreSQL otherwise; `store: age|postgres` in the spec chooses. `mcp` and `api` offer read-only `sql`, `neighbors` and `paths` for such graphs; `audit` probes them in SQL, including a recursive walk. The id indexes work under the policy without a superuser step ([#61](https://github.com/workdd/governed-ontology/issues/61)).

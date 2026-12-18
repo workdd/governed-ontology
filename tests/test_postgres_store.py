@@ -335,7 +335,7 @@ def test_mcp_offers_sql_tools_for_a_postgres_graph(served):
     async def names_of(server):
         return sorted(t.name for t in await server.list_tools())
     assert asyncio.run(names_of(build(served["nina"], "shopgraph"))) == [
-        "diff", "labels", "neighbors", "paths", "spec", "sql", "versions", "whoami"]
+        "diff", "labels", "neighbors", "paths", "spec", "sql", "terms", "versions", "whoami"]
 
 
 def test_rest_api_serves_sql_neighbors_and_paths(served):
@@ -372,3 +372,8 @@ def test_reader_joins_use_the_id_indexes_without_a_superuser_step(plain_database
                 'EXPLAIN SELECT e.id FROM shopgraph."ORDERS_CUSTOMER" e '
                 'JOIN shopgraph."Customers" c ON c.id = e.end_id'))
         assert "Index Cond: (id = " in plan or "Index Cond: (end_id = " in plan or "Index Cond: (start_id = " in plan, plan
+
+
+def test_terms_and_meaning_follow_label_grants_without_age(served):
+    from test_mcp import check_meaning_follows_grants
+    check_meaning_follows_grants(served)

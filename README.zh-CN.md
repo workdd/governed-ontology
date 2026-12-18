@@ -16,7 +16,7 @@
 
 **状态：alpha (0.2)。** 已在 PostgreSQL 16 与 AGE 1.6.0 上测试。读者角色无论用哪种 Cypher 形式都无法读取隐藏的行、边或路径，也无法通过报错推断隐藏的值。但 PostgreSQL 向所有角色公开的目录元数据仍然可见：大致行数、标签名、策略内容和角色名。超级用户、表的所有者以及 `vle_roles` 中的角色被信任可查看整个图谱。`init` 的 LLM 选项仍处于实验阶段。详见[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)；如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
 
-**范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
+**范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。在这一映射之上，它还保存标签的含义以及基于标签定义的业务术语：由 LLM 起草，与规格的其他部分一起审批；每个角色只能拿到自己可读标签的含义。类层次、公理等本体约束不在建模范围内。
 
 **图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。Neo4j 和 Memgraph 在[路线图](https://github.com/workdd/governed-ontology/issues/61)中。
 
@@ -40,6 +40,7 @@ governed-ontology 生成策略封住前两条路径，收回第三条路径背�
 | **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 建立索引后，在 2,000 个客户和 10,000 个订单上，读者查询单个客户只需 5 ms（[限制](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)）。 |
 | **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本；若标签指定了源表的变更时间列（如 `updated_at`），版本从该时间开始。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
 | **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
+| **随权限而定的含义** | `init --llm-describe` 起草描述、同义词以及“月收入”之类的业务术语，优先使用列注释。它们随规格一起审批；数据库只把可读标签的描述、以及所涉标签全部可读的术语交给每个角色。 |
 | **泄露审计** | `audit` 以每个角色的身份查询图谱，与已批准规格允许的范围比较，并报告规格中未列出的授权。 |
 
 ## 在 LLM 智能体中使用
@@ -82,7 +83,7 @@ governed-ontology audit --graph shopgraph                                       
 
 - 在 637 个声明的键中，governed-ontology 找到 418 个（66%），Auto Ontology 找到 303 个（48%）。两者都找到 249 个，只有 governed-ontology 找到 169 个，只有 Auto Ontology 找到 54 个，两者都漏掉 165 个。
 - 精确率：93% 对 89%（错误的边 31 条和 37 条）。部分错误的边是实际存在但 BIRD 未声明的引用，例如 `tags.wikipostid -> posts.id`。
-- LLM 调用：70 次对 2,770 次；耗时 12 分钟对 152 分钟。Auto Ontology 的调用还会生成 governed-ontology 不生成的术语、指标和描述。
+- LLM 调用：70 次对 2,770 次；耗时 12 分钟对 152 分钟。Auto Ontology 的调用还会生成术语、指标和描述；governed-ontology 只在使用 `--llm-describe` 时生成这些，本次对比未运行该选项。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="每个数据库的召回率：governed-ontology 更高 31 个，相同 30 个，Auto Ontology 更高 9 个" width="100%"></p>
 
@@ -105,6 +106,7 @@ governed-ontology audit --graph shopgraph                                       
 | 关系 | 模型提出外键候选，经数据确认后保留 | 由 LLM 读取一次的模式命名约定，或由 LLM 判定或提出；每个候选都必须通过值包含检查 |
 | 访问权限 | MCP 调用以应用中已登录用户的权限运行 | 每个标签上的 GRANT、行级安全和行 ACL，由 `audit` 按角色检查 |
 | 时间 | README 中未说明 | 每一行都有有效时间版本；`as_of` 可读取任意过去时刻 |
+| 术语与描述 | 模型根据模式、元数据和查询历史起草，专家认证 | 由列注释和 LLM 起草（`--llm-describe`），随规格审批，由数据库按角色过滤 |
 | 变更审核 | 专家在 UI 或 API 中认证术语 | 规格版本由不同的数据库角色提出和批准，由触发器强制执行 |
 | 运行形态 | Web 应用、后端、采集和 MCP 服务 | 连接到你的数据库的一个 Python 包 |
 
