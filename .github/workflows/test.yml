@@ -34,6 +34,8 @@ jobs:
       - run: uv sync
       - run: sleep 3 && examples/shop/demo.sh
       - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
+      - run: DEMO_SCENARIOS=notes-scenarios.json examples/notes/demo.sh
+      - run: uv run python examples/notes/check_demo.py "$ONTOLOGY_DSN" notes-scenarios.json
   compose:
     runs-on: ubuntu-latest
     steps:

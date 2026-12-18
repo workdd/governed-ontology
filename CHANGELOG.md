@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **row_acl.from**: a label can take its row ACL from a parent vertex through an edge read from its own table, such as retrieval chunks from their document. A change in the parent's access starts new child versions at the next load, a child without a parent follows its own `if_missing`, and `audit` judges each child by its parent's column, not by its stored `_acl`.
+- **examples/notes**: a reading group's notes and their retrieval passages; the passages take their note's access. `demo.sh` loads it three times, `audit` reports no leak, and CI checks the scenarios.
+
 ## 0.2.3 (2026-12-14)
 
 - **load**: jsonb lists and objects are stored as agtype lists and maps, so `c.tags.seen[1]` works; they were stored as their Python repr string before.

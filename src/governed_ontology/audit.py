@@ -11,6 +11,9 @@ database, so a wrong policy or a stray grant cannot hide its own mistake:
   When the spec does not keep that column as a property, the row cannot be
   checked independently: it is reported as unverifiable and left out of the
   comparison, never judged by its own ``_acl``.
+* a ``row_acl.from`` label decides each row from its parent: the vertex at the
+  end of its ``from`` edge valid at that time, judged by the parent's column as
+  above. A row without such an edge follows its own ``if_missing``.
 
 ``grant_drift`` separately compares the database's grants with the spec.
 """
@@ -95,10 +98,29 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
     def can_read(label: str) -> bool:
         return any(r == role or is_member(r) for r in spec.labels[label].readers)
 
+    parent_of: dict[int, dict] = {}  # child vertex id -> props of its parent version valid at `at`
+    for label in spec.vertices():
+        if label.row_acl and label.row_acl.from_edge:
+            edge = spec.labels[label.row_acl.from_edge]
+            parents = {}
+            for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(edge.to_label)}"):
+                p = db.loads(props)
+                if _valid(p, at):
+                    parents[int(str(gid))] = p
+            for s, e, props in conn.execute(
+                    f"SELECT start_id, end_id, properties::text FROM {qi(g)}.{qi(edge.name)}"):
+                if _valid(db.loads(props), at) and int(str(e)) in parents:
+                    parent_of[int(str(s))] = parents[int(str(e))]
+
     def row_visible(label, p: dict, gid: int) -> bool:
         acl = label.row_acl
         if acl is None:
             return True
+        if acl.from_edge:
+            if gid not in parent_of:
+                return acl.if_missing == "readers"
+            parent = spec.labels[spec.labels[acl.from_edge].to_label]
+            return row_visible(parent, parent_of[gid], gid)
         if acl.column not in p and acl.column in label.properties:
             want = None  # the column is kept as a property and is NULL for this row
         elif acl.column not in p:

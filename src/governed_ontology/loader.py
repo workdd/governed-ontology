@@ -94,15 +94,28 @@ def _key(values: list[Any]) -> str:
     return json.dumps([db.to_agtype_value(v) for v in values], ensure_ascii=False)
 
 
-def _payload(row: dict[str, Any], label: Label) -> dict[str, Any]:
+NO_PARENT = object()  # a row whose row_acl.from edge leads to no parent row
+
+
+def _acl(row: dict[str, Any], label: Label) -> str | None:
+    """The _acl a row with a column row ACL gets: a role, "" (nobody) or None (every reader)."""
+    role = label.row_acl.role_for(row.get(label.row_acl.column))
+    if role:
+        return role
+    return "" if label.row_acl.if_missing == "deny" else None  # no role has an empty name
+
+
+def _payload(row: dict[str, Any], label: Label, inherited: Any = NO_PARENT) -> dict[str, Any]:
+    """Properties of a version. inherited is the parent's _acl for a row_acl.from label."""
     cols = label.properties
     props = {c: db.to_agtype_value(row[c]) for c in cols if row.get(c) is not None}
     if label.row_acl:
-        role = label.row_acl.role_for(row.get(label.row_acl.column))
-        if role:
-            props["_acl"] = role
-        elif label.row_acl.if_missing == "deny":
-            props["_acl"] = ""  # no role has an empty name, so nobody but the owner sees the row
+        if label.row_acl.from_edge:
+            acl = ("" if label.row_acl.if_missing == "deny" else None) if inherited is NO_PARENT else inherited
+        else:
+            acl = _acl(row, label)
+        if acl is not None:
+            props["_acl"] = acl
     return props
 
 
@@ -114,7 +127,7 @@ def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[
     cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns) | set(extra)
     if label.valid_from:
         cols.add(label.valid_from)
-    if label.row_acl:
+    if label.row_acl and label.row_acl.column:
         cols.add(label.row_acl.column)
     collist = ", ".join(qi(c) for c in sorted(cols))
     cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(label.table)}")
@@ -262,13 +275,26 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             ids: dict[str, str] = {}
             alts = alt_keys.get(label.name, set())
             extra = {c for a in alts for c in a}
+            inherit: dict[str, str | None] | None = None  # parent key -> its _acl, for row_acl.from
+            if label.row_acl and label.row_acl.from_edge:
+                up = spec.labels[label.row_acl.from_edge]
+                parent = spec.labels[up.to_label]
+                pk = list(up.to_key or parent.key)
+                inherit = {_key([r[c] for c in pk]): _acl(r, parent)
+                           for r in _source_rows(source_conn, spec.schema, parent, set(pk))}
+                extra |= set(up.to_columns)
             rows = _source_rows(source_conn, spec.schema, label, extra)
             for row in rows:
                 k = _key([row[c] for c in label.key])
                 if k in seen:
                     raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
                 seen.add(k)
-                payload = _payload(row, label)
+                if inherit is None:
+                    payload = _payload(row, label)
+                else:
+                    ref = [row[c] for c in up.to_columns]
+                    found = None if any(v is None for v in ref) else _key(ref)
+                    payload = _payload(row, label, inherit[found] if found in inherit else NO_PARENT)
                 old = open_v.get(k)
                 if old and _business(old[1]) == payload:
                     ids[k] = old[0]

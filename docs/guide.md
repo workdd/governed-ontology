@@ -127,6 +127,8 @@ Versions start at the load time unless a label names a source column with each r
 
 To rename a label without losing its history, give it the new name and `renamed_from: OLD_NAME`. `apply` renames the AGE label in place, `diff` shows `renamed`, and the next `load` changes nothing. A rename must keep the label's source, key and endpoints. After the rename, a query under the old name returns no rows rather than an error.
 
+A label can take its row ACL from a parent instead of a column of its own, as retrieval chunks take the access of their document: `row_acl: {from: PASSAGE_NOTE}` gives each passage the `_acl` its note gets, through the edge `PASSAGE_NOTE` read from the passage's own table. A passage whose note is missing follows its own `if_missing` (deny by default). When the note's access changes, the next load starts new passage versions, so `as_of` shows who could retrieve a passage at any time. `audit` judges each passage by its note's column, not by the passage's stored `_acl`. One level only: the parent must have a column row ACL. The example in `examples/notes` shows it end to end.
+
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
 ### Drafting again after a review
@@ -179,9 +181,9 @@ The `naming` section of a spec says how this schema names references. `--llm-nam
 
 ```yaml
 naming:
-  table_prefixes: [tb_cmp_, tb_]          # removed from table names: tb_cmp_project -> project
+  table_prefixes: [tb_app_, tb_]          # removed from table names: tb_app_project -> project
   column_patterns: ["{table}_id", "{table}_no"]   # {table}: a stem or alias, {key}: the key column
-  aliases: {prj: tb_cmp_project, owner: tb_user}  # abbreviations and singular forms
+  aliases: {prj: tb_app_project, owner: tb_user}  # abbreviations and singular forms
   by: llm:claude-opus-5-5
 ```
 
@@ -193,7 +195,7 @@ naming:
 
 ### Schemas that patterns cannot describe
 
-With the naming above, `prj_id -> tb_cmp_project.project_id` and `owner_no -> tb_user.emp_no` (a unique business key) are found. A pattern cannot describe `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table), nor a column whose name shares nothing with its target. `--llm-propose` asks the LLM for relations like these, then the data decides:
+With the naming above, `prj_id -> tb_app_project.project_id` and `owner_no -> tb_user.emp_no` (a unique business key) are found. A pattern cannot describe `(status_grp, status_cd) -> tb_code(grp_cd, cd)` (a composite code table), nor a column whose name shares nothing with its target. `--llm-propose` asks the LLM for relations like these, then the data decides:
 
 ```bash
 governed-ontology init --schema legacy --graph legacygraph --llm-propose -o ontology.yaml
@@ -202,9 +204,9 @@ governed-ontology init --schema legacy --graph legacygraph --llm-propose -o onto
 A proposal is rejected when its table or columns do not exist, when the target is not a key, when the types cannot match, or when the values do not fit. An edge to a unique key other than the primary key carries `to_key`, and `load` resolves it through that key:
 
 ```yaml
-  TB_CMP_VM_OWNER_NO:
+  TB_APP_VM_OWNER_NO:
     kind: edge
-    source: {table: tb_cmp_vm, from: TbCmpVm, to: TbUser, from_columns: [vm_id], to_columns: [owner_no], to_key: [emp_no]}
+    source: {table: tb_app_vm, from: TbAppVm, to: TbUser, from_columns: [vm_id], to_columns: [owner_no], to_key: [emp_no]}
 ```
 
 The LLM gets schema information only, unless `--llm-samples` is given: then up to five values per column of the table being mapped are sent too.

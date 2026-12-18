@@ -1,0 +1,2 @@
+naming:
+  column_patterns: ["{table}_id"]

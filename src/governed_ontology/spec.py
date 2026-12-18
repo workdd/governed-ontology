@@ -21,9 +21,13 @@ class SpecError(ValueError):
 
 @dataclass
 class RowAcl:
-    column: str
-    role: str  # template with {value}
-    if_missing: str = "deny"  # a NULL column: "deny" (nobody) or "readers" (every reader of the label)
+    column: str | None = None  # source column whose value names the role
+    role: str | None = None  # template with {value}
+    if_missing: str = "deny"  # a NULL column or no parent: "deny" (nobody) or "readers" (every reader of the label)
+    from_edge: str | None = None  # edge label to a parent vertex whose row ACL this row takes instead
+
+    def describe(self) -> str:
+        return f"from {self.from_edge}" if self.from_edge else str(self.column)
 
     def role_for(self, value: Any) -> str | None:
         if value is None:
@@ -77,7 +81,10 @@ class Label:
             d["properties"] = list(self.properties)
         d["readers"] = list(self.readers)
         if self.row_acl:
-            d["row_acl"] = {"column": self.row_acl.column, "role": self.row_acl.role}
+            if self.row_acl.from_edge:
+                d["row_acl"] = {"from": self.row_acl.from_edge}
+            else:
+                d["row_acl"] = {"column": self.row_acl.column, "role": self.row_acl.role}
             if self.row_acl.if_missing != "deny":
                 d["row_acl"]["if_missing"] = self.row_acl.if_missing
         if self.inferred:
@@ -208,6 +215,19 @@ class Spec:
                                     f"{'to_key' if l.to_key else 'key'} of {l.to_label}")
             elif not l.key:
                 raise SpecError(f"vertex {l.name} needs source.key")
+            if l.row_acl and l.row_acl.from_edge:
+                e = self.labels.get(l.row_acl.from_edge)
+                if e is None or not e.is_edge:
+                    raise SpecError(f"label {l.name}: row_acl.from {l.row_acl.from_edge!r} is not an edge label")
+                if l.is_edge or e.from_label != l.name:
+                    raise SpecError(f"label {l.name}: row_acl.from edge {e.name} must start at {l.name}")
+                if e.table != l.table or list(e.from_columns) != list(l.key):
+                    raise SpecError(f"label {l.name}: row_acl.from edge {e.name} must be a reference in {l.table} "
+                                    "itself (one parent per row), not a link table")
+                parent = self.labels[e.to_label]
+                if not (parent.row_acl and parent.row_acl.column):
+                    raise SpecError(f"label {l.name}: row_acl.from target {parent.name} has no row_acl column "
+                                    "to inherit (one level only)")
 
 
 def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
@@ -220,11 +240,16 @@ def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
     acl = d.get("row_acl")
     row_acl = None
     if acl:
-        if "{value}" not in acl.get("role", ""):
-            raise SpecError(f"label {name}: row_acl.role must contain {{value}}")
         if acl.get("if_missing", "deny") not in ("deny", "readers"):
             raise SpecError(f"label {name}: row_acl.if_missing must be deny or readers")
-        row_acl = RowAcl(column=acl["column"], role=acl["role"], if_missing=acl.get("if_missing", "deny"))
+        if "from" in acl:
+            if "column" in acl or "role" in acl:
+                raise SpecError(f"label {name}: row_acl takes either column or from, not both")
+            row_acl = RowAcl(from_edge=acl["from"], if_missing=acl.get("if_missing", "deny"))
+        else:
+            if "{value}" not in (acl.get("role") or ""):
+                raise SpecError(f"label {name}: row_acl.role must contain {{value}}")
+            row_acl = RowAcl(column=acl["column"], role=acl["role"], if_missing=acl.get("if_missing", "deny"))
     return Label(
         name=name,
         kind=kind,
@@ -351,11 +376,14 @@ def diff(old: Spec, new: Spec) -> list[Change]:
                 Change("changed", name, f"readers +{sorted(added_r)} -{sorted(removed_r)}", bool(added_r))
             )
         if (a.row_acl is None) != (b.row_acl is None) or (
-            a.row_acl and b.row_acl and (a.row_acl.column, a.row_acl.role, a.row_acl.if_missing)
-            != (b.row_acl.column, b.row_acl.role, b.row_acl.if_missing)
+            a.row_acl and b.row_acl and (a.row_acl.column, a.row_acl.role, a.row_acl.if_missing, a.row_acl.from_edge)
+            != (b.row_acl.column, b.row_acl.role, b.row_acl.if_missing, b.row_acl.from_edge)
         ):
             widened = (a.row_acl is not None and b.row_acl is None) or bool(
-                a.row_acl and b.row_acl and a.row_acl.if_missing == "deny" and b.row_acl.if_missing == "readers")
+                a.row_acl and b.row_acl and (
+                    (a.row_acl.if_missing == "deny" and b.row_acl.if_missing == "readers")
+                    # whose roles decide changes: the rows may open to other roles
+                    or a.row_acl.from_edge != b.row_acl.from_edge))
             out.append(Change("changed", name, f"row_acl {_acl_str(a)} -> {_acl_str(b)}", widened))
     added_v = set(new.vle_roles) - set(old.vle_roles)
     if set(new.vle_roles) != set(old.vle_roles):
@@ -397,4 +425,6 @@ def _ends(l: Label) -> str:
 def _acl_str(l: Label) -> str:
     if not l.row_acl:
         return "none"
+    if l.row_acl.from_edge:
+        return f"from {l.row_acl.from_edge} (if missing: {l.row_acl.if_missing})"
     return f"{l.row_acl.column}->{l.row_acl.role} (if missing: {l.row_acl.if_missing})"
