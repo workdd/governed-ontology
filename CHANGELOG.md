@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 (2026-12-18)
 
 - **describe**: Claude gets, for each label, the words its description must not use (other labels and their tables), so a label is no longer left undescribed because a sentence said "orders". Terms are asked to name a label only when they read it, and their expressions come as openCypher on AGE and as SQL on the plain PostgreSQL store. On the shop example every label is now described, and every drafted expression runs.
 - **quickstart**: `--llm-backend` and `--llm-model`, as in `init`, so a logged-in `claude` CLI works too.
