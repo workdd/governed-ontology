@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.2 (2026-12-18)
 
 - **MCP Registry**: listed as `io.github.workdd/governed-ontology`. `server.json` describes how a client runs it (`uvx governed-ontology mcp --graph G` with `ONTOLOGY_DSN`), and each release publishes it to the registry from GitHub Actions after the PyPI upload.
 - **mcp is a dependency**: `pip install governed-ontology` is enough for `governed-ontology mcp`; the `mcp` extra still installs and adds nothing.
