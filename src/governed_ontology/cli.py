@@ -29,7 +29,7 @@ def apply_spec(conn, spec: Spec, indexes: bool = False) -> int:
 
     With indexes, also index the id columns the policy looks up; returns how many were created.
     """
-    return backend.for_connection(conn).apply(spec, indexes=indexes)
+    return backend.for_spec(conn, spec).apply(spec, indexes=indexes)
 
 
 def _relabeled(conn, spec: Spec) -> dict[str, list[str]]:
@@ -56,7 +56,7 @@ def _relabeled(conn, spec: Spec) -> dict[str, list[str]]:
             what = label_identity_changes(seen[old_name][0], seen[old_name][1], spec, label)
             if what:
                 changes[name], src[name] = what, old_name
-    loaded = backend.for_connection(conn).labels_with_rows(spec.graph, list(src.values())) if changes else set()
+    loaded = backend.for_spec(conn, spec).labels_with_rows(spec.graph, list(src.values())) if changes else set()
     return {name: what for name, what in changes.items() if src[name] in loaded}
 
 
@@ -71,7 +71,8 @@ def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:
 @click.group()
 @click.version_option(package_name="governed-ontology")
 def main() -> None:
-    """Build Apache AGE graphs with inherited permissions and point-in-time history."""
+    """Build governed ontology graphs, on Apache AGE or plain PostgreSQL, with inherited permissions
+    and point-in-time history."""
 
 
 @main.command()
@@ -339,7 +340,7 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
                 made = apply_spec(conn, spec, indexes=indexes)
                 click.echo(f"{graph} v{spec.version} applied again" + (f", {made} indexes created" if indexes else ""))
             else:
-                made = backend.for_connection(conn).ensure_indexes(spec)
+                made = backend.for_spec(conn, spec).ensure_indexes(spec)
                 click.echo(f"{graph} v{spec.version} is already applied; {made} indexes created")
             return
         relabeled = _relabeled(conn, spec)
@@ -360,9 +361,11 @@ def policy_cmd() -> None:
 
 @policy_cmd.command()
 @click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
-def render(spec_file: str) -> None:
+@click.option("--store", type=click.Choice(["age", "postgres"]),
+              help="Graph store to render for. Default: the spec's store, else age.")
+def render(spec_file: str, store: str | None) -> None:
     """Print the policy SQL for a spec without applying it."""
-    click.echo(backend.AgeBackend.render(Spec.load(spec_file)), nl=False)
+    click.echo(backend.render(Spec.load(spec_file), store), nl=False)
 
 
 @main.command()
@@ -383,7 +386,7 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         else:
             spec = governance.applied_spec(conn, graph)
             version = spec.version
-        stats = backend.for_connection(conn).load(src, spec, _ts(as_of), ontology_version=version)
+        stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
@@ -403,7 +406,7 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
-        store = backend.for_connection(conn)
+        store = backend.for_spec(conn, spec)
         results = store.audit(spec, targets, _ts(as_of))
         results += store.audit_without_grants(spec, _ts(as_of))
         drift = store.grant_drift(spec)
@@ -429,7 +432,7 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
     """Copy the graph as of one instant into a new graph with the same policy."""
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
-        backend.for_connection(conn).snapshot(spec, _ts(as_of), target)
+        backend.for_spec(conn, spec).snapshot(spec, _ts(as_of), target)
     click.echo(f"created {target} as of {as_of}")
 
 

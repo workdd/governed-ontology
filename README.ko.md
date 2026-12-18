@@ -8,7 +8,7 @@
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
-**관계형 데이터베이스로 [Apache AGE](https://age.apache.org/) 위에 온톨로지 그래프를 만들고, 그 그래프를 통제합니다.** 노드마다 누가 볼 수 있는지, 특정 날짜에 그래프가 어떤 모습이었는지, 변경마다 누가 승인했는지를 관리합니다.
+**관계형 데이터베이스로 [Apache AGE](https://age.apache.org/) 또는 확장 없는 일반 PostgreSQL 위에 온톨로지 그래프를 만들고, 그 그래프를 통제합니다.** 노드마다 누가 볼 수 있는지, 특정 날짜에 그래프가 어떤 모습이었는지, 변경마다 누가 승인했는지를 관리합니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 
@@ -18,7 +18,7 @@
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑을 넘어서는 비즈니스 개념, 용어 체계, 의미 제약은 모델링하지 않습니다. 필요하면 시맨틱 레이어와 함께 쓰세요.
 
-**다른 그래프 DB: 확장 준비 중.** 지금은 Apache AGE 만 지원합니다. 다음은 Neo4j 와 Memgraph 입니다. 둘 다 Cypher 를 쓰고, Enterprise 판에서 노드 단위 권한을 DB 가 강제할 수 있습니다. SQL Server 그래프 테이블과 행 수준 보안 조합도 조사하고 있습니다. [로드맵](https://github.com/workdd/governed-ontology/issues/61)
+**그래프 저장소.** 그래프는 Apache AGE(Cypher 로 조회)나 일반 PostgreSQL 테이블(읽기 전용 SQL 과 이웃, 경로 조회)에 둡니다. 일반 PostgreSQL 저장소는 확장이 필요 없어서 AGE 를 설치할 수 없는 관리형 PostgreSQL 서비스에서도 쓸 수 있습니다. 두 저장소 모두 같은 spec, 승인, 행 수준 보안, 이력, audit 을 씁니다. AGE 가 없는 DB 에서는 따로 설정하지 않아도 일반 PostgreSQL 저장소를 씁니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). Neo4j 와 Memgraph 는 [로드맵](https://github.com/workdd/governed-ontology/issues/61)에 있습니다.
 
 ## 필요한 이유
 
@@ -52,7 +52,7 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 pip install 'governed-ontology[llm]'          # MCP 서버도 쓰려면 "[mcp]" 추가
 ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 이 Claude 를 호출합니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
-export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 AGE 설치 PostgreSQL
+export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 PostgreSQL (AGE 가 있어도, 없어도 됨)
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성
 # ontology.yaml 편집: 제안 전에 governance.approvers (와 행 ACL) 를 정한다
 governed-ontology ontology install                                                 # 거버넌스 테이블, 한 번만

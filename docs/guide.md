@@ -236,6 +236,46 @@ Each accepted relation is an edge label with its evidence (values below are illu
 
 `diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
 
+## Without AGE (plain PostgreSQL)
+
+The graph can live in plain PostgreSQL tables, with no extension: for managed services where AGE cannot be installed, or when you would rather not run one. Every command works the same way. Only the query language changes: read-only SQL instead of Cypher.
+
+**Which store a graph uses.** A graph that exists keeps its store. A new graph goes to AGE when the database has the `age` extension, and to plain PostgreSQL otherwise. To choose, set `store` in the spec; it is part of what approvers approve.
+
+```yaml
+graph: shopgraph
+version: 1
+store: postgres      # or age; leave it out to follow the database
+```
+
+**What it looks like.** The graph is a schema named after it. Each label is a table with `id` (bigint) and `properties` (jsonb); an edge table adds `start_id` and `end_id`. Every vertex table inherits `_vertex` and every edge table inherits `_edge`, so one query reads all of them, as `MATCH (n)` does on AGE:
+
+```sql
+SET ROLE sales_north;
+SELECT properties->>'name' FROM shopgraph."Customers";                 -- MATCH (c:Customers) RETURN c.name
+SELECT c.relname, count(*) FROM shopgraph._vertex v
+  JOIN pg_class c ON c.oid = v.tableoid GROUP BY 1;                     -- vertices this role sees, per label
+SELECT o.properties->>'id', c.properties->>'name'
+FROM shopgraph."ORDERS_CUSTOMER" e
+JOIN shopgraph."Orders" o ON o.id = e.start_id
+JOIN shopgraph."Customers" c ON c.id = e.end_id;                        -- (o:Orders)-[:ORDERS_CUSTOMER]->(c)
+SELECT set_config('governed_ontology.as_of', '2026-01-15', false);      -- every query now reads that day
+```
+
+**Access is the same.** Label grants, row ACLs, `row_acl.from`, edges hidden with either end, `as_of` and `known_at` are enforced by the same generated row-level security, and `audit` runs the same probes in SQL, including a recursive walk of one to three hops. There is no `vle_roles`: no store cache bypasses row-level security, so recursive SQL is open to every reader and only walks what the reader may see. A spec with `store: postgres` and `vle_roles` is refused.
+
+**For agents and services.** On a graph in this store, `mcp` offers `sql`, `neighbors` and `paths` instead of `query`, and `api` serves them as `POST /v1/sql`, `/v1/neighbors` and `/v1/paths`:
+
+| Tool | What it does |
+| --- | --- |
+| `sql` | One read-only statement (`SELECT`, `WITH`, `VALUES` or `TABLE`) with the graph's schema on the search path. `as_of`, `known_at`, `max_rows` as for `query` |
+| `neighbors` | Edges at a vertex id (`direction` out, in or both, optional `edge_label`) and the vertex at the other end of each |
+| `paths` | Simple paths from a vertex along visible edges, 1 to 4 hops (`max_hops`), optionally ending at `end_id`; `direction` out or both |
+
+The statement is sent as a prepared statement, which the server accepts for one statement only, inside a read-only transaction.
+
+**Not yet in this store.** The dashboard's query and scenario panels send Cypher, so they need AGE; its access matrix, audit, versions and load history work on both.
+
 ## Commands
 
 | Command | What it does |
@@ -243,7 +283,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 | `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
-| `policy render SPEC` | Print the access SQL without applying it |
+| `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version |
@@ -365,7 +405,7 @@ Claude Desktop (`claude_desktop_config.json`):
 | --- | --- |
 | `whoami` | The login role, the roles it belongs to, and the graph |
 | `labels` | Labels this role can read, with properties, edge endpoints and row ACL column |
-| `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000) |
+| `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000). On a graph in plain PostgreSQL: `sql`, `neighbors` and `paths` instead ([without AGE](#without-age-plain-postgresql)) |
 | `versions` | Ontology versions with status, proposer, approvers and apply time |
 | `spec` | A spec version as YAML, the applied one by default |
 | `diff` | Changes between two spec versions, with `[ACCESS WIDENED]` flags |
@@ -395,6 +435,7 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 | `GET /openapi.json` | The OpenAPI 3.1 document |
 | `GET /v1/whoami`, `GET /v1/labels` | The login and the labels it may read |
 | `POST /v1/query` | Read-only Cypher: `cypher`, `columns`, `as_of`, `known_at`, `max_rows` (up to 1000) |
+| `POST /v1/sql`, `/v1/neighbors`, `/v1/paths` | The same for a graph in plain PostgreSQL ([without AGE](#without-age-plain-postgresql)) |
 | `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |
 | `POST /v1/propose` | A spec in YAML, for review. Only with `--allow-propose`; a person approves |
 

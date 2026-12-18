@@ -125,13 +125,11 @@ class Data:
 
     def _count(self, conn, label: str, edge: bool, role: str | None, at: datetime | None) -> int | None:
         """Rows of a label visible to the role at the time; None when the role may not read it."""
-        pattern = f"()-[n:{label}]->()" if edge else f"(n:{label})"
         try:
-            row = backend.for_connection(conn).query(f"MATCH {pattern} RETURN count(n)", ["c"], graph=self.graph,
-                                                     role=role or None, as_of=at.isoformat() if at else None)
+            return backend.for_connection(conn, self.graph).count(label, edge, graph=self.graph, role=role or None,
+                                                                  as_of=at.isoformat() if at else None)
         except backend.PermissionDenied:
             return None
-        return int(str(row[0][0])) if row else 0
 
     def overview(self, role: str | None = None, as_of: str | None = None) -> dict[str, Any]:
         role, at = _role(role), _ts(as_of)
@@ -203,7 +201,7 @@ class Data:
             audit_error = None
             if with_audit:
                 try:
-                    for res in backend.for_connection(conn).audit(spec, [r for r in roles], at):
+                    for res in backend.for_connection(conn, self.graph).audit(spec, [r for r in roles], at):
                         cell = leaks.setdefault(res.role, {})
                         cell[res.probe] = ("denied" if res.denied else
                                            f"leak {len(res.leaked)}" if res.leaked else

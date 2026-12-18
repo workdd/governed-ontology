@@ -204,7 +204,7 @@ governed-ontology is alpha software (0.1). This section says whom it trusts, wha
 | Owner of the graph's label tables (the role that loads) | Every row, every version, `as_of` ignored | Table owners bypass RLS. Load as the owner, read as reader roles. |
 | Operator running `apply` | Changing grants and policies | `apply` writes them. It applies only the newest certified version, once. |
 | Approvers named by the policy in force | Changing the ontology, together | A version needs `min_approvals` votes from them, never from its proposer. One approver alone cannot certify unless `min_approvals` is 1. |
-| Roles in `vle_roles` | The whole graph's structure | Variable-length paths and graph stats read AGE's cache, which ignores RLS. |
+| Roles in `vle_roles` (AGE only) | The whole graph's structure | Variable-length paths and graph stats read AGE's cache, which ignores RLS. The plain PostgreSQL store has no such cache and no such role. |
 | Claude (optional `init --llm*` flags) | Schema names, types, comments and two counts; row values only with `--llm-samples` | Only `init` calls it. It never sees the graph or a reader's query. |
 
 ### Reader roles: the attacker this tool is built for
@@ -249,4 +249,14 @@ If the existence or count of rows is itself secret, keep those rows in a separat
 - Property-level hiding is not supported.
 - The edge policy looks up both endpoints. `apply` indexes them (unless `--no-indexes`); run `apply` once as a superuser (`apply --reapply` for a version that is already applied, for example after upgrading): it marks AGE's `graphid_eq` LEAKPROOF (it only compares two integers), and without that the planner cannot use the indexes under row-level security. On 2,000 customers and 10,000 orders, a reader's one-customer query went from 14 s to 5 ms ([#34](https://github.com/workdd/governed-ontology/issues/34)).
 - Rows loaded before `_loaded_at` existed count as known from the start under `known_at`.
-- Tested on PostgreSQL 16 with AGE 1.6.0.
+- Tested on PostgreSQL 16 with AGE 1.6.0, and on PostgreSQL 17 without AGE for the plain store.
+
+### The plain PostgreSQL store
+
+The same policy, on ordinary tables. Label tables inherit `_vertex` or `_edge`; the parents get the policy that re-checks the child's privilege through `tableoid`, as AGE's parents do, and an edge is visible only when both ends are. What changes:
+
+- **No cache that skips row-level security.** Recursive SQL walks only rows the reader may see, so every reader may run it and there is no `vle_roles`. `audit` probes a one-to-three hop walk as every role.
+- **Indexes work without a superuser.** Ids are `bigint`, whose equality PostgreSQL already marks LEAKPROOF, so lookups under the policy use the id indexes with no `ALTER FUNCTION`.
+- **Nobody else adds a table under the parents.** A table that inherits `_vertex` would show its rows through the parent. `apply` revokes `CREATE` on the graph's schema from `PUBLIC`; give it to no reader.
+- **The `sql` tool** runs one prepared statement in a read-only transaction. Its rows are whatever the login's row-level security allows; the statement check only gives a clear message before the database refuses.
+- Ids come from one sequence per graph, so gaps show roughly how many rows were written, as AGE's ids do.
