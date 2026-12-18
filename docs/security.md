@@ -177,6 +177,7 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 - **Source PostgreSQL** is only read: by `init` for the draft and by `load` for rows.
 - **The CLI** holds no state of its own; specs, versions and load history live in the target database.
 - **Approval rules** are triggers in the target database, so they hold for any client, not just this CLI.
+- **`quickstart`** keeps those rules but satisfies them for you: it proposes as your login and approves version 1 as `GRAPH_approver`, a role it creates and grants to you. One person thus certifies the first version. It is meant for trying the tool on your own data; for a graph others rely on, name real reviewers in `governance.approvers` before the next version.
 - **Readers** connect as their own role. What they see is decided by grants, RLS and `pg_has_role`, not by an application.
 - **Claude** is called only by `init`: for descriptions and terms by default (one call per 30 tables and one for terms; `--no-llm-describe` turns it off), and by `--llm-naming`, `--llm` (once per value-only candidate) and `--llm-propose` (once per table, with the schema of every table). It gets names, types, comments and counts; row values only with `--llm-samples`.
 

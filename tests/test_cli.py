@@ -390,3 +390,29 @@ def test_init_claude_code_backend_needs_the_cli(monkeypatch):
     out = run("init", "--source", "postgresql://nobody@127.0.0.1:1/none", "--schema", "s", "--graph", "ggg",
               "--llm-backend", "claude-code", ok=False)
     assert out.exit_code == 1 and "`claude` not found" in out.output
+
+
+def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
+    spec_file = tmp_path / "quick.yaml"
+    out = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickgraph",
+              "--no-llm-describe", "-o", str(spec_file)).output
+    assert spec_file.exists()
+    assert "proposed quickgraph v1" in out
+    assert "approved quickgraph v1 as quickgraph_approver" in out
+    assert "applied quickgraph v1" in out
+    assert "claude mcp add quickgraph" in out and "role%3Dfinance" in out  # served as a reader, never as owner
+    reader_dsn = out.split("ONTOLOGY_DSN='")[1].split("'")[0]
+    with psycopg.connect(reader_dsn) as c:
+        assert c.execute("SELECT current_user").fetchone()[0] == "finance"
+    d = yaml.safe_load(spec_file.read_text())
+    assert d["governance"]["approvers"] == ["quickgraph_approver"]
+    with psycopg.connect(database, autocommit=True) as c:
+        status, proposer, approver = c.execute(
+            "SELECT v.status, v.proposed_by, a.approver FROM governed_ontology.ontology_version v "
+            "JOIN governed_ontology.ontology_approval a USING (graph, version) WHERE v.graph = 'quickgraph'").fetchone()
+        assert status == "certified" and proposer != approver == "quickgraph_approver"
+        c.execute("SET ROLE finance")
+        assert c.execute('SELECT count(*) FROM quickgraph."Orders"').fetchone()[0] > 0
+    again = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickgraph",
+                "--no-llm-describe", "-o", str(tmp_path / "again.yaml"), ok=False)
+    assert again.exit_code == 1 and "quickgraph already has versions" in again.output

@@ -4,6 +4,8 @@ The full walkthrough and reference. Back to the [README](../README.md).
 
 ## Try it in five minutes
 
+On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command and ends with a `claude mcp add` command for one of the reader roles. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
+
 To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765/#scenarios:
 
 ```bash
@@ -312,6 +314,7 @@ The statement is sent as a prepared statement, which the server accepts for one 
 
 | Command | What it does |
 | --- | --- |
+| `quickstart` | Init, propose, approve as a separate approver role, apply and load in one command, then print a `claude mcp add` command for a reader role. For trying it on your own data |
 | `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
