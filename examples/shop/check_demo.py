@@ -1,4 +1,4 @@
-"""Check that the demo's scenarios show what their descriptions say (run by CI after demo.sh).
+"""Check that the demo's scenarios show what their descriptions say, and that terms follow access (run by CI after demo.sh).
 
     python examples/shop/check_demo.py DSN demo-scenarios.json
 """
@@ -61,6 +61,21 @@ def main() -> None:
     assert [x["label"] for x in drawn["Access: who sees which orders"]["support"]["denied"]] == ["Orders"]
     assert ("Cyd", "north") in customers(region, "sales_north, January")
     assert ("Cyd", "south") in customers(region, "sales_south, February")
+
+    # meaning and terms follow access: a role gets a term only when it can read every label the term reads
+    import psycopg
+    with psycopg.connect(dsn) as conn:
+        def terms(role):
+            return sorted(conn.execute("SELECT governed_ontology.terms_for('shopgraph', %s)", (role,)).fetchone()[0])
+
+        def described(role):
+            shapes = conn.execute("SELECT governed_ontology.label_shapes_for('shopgraph', %s)", (role,)).fetchone()[0]
+            return sorted(n for n, l in shapes.items() if l.get("meaning"))
+        assert terms("sales") == ["average_rating", "units_sold"], terms("sales")
+        assert terms("finance") == ["paid_orders", "units_sold"], terms("finance")
+        assert terms("support") == ["average_rating"], terms("support")
+        assert described("support") == ["Customers", "Products", "Reviews"], described("support")
+        assert "Payments" in described("finance") and "Payments" not in described("sales")
     print("demo scenarios ok")
 
 

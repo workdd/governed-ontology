@@ -6,7 +6,7 @@
 #   examples/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
 #
 # Needs a superuser DSN on a database without the shop schema or shopgraph (a fresh container).
-# Loads the shop four times, one change each month, writes the scenarios to demo-scenarios.json
+# Shows the business terms each role is given, loads the shop four times, one change each month, writes the scenarios to demo-scenarios.json
 # and starts the dashboard:
 #   2026-01-01  first load
 #   2026-02-01  customer Cyd moves from north to south; Ada places order 103
@@ -38,6 +38,11 @@ echo "== propose, approve as reviewer, apply"
 "${go[@]}" ontology propose "$here/ontology.yaml"
 "${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
 "${go[@]}" apply --graph shopgraph --indexes
+
+echo "== business terms each role is given (a term needs every label it reads)"
+for r in sales finance support; do
+  echo "  $r: $(sql -c "SELECT coalesce(string_agg(k, ', ' ORDER BY k), '(none)') FROM jsonb_object_keys(governed_ontology.terms_for('shopgraph', '$r')) k")"
+done
 
 echo "== load 2026-01-01"
 "${go[@]}" load --graph shopgraph --as-of 2026-01-01

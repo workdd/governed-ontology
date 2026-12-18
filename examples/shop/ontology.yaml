@@ -11,6 +11,12 @@ policy:
   - graph_admin
 labels:
   Customers:
+    meaning:
+      description: A person who buys from the shop. Their region decides which sales team sees them.
+      synonyms: [buyer, client, account]
+      properties:
+        region: north or south; only the sales team of that region sees the customer
+        email: contact address
     kind: vertex
     source:
       table: customers
@@ -29,6 +35,11 @@ labels:
       column: region
       role: region_{value}
   Orders:
+    meaning:
+      description: One purchase of a single product by one customer.
+      synonyms: [purchase, sale]
+      properties:
+        quantity: units bought in this purchase
     kind: vertex
     source:
       table: orders
@@ -43,6 +54,10 @@ labels:
     - finance
     - sales
   Payments:
+    meaning:
+      description: A card payment for one purchase. Only finance reads it.
+      properties:
+        card_last4: last four digits of the card
     kind: vertex
     source:
       table: payments
@@ -55,6 +70,9 @@ labels:
     readers:
     - finance
   Products:
+    meaning:
+      description: An item the shop sells.
+      synonyms: [item, sku]
     kind: vertex
     source:
       table: products
@@ -68,6 +86,10 @@ labels:
     - sales
     - support
   Reviews:
+    meaning:
+      description: A star rating a shopper gave an item.
+      properties:
+        rating: 1 to 5 stars
     kind: vertex
     source:
       table: reviews
@@ -82,6 +104,8 @@ labels:
     - sales
     - support
   ORDERS_CUSTOMER:
+    meaning:
+      description: The Customers who placed each of the Orders.
     kind: edge
     source:
       table: orders
@@ -136,3 +160,21 @@ labels:
       method: name_rule
       inclusion: 1.0
       values_checked: 2
+terms:
+  units_sold:
+    name: Units sold
+    definition: Total quantity over all Orders.
+    expr: MATCH (o:Orders) RETURN sum(o.quantity)
+    labels: [Orders]
+    synonyms: [volume]
+  paid_orders:
+    name: Paid orders
+    definition: Purchases that have a card payment, counted once each.
+    expr: MATCH (p:Payments)-[:PAYMENTS_ORDER]->(o:Orders) RETURN count(DISTINCT o)
+    labels: [Payments, PAYMENTS_ORDER, Orders]
+  average_rating:
+    name: Average rating
+    definition: Mean star rating of Reviews for each item.
+    expr: MATCH (r:Reviews)-[:REVIEWS_PRODUCT]->(p:Products) RETURN p.name, avg(r.rating)
+    labels: [Reviews, REVIEWS_PRODUCT, Products]
+    synonyms: [stars, score]
