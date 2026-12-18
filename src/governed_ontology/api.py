@@ -29,7 +29,9 @@ REQUEST_DEADLINE = 30  # seconds a connection may take in all: a client sending 
 HEALTH_CONNECT_TIMEOUT = 3  # seconds a health check waits for the database
 HEALTH_TTL = 5  # seconds a health answer is reused, so probes cannot open a connection each
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
-POST_TYPES = {"/v1/query": ("application/json",), "/v1/propose": ("application/yaml", "application/x-yaml", "text/yaml")}
+POST_TYPES = {"/v1/query": ("application/json",), "/v1/sql": ("application/json",),
+              "/v1/neighbors": ("application/json",), "/v1/paths": ("application/json",),
+              "/v1/propose": ("application/yaml", "application/x-yaml", "text/yaml")}
 
 
 def is_loopback(host: str) -> bool:
@@ -57,6 +59,28 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
         "/v1/query": {"post": {"summary": "Run read-only Cypher as this login", "responses": ok,
                                "requestBody": {"required": True,
                                                "content": {"application/json": {"schema": q}}}}},
+        "/v1/sql": {"post": {"summary": "Run one read-only SQL statement as this login (postgres store)",
+                             "responses": ok, "requestBody": {"required": True, "content": {"application/json": {
+                                 "schema": {"type": "object", "required": ["sql"], "properties": {
+                                     "sql": {"type": "string", "example": "SELECT properties->>'name' FROM \"Customers\""},
+                                     "as_of": q["properties"]["as_of"], "known_at": q["properties"]["known_at"],
+                                     "max_rows": q["properties"]["max_rows"]}}}}}}},
+        "/v1/neighbors": {"post": {"summary": "Edges at a vertex and their other ends (postgres store)",
+                                   "responses": ok, "requestBody": {"required": True, "content": {"application/json": {
+                                       "schema": {"type": "object", "required": ["vertex_id"], "properties": {
+                                           "vertex_id": {"type": "integer"},
+                                           "direction": {"enum": ["out", "in", "both"], "default": "both"},
+                                           "edge_label": {"type": "string"},
+                                           "as_of": q["properties"]["as_of"], "known_at": q["properties"]["known_at"],
+                                           "limit": {"type": "integer", "default": 200}}}}}}}},
+        "/v1/paths": {"post": {"summary": "Paths from a vertex along visible edges (postgres store)",
+                               "responses": ok, "requestBody": {"required": True, "content": {"application/json": {
+                                   "schema": {"type": "object", "required": ["start_id"], "properties": {
+                                       "start_id": {"type": "integer"}, "end_id": {"type": "integer"},
+                                       "max_hops": {"type": "integer", "minimum": 1, "maximum": 4, "default": 3},
+                                       "direction": {"enum": ["out", "both"], "default": "out"},
+                                       "as_of": q["properties"]["as_of"], "known_at": q["properties"]["known_at"],
+                                       "limit": {"type": "integer", "default": 100}}}}}}}},
         "/v1/versions": {"get": {"summary": "Ontology versions with approvals", "responses": ok}},
         "/v1/spec": {"get": {"summary": "A spec version as YAML (default: the applied one)", "responses": ok,
                              "parameters": [{"name": "version", "in": "query", "schema": {"type": "integer"}}]}},
@@ -70,7 +94,8 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
                                          "requestBody": {"content": {"application/yaml": {"schema": {"type": "string"}}}}}}
     return {"openapi": "3.1.0",
             "info": {"title": "governed-ontology", "version": __version__,
-                     "description": "Read an Apache AGE graph as one database login; PostgreSQL enforces access."},
+                     "description": "Read a governed graph (Apache AGE or plain PostgreSQL) as one database login; "
+                                    "PostgreSQL enforces access."},
             "components": {"securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}}},
             "security": [{"bearer": []}], "paths": paths}
 
@@ -179,6 +204,11 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                 ("GET", "/v1/spec"): lambda: {"yaml": tools.spec(int(args["version"]) if "version" in args else None)},
                 ("GET", "/v1/diff"): lambda: {"changes": tools.diff(int(args["from"]), int(args["to"]))},
                 ("POST", "/v1/query"): self._query,
+                ("POST", "/v1/sql"): lambda: self._call(tools.sql, {"sql"}, {"as_of", "known_at", "max_rows"}),
+                ("POST", "/v1/neighbors"): lambda: self._call(tools.neighbors, {"vertex_id"},
+                                                              {"direction", "edge_label", "as_of", "known_at", "limit"}),
+                ("POST", "/v1/paths"): lambda: self._call(tools.paths, {"start_id"}, {"end_id", "max_hops", "direction",
+                                                                                     "as_of", "known_at", "limit"}),
                 ("POST", "/v1/propose"): lambda: {"result": tools.propose(self._body().decode())},
             }
             fn = routes.get((method, url.path))
@@ -194,6 +224,31 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                 self._send(400, {"error": f"bad request: {e}"})
             except psycopg.Error as e:
                 self._send(400, {"error": f"database error: {e.diag.message_primary or type(e).__name__}"})
+
+        def _json_body(self) -> dict[str, Any]:
+            try:
+                req = json.loads(self._body() or b"{}")
+            except json.JSONDecodeError as e:
+                raise ToolError(f"body is not JSON: {e.msg}") from e
+            if not isinstance(req, dict):
+                raise ToolError("body must be a JSON object")
+            return req
+
+        def _call(self, fn, required: set[str], optional: set[str]) -> Any:
+            """A postgres-store tool with the body's fields as arguments; never a role."""
+            req = self._json_body()
+            missing, unknown = required - set(req), set(req) - required - optional
+            if missing:
+                raise ToolError(f"body needs {sorted(missing)}")
+            if unknown:
+                raise ToolError(f"unknown fields: {sorted(unknown)}")
+            for f in ("as_of", "known_at", "sql", "direction", "edge_label"):
+                if req.get(f) is not None and not isinstance(req[f], str):
+                    raise ToolError(f"{f} must be a string")
+            for f in ("vertex_id", "start_id", "end_id", "max_hops", "limit", "max_rows"):
+                if req.get(f) is not None and (not isinstance(req[f], int) or isinstance(req[f], bool)):
+                    raise ToolError(f"{f} must be an integer")
+            return fn(**req)
 
         def _query(self) -> dict[str, Any]:
             try:

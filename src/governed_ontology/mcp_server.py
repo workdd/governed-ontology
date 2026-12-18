@@ -67,9 +67,80 @@ class Tools:
 
     def __init__(self, dsn: str, graph: str, allow_propose: bool = False):
         self.dsn, self.graph, self.allow_propose = dsn, graph, allow_propose
+        self._store: str | None = None
 
     def _connect(self) -> psycopg.Connection:
         return db.connect(self.dsn)
+
+    def store(self) -> str:
+        """The store the graph lives in: age (Cypher) or postgres (SQL)."""
+        if self._store is None:
+            with self._connect() as conn:
+                self._store = backend.for_connection(conn, self.graph).name
+        return self._store
+
+    @staticmethod
+    def _times(as_of: str | None, known_at: str | None) -> None:
+        for name, v in (("as_of", as_of), ("known_at", known_at)):
+            if v is not None:
+                try:
+                    datetime.fromisoformat(v)
+                except ValueError as e:
+                    raise ToolError(f"{name} must be an ISO 8601 date or timestamp") from e
+
+    def _postgres(self, conn: psycopg.Connection) -> backend.PostgresBackend:
+        b = backend.for_connection(conn, self.graph)
+        if not isinstance(b, backend.PostgresBackend):
+            raise ToolError(f"graph {self.graph} is in the {b.name} store: use query with Cypher")
+        return b
+
+    def sql(self, sql: str, as_of: str | None = None, max_rows: int = 200, role: str | None = None,
+            known_at: str | None = None) -> dict[str, Any]:
+        """Run one read-only SQL statement on a graph in the postgres store, as the current role."""
+        if role is not None and not _IDENT.match(role):
+            raise ToolError("role names must be plain identifiers")
+        self._times(as_of, known_at)
+        max_rows = max(1, min(int(max_rows), MAX_ROWS))
+        with self._connect() as conn:
+            try:
+                cols, rows, more = self._postgres(conn).sql(sql, graph=self.graph, role=role, as_of=as_of,
+                                                            known_at=known_at, max_rows=max_rows)
+            except backend.PermissionDenied as e:
+                raise ToolError(f"permission denied: {e}") from e
+            except backend.QueryError as e:
+                raise ToolError(str(e)) from e
+        out = {"rows": [{c: _json(v) for c, v in zip(cols, r)} for r in rows], "truncated": more,
+               "as_of": as_of or known_at or "now"}
+        if known_at is not None:
+            out["known_at"] = known_at
+        return out
+
+    def neighbors(self, vertex_id: int, direction: str = "both", edge_label: str | None = None,
+                  as_of: str | None = None, known_at: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+        self._times(as_of, known_at)
+        with self._connect() as conn:
+            try:
+                return _json(self._postgres(conn).neighbors(
+                    int(vertex_id), graph=self.graph, direction=direction, edge_label=edge_label, as_of=as_of,
+                    known_at=known_at, limit=max(1, min(int(limit), MAX_ROWS))))
+            except backend.PermissionDenied as e:
+                raise ToolError(f"permission denied: {e}") from e
+            except backend.QueryError as e:
+                raise ToolError(str(e)) from e
+
+    def paths(self, start_id: int, end_id: int | None = None, max_hops: int = 3, direction: str = "out",
+              as_of: str | None = None, known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
+        self._times(as_of, known_at)
+        with self._connect() as conn:
+            try:
+                return _json(self._postgres(conn).paths(
+                    int(start_id), graph=self.graph, end_id=None if end_id is None else int(end_id),
+                    max_hops=max_hops, direction=direction, as_of=as_of, known_at=known_at,
+                    limit=max(1, min(int(limit), MAX_ROWS))))
+            except backend.PermissionDenied as e:
+                raise ToolError(f"permission denied: {e}") from e
+            except backend.QueryError as e:
+                raise ToolError(str(e)) from e
 
     def whoami(self) -> dict[str, Any]:
         with self._connect() as conn:
@@ -82,7 +153,7 @@ class Tools:
     def labels(self) -> list[dict[str, Any]]:
         """Labels of the graph that the current role may read, with their shape from the applied spec."""
         with self._connect() as conn:
-            rows = backend.for_connection(conn).readable_labels(self.graph)
+            rows = backend.for_connection(conn, self.graph).readable_labels(self.graph)
             try:
                 # only the shapes of labels this role may read: a reader cannot read the spec itself
                 shapes = {n: _label_from_dict(n, d) for n, d in governance.label_shapes(conn, self.graph).items()}
@@ -113,16 +184,11 @@ class Tools:
         columns = columns or ["result"]
         if not all(_IDENT.match(c) for c in columns) or (role is not None and not _IDENT.match(role)):
             raise ToolError("column and role names must be plain identifiers")
-        for name, v in (("as_of", as_of), ("known_at", known_at)):
-            if v is not None:
-                try:
-                    datetime.fromisoformat(v)
-                except ValueError as e:
-                    raise ToolError(f"{name} must be an ISO 8601 date or timestamp") from e
+        self._times(as_of, known_at)
         max_rows = max(1, min(int(max_rows), MAX_ROWS))
         with self._connect() as conn:
             try:
-                rows = backend.for_connection(conn).query(cypher, columns, graph=self.graph, role=role,
+                rows = backend.for_connection(conn, self.graph).query(cypher, columns, graph=self.graph, role=role,
                                                           as_of=as_of, known_at=known_at)
             except backend.PermissionDenied as e:
                 raise ToolError(f"permission denied: {e}") from e
@@ -184,10 +250,17 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
         raise RuntimeError("install the mcp extra: pip install 'governed-ontology[mcp]'") from e
 
     t = Tools(dsn, graph, allow_propose)
+    store = t.store()
+    if store == "postgres":
+        intro = (f"Read the graph '{graph}', kept in plain PostgreSQL tables, as the database role this server "
+                 "logs in with. Each label is a table in the graph's schema with id and properties (jsonb); "
+                 "edge tables add start_id and end_id. _vertex and _edge hold every vertex and edge. ")
+    else:
+        intro = f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
     server = MCPServer(
         "governed-ontology",
         instructions=(
-            f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
+            intro +
             "Rows the role may not see are filtered by the database, so an empty result can mean "
             "'not visible' as well as 'absent'. Start with labels to see what is readable. "
             "Use as_of (ISO date) to read the graph as it was at that time."
@@ -218,18 +291,44 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
         """Vertex and edge labels the current role can read, with properties and edge endpoints."""
         return t.labels()
 
-    @tool()
-    def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,
-              max_rows: int = 200, known_at: str | None = None) -> dict[str, Any]:
-        """Run a read-only Cypher query, e.g. MATCH (c:Customers) RETURN c.name.
+    if store == "postgres":
+        @tool()
+        def sql(sql: str, as_of: str | None = None, max_rows: int = 200,
+                known_at: str | None = None) -> dict[str, Any]:
+            """Run one read-only SQL statement, e.g. SELECT properties->>'name' FROM "Customers".
 
-        columns names each RETURN item in order (default one column, "result").
-        as_of reads the graph as it was at that ISO date or timestamp; default now.
-        known_at reads what the graph held at that moment, before any later load
-        (for audits: what could this role see then); as_of defaults to it.
-        Write clauses are refused and the transaction is read-only.
-        """
-        return t.query(cypher, columns, as_of, max_rows, known_at=known_at)
+            Label tables are on the search path; properties is jsonb (use ->> for text).
+            as_of reads the graph as it was at that ISO date or timestamp; default now.
+            known_at reads what the graph held at that moment, before any later load.
+            Only SELECT, WITH, VALUES or TABLE; the transaction is read-only.
+            """
+            return t.sql(sql, as_of, max_rows, known_at=known_at)
+
+        @tool()
+        def neighbors(vertex_id: int, direction: str = "both", edge_label: str | None = None,
+                      as_of: str | None = None, known_at: str | None = None,
+                      limit: int = 200) -> list[dict[str, Any]]:
+            """Edges at a vertex (direction out, in or both) and the vertex at the other end of each."""
+            return t.neighbors(vertex_id, direction, edge_label, as_of, known_at, limit)
+
+        @tool()
+        def paths(start_id: int, end_id: int | None = None, max_hops: int = 3, direction: str = "out",
+                  as_of: str | None = None, known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
+            """Paths from a vertex along visible edges, up to max_hops (1 to 4), optionally ending at end_id."""
+            return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit)
+    else:
+        @tool()
+        def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,
+                  max_rows: int = 200, known_at: str | None = None) -> dict[str, Any]:
+            """Run a read-only Cypher query, e.g. MATCH (c:Customers) RETURN c.name.
+
+            columns names each RETURN item in order (default one column, "result").
+            as_of reads the graph as it was at that ISO date or timestamp; default now.
+            known_at reads what the graph held at that moment, before any later load
+            (for audits: what could this role see then); as_of defaults to it.
+            Write clauses are refused and the transaction is read-only.
+            """
+            return t.query(cypher, columns, as_of, max_rows, known_at=known_at)
 
     @tool()
     def versions() -> list[dict[str, Any]]:

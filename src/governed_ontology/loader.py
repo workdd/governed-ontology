@@ -1,4 +1,4 @@
-"""Load source rows into AGE as valid-time versions.
+"""Load source rows into the graph store as valid-time versions.
 
 Every vertex and edge carries ``_key``, ``_valid_from`` and ``_valid_to``. A load
 at time T compares the source with the open versions (``_valid_to`` missing):
@@ -25,6 +25,7 @@ from typing import Any
 import psycopg
 
 from . import db
+from .dialect import AGE, Dialect, detect
 from .policy import qi
 from .spec import Label, Spec
 
@@ -165,8 +166,8 @@ class _Writes:
     Nothing in a load reads a label after it starts writing it, so writes can wait until flush().
     """
 
-    def __init__(self, conn: psycopg.Connection, graph: str, label: str, edge: bool):
-        self.conn, self.table, self.edge = conn, f"{qi(graph)}.{qi(label)}", edge
+    def __init__(self, conn: psycopg.Connection, graph: str, label: str, edge: bool, dialect: Dialect = AGE):
+        self.conn, self.table, self.edge, self.d = conn, f"{qi(graph)}.{qi(label)}", edge, dialect
         self.closes: list[tuple[str, str]] = []
         self.vertices: list[tuple[str, str]] = []  # key, properties
         self.edges: list[tuple[str, str, str]] = []  # start, end, properties
@@ -189,9 +190,9 @@ class _Writes:
         if self.closes:
             gids, props = map(list, zip(*self.closes))
             self.conn.execute(
-                f"UPDATE {self.table} AS x SET properties = v.p::ag_catalog.agtype "
+                f"UPDATE {self.table} AS x SET properties = v.p::{self.d.props} "
                 "FROM unnest(%s::text[], %s::text[]) AS v(id, p) "
-                "WHERE x.id OPERATOR(ag_catalog.=) v.id::ag_catalog.graphid", (gids, props))
+                f"WHERE x.id {self.d.eq} v.id::{self.d.gid}", (gids, props))
             self.closes = []
 
     def _flush_edges(self) -> None:
@@ -199,7 +200,7 @@ class _Writes:
             starts, ends, props = map(list, zip(*self.edges))
             self.conn.execute(
                 f"INSERT INTO {self.table} (start_id, end_id, properties) "
-                "SELECT s::ag_catalog.graphid, e::ag_catalog.graphid, p::ag_catalog.agtype "
+                f"SELECT s::{self.d.gid}, e::{self.d.gid}, p::{self.d.props} "
                 "FROM unnest(%s::text[], %s::text[], %s::text[]) AS v(s, e, p)", (starts, ends, props))
             self.edges = []
 
@@ -211,8 +212,8 @@ class _Writes:
         for i in range(0, len(self.vertices), CHUNK):
             chunk = self.vertices[i:i + CHUNK]
             rows = self.conn.execute(
-                f"INSERT INTO {self.table} (properties) SELECT p::ag_catalog.agtype FROM unnest(%s::text[]) AS v(p) "
-                "RETURNING id::text, ag_catalog.agtype_access_operator(properties, '\"_key\"'::ag_catalog.agtype)::text",
+                f"INSERT INTO {self.table} (properties) SELECT p::{self.d.props} FROM unnest(%s::text[]) AS v(p) "
+                f"RETURNING id::text, {self.d.prop('_key')}",
                 ([p for _, p in chunk],)).fetchall()
             for gid, key in rows:
                 made[key] = gid  # agtype strings cast to text come out unquoted
@@ -223,10 +224,11 @@ class _Writes:
 
 
 def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
-         ontology_version: int | None = None) -> LoadStats:
+         ontology_version: int | None = None, dialect: Dialect | None = None) -> LoadStats:
     if as_of is not None and as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     g = spec.graph
+    d = dialect or detect(graph_conn, g, spec.store)
     stats = LoadStats()
 
     with graph_conn.transaction():
@@ -254,9 +256,9 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 raise ValueError(f"the last load {last.isoformat()} is later than the database clock {at}; "
                                  "load again after that time, or pass an --as-of later than it")
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
-        db.ensure_graph(graph_conn, g)
+        d.ensure_graph(graph_conn, g)
         for l in spec.labels.values():
-            db.ensure_label(graph_conn, g, l.name, l.is_edge)
+            d.ensure_label(graph_conn, g, l.name, l.is_edge)
 
         current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
         starts: dict[str, datetime] = {}  # open vertex id -> when its version started
@@ -269,7 +271,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         for label in spec.vertices():
             ended_v: dict[str, datetime] = {}
             open_v = _open_versions(graph_conn, g, label, ended_v)
-            writes = _Writes(graph_conn, g, label.name, edge=False)
+            writes = _Writes(graph_conn, g, label.name, edge=False, dialect=d)
             new_starts: dict[str, datetime] = {}
             seen: set[str] = set()
             ids: dict[str, str] = {}
@@ -334,7 +336,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         for label in spec.edges():
             ended_e: dict[str, datetime] = {}
             open_e = _open_versions(graph_conn, g, label, ended_e)
-            writes = _Writes(graph_conn, g, label.name, edge=True)
+            writes = _Writes(graph_conn, g, label.name, edge=True, dialect=d)
             seen = set()
             counts: dict[str, int] = {}
             for row in _source_rows(source_conn, spec.schema, label):
@@ -392,14 +394,11 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             writes.flush()
 
         # labels the spec no longer lists: their open versions end at this load; history stays
-        for name, kind in graph_conn.execute(
-            """SELECT lb.name, lb.kind FROM ag_catalog.ag_label lb JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph
-               WHERE gr.name = %s AND lb.name NOT IN ('_ag_label_vertex', '_ag_label_edge')""", (g,)
-        ).fetchall():
+        for name, is_edge in d.labels(graph_conn, g):
             if name in spec.labels:
                 continue
-            gone = Label(name=name, kind="edge" if kind == "e" else "vertex", table="")
-            writes = _Writes(graph_conn, g, name, edge=gone.is_edge)
+            gone = Label(name=name, kind="edge" if is_edge else "vertex", table="")
+            writes = _Writes(graph_conn, g, name, edge=gone.is_edge, dialect=d)
             for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
                 writes.close(gid, props, at, now)
                 stats.bump("retired", name)

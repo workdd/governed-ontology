@@ -7,7 +7,8 @@ from datetime import datetime
 
 import psycopg
 
-from .policy import _prop, qi
+from .dialect import Dialect, detect
+from .policy import qi
 
 PRUNE_LOG = """
 CREATE SCHEMA IF NOT EXISTS governed_ontology;
@@ -21,15 +22,13 @@ CREATE TABLE IF NOT EXISTS governed_ontology.prune_log (
 """
 
 
-def _labels(conn: psycopg.Connection, graph: str) -> list[tuple[str, bool]]:
+def _labels(conn: psycopg.Connection, graph: str, dialect: Dialect | None = None) -> list[tuple[str, bool]]:
     """Every label of the graph, retired ones too, vertices first."""
-    return [(n, k == "e") for n, k in conn.execute(
-        "SELECT l.name, l.kind::text FROM ag_catalog.ag_label l JOIN ag_catalog.ag_graph g ON g.graphid = l.graph "
-        "WHERE g.name = %s AND l.name NOT IN ('_ag_label_vertex', '_ag_label_edge') ORDER BY l.kind DESC, l.name",
-        (graph,))]
+    return (dialect or detect(conn, graph)).labels(conn, graph)
 
 
-def prune(conn: psycopg.Connection, graph: str, before: datetime, apply: bool = False) -> dict[str, int]:
+def prune(conn: psycopg.Connection, graph: str, before: datetime, apply: bool = False,
+          dialect: Dialect | None = None) -> dict[str, int]:
     """Versions whose valid time ended before `before`, per label, and edges into such vertex versions.
 
     Without apply, only counts them. With apply, deletes them in one transaction under the load
@@ -37,13 +36,14 @@ def prune(conn: psycopg.Connection, graph: str, before: datetime, apply: bool = 
     """
     if before.tzinfo is None:
         raise ValueError("before must be timezone-aware")
-    vt = _prop("_valid_to")
+    d = dialect or detect(conn, graph)
+    vt = d.prop("_valid_to")
     ended = f"{vt} IS NOT NULL AND {vt}::timestamptz < %s"
     counts: dict[str, int] = {}
     with conn.transaction(force_rollback=not apply):
         conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
-        conn.execute("CREATE TEMP TABLE governed_ontology_pruned (id ag_catalog.graphid) ON COMMIT DROP")
-        labels = _labels(conn, graph)
+        conn.execute(f"CREATE TEMP TABLE governed_ontology_pruned (id {d.gid}) ON COMMIT DROP")
+        labels = _labels(conn, graph, d)
         pruned_vertices = False
         analyzed = False
         for name, edge in labels:
@@ -59,7 +59,7 @@ def prune(conn: psycopg.Connection, graph: str, before: datetime, apply: bool = 
                     for end in ("start_id", "end_id"):
                         n += conn.execute(
                             f"DELETE FROM {t} e USING governed_ontology_pruned p "
-                            f"WHERE e.{end} OPERATOR(ag_catalog.=) p.id").rowcount
+                            f"WHERE e.{end} {d.eq} p.id").rowcount
             else:
                 n = conn.execute(
                     f"WITH d AS (DELETE FROM {t} WHERE {ended} RETURNING id) "

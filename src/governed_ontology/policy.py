@@ -31,16 +31,12 @@ Why each piece exists (verified on PG16 + AGE 1.6.0, see docs/design.md):
 
 from __future__ import annotations
 
+from .dialect import AGE, DIALECTS, Dialect
 from .spec import Spec
+from .sqltext import qi, ql  # noqa: F401  (re-exported)
 
-HELPERS = r"""
+COMMON_HELPERS = r"""
 CREATE SCHEMA IF NOT EXISTS governed_ontology;
-
-CREATE OR REPLACE FUNCTION governed_ontology.prop(p ag_catalog.agtype, k text) RETURNS text
-LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT nullif(ag_catalog.agtype_access_operator(
-           VARIADIC ARRAY[p, to_json(k)::text::ag_catalog.agtype])::text, 'null')
-$f$;
 
 -- transaction time: show the graph as it stood at this wall-clock instant (NULL: off)
 CREATE OR REPLACE FUNCTION governed_ontology.known_at() RETURNS timestamptz
@@ -53,6 +49,24 @@ CREATE OR REPLACE FUNCTION governed_ontology.as_of() RETURNS timestamptz
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
   SELECT coalesce(nullif(current_setting('governed_ontology.as_of', true), '')::timestamptz,
                   governed_ontology.known_at(), now())
+$f$;
+
+-- every role the current role belongs to; a policy calls it once per query, as an InitPlan
+CREATE OR REPLACE FUNCTION governed_ontology.member_of() RETURNS text[]
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT coalesce(array_agg(rolname), '{}') FROM pg_roles WHERE pg_has_role(current_user, oid, 'MEMBER')
+$f$;
+
+GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
+GRANT EXECUTE ON FUNCTION governed_ontology.as_of(), governed_ontology.known_at(),
+  governed_ontology.member_of() TO PUBLIC;
+"""
+
+AGE_HELPERS = r"""
+CREATE OR REPLACE FUNCTION governed_ontology.prop(p ag_catalog.agtype, k text) RETURNS text
+LANGUAGE sql IMMUTABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT nullif(ag_catalog.agtype_access_operator(
+           VARIADIC ARRAY[p, to_json(k)::text::ag_catalog.agtype])::text, 'null')
 $f$;
 
 CREATE OR REPLACE FUNCTION governed_ontology.acl_ok(p ag_catalog.agtype) RETURNS boolean
@@ -102,12 +116,6 @@ DO $l$ BEGIN
   END IF;
 END $l$;
 
--- every role the current role belongs to; a policy calls it once per query, as an InitPlan
-CREATE OR REPLACE FUNCTION governed_ontology.member_of() RETURNS text[]
-LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
-  SELECT coalesce(array_agg(rolname), '{}') FROM pg_roles WHERE pg_has_role(current_user, oid, 'MEMBER')
-$f$;
-
 CREATE TABLE IF NOT EXISTS governed_ontology.vle_grant (
   graph text NOT NULL,
   role text NOT NULL,
@@ -125,21 +133,15 @@ GRANT EXECUTE ON FUNCTION governed_ontology.prop(ag_catalog.agtype, text), gover
   governed_ontology.member_of() TO PUBLIC;
 """
 
-
-def qi(name: str) -> str:
-    return '"' + name.replace('"', '""') + '"'
-
-
-def ql(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+# the AGE helpers on their own, kept under the old name
+HELPERS = COMMON_HELPERS + AGE_HELPERS
 
 
-def _prop(key: str) -> str:
-    return (f"nullif(ag_catalog.agtype_access_operator(VARIADIC ARRAY[properties, "
-            f"'\"{key}\"'::ag_catalog.agtype])::text, 'null')")
+def _prop(key: str, dialect: Dialect = AGE) -> str:
+    return dialect.prop(key)
 
 
-def row_check() -> str:
+def row_check(dialect: Dialect = AGE) -> str:
     """The row condition of row_ok, written out for a policy.
 
     row_ok calls SQL functions that pin search_path, which the planner cannot inline, so each
@@ -147,7 +149,7 @@ def row_check() -> str:
     the names are resolved once when the policy is created, so a caller's search_path cannot
     change them, and the settings and role memberships are read once per query as InitPlans.
     """
-    acl, vf, vt, la, cl = (_prop(k) for k in ("_acl", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
+    acl, vf, vt, la, cl = (dialect.prop(k) for k in ("_acl", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
     t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
     return (
         f"({acl} IS NULL OR {acl} = ANY ((SELECT governed_ontology.member_of())::text[]))"
@@ -190,26 +192,41 @@ def _policy(schema: str, table: str, using: str) -> list[str]:
     ]
 
 
-def render(spec: Spec, transaction: bool = True) -> str:
+def render(spec: Spec, transaction: bool = True, dialect: Dialect | None = None) -> str:
+    """The SQL that enforces spec on its graph. The store is dialect, else the spec's, else AGE."""
+    d = dialect or (DIALECTS[spec.store] if spec.store else AGE)
+    age = d.name == "age"
     g = spec.graph
-    vparent = f"{qi(g)}._ag_label_vertex"
+    vparent = f"{qi(g)}.{qi(d.vparent)}"
+    eparent = f"{qi(g)}.{qi(d.eparent)}"
     endpoints = (
-        f"EXISTS (SELECT 1 FROM {vparent} v WHERE v.id OPERATOR(ag_catalog.=) start_id) "
-        f"AND EXISTS (SELECT 1 FROM {vparent} v WHERE v.id OPERATOR(ag_catalog.=) end_id)"
+        f"EXISTS (SELECT 1 FROM {vparent} v WHERE v.id {d.eq} start_id) "
+        f"AND EXISTS (SELECT 1 FROM {vparent} v WHERE v.id {d.eq} end_id)"
     )
     readers = sorted({r for l in spec.labels.values() for r in l.readers} | set(spec.vle_roles))
     out: list[str] = [f"-- governed_ontology policy for graph {g}, ontology version {spec.version}"]
     if transaction:
         out.append("BEGIN;")
-    out.append(HELPERS)
+    out.append(COMMON_HELPERS)
+    if age:
+        out.append(AGE_HELPERS)
 
     for role in sorted(spec.all_roles()):
         out.append(_ensure_role(role))
 
+    if not age:
+        # nobody but the owner creates tables in the graph's schema: a table that inherits a
+        # parent would otherwise show its rows through the parent to every reader
+        out.append(f"REVOKE CREATE ON SCHEMA {qi(g)} FROM PUBLIC;")
+        out.append(f"REVOKE ALL ON {vparent}, {eparent} FROM PUBLIC;")
+        out.append(f"REVOKE ALL ON SEQUENCE {qi(g)}._id_seq FROM PUBLIC;")
     for role in readers:
-        out.append(f"GRANT USAGE ON SCHEMA ag_catalog, {qi(g)} TO {qi(role)};")
-        out.append(f"GRANT SELECT ON ag_catalog.ag_graph, ag_catalog.ag_label TO {qi(role)};")
-        out.append(f"GRANT SELECT ON {vparent}, {qi(g)}._ag_label_edge TO {qi(role)};")
+        if age:
+            out.append(f"GRANT USAGE ON SCHEMA ag_catalog, {qi(g)} TO {qi(role)};")
+            out.append(f"GRANT SELECT ON ag_catalog.ag_graph, ag_catalog.ag_label TO {qi(role)};")
+        else:
+            out.append(f"GRANT USAGE ON SCHEMA {qi(g)} TO {qi(role)};")
+        out.append(f"GRANT SELECT ON {vparent}, {eparent} TO {qi(role)};")
 
     for label in spec.labels.values():
         out.append(f"-- {label.kind} {label.name}")
@@ -217,24 +234,23 @@ def render(spec: Spec, transaction: bool = True) -> str:
         out.append(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {qi(g)}.{qi(label.name)} FROM PUBLIC;")
         for role in label.readers:
             out.append(f"GRANT SELECT ON {qi(g)}.{qi(label.name)} TO {qi(role)};")
-        using = row_check()
+        using = row_check(d)
         if label.is_edge:
             using += f" AND {endpoints}"
         out += _policy(g, label.name, using)
 
     out.append("-- parent tables: re-check the child's privilege, catches MATCH (n) and ()-[e]->()")
-    out += _policy(g, "_ag_label_vertex", f"has_table_privilege(tableoid, 'SELECT') AND {row_check()}")
+    out += _policy(g, d.vparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d)}")
     out += _policy(
-        g, "_ag_label_edge", f"has_table_privilege(tableoid, 'SELECT') AND {row_check()} AND {endpoints}"
+        g, d.eparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d)} AND {endpoints}"
     )
 
     out.append("-- labels of this graph that the spec no longer lists: retire them")
     listed = ", ".join(ql(n) for n in sorted(spec.labels))
     unlisted = f"AND lb.name NOT IN ({listed})" if listed else ""  # no labels: retire them all
+    unlisted = unlisted.replace("lb.name", "x.name")
     out.append(f"""DO $r$ DECLARE l text; who text; BEGIN
-  FOR l IN SELECT lb.name FROM ag_catalog.ag_label lb JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph
-           WHERE gr.name = {ql(g)} AND lb.name NOT IN ('_ag_label_vertex', '_ag_label_edge')
-             {unlisted}
+  FOR l IN SELECT x.name FROM ({d.labels_sql(g)}) x WHERE true {unlisted}
   LOOP
     FOR who IN SELECT DISTINCT grantee FROM information_schema.role_table_grants
              WHERE table_schema = {ql(g)} AND table_name = l AND privilege_type = 'SELECT'
@@ -251,44 +267,45 @@ def render(spec: Spec, transaction: bool = True) -> str:
   END LOOP;
 END $r$;""")
 
-    out.append(
-        "-- variable-length paths and graph stats read the global graph cache, which ignores RLS:\n"
-        "-- only roles some graph trusts may run them (database-wide); everyone else loses EXECUTE"
-    )
-    roles_sql = ", ".join(f"({ql(g)}, {ql(r)})" for r in sorted(set(spec.vle_roles)))
-    out.append(f"DELETE FROM governed_ontology.vle_grant WHERE graph = {ql(g)};")
-    # other graphs keep their trust: register what their applied specs say before revoking
-    # anything (the registry starts empty on upgrade), and forget graphs that no longer exist
-    out.append(f"""DO $r$ BEGIN
-  IF to_regclass('governed_ontology.apply_log') IS NOT NULL THEN
-    INSERT INTO governed_ontology.vle_grant (graph, role)
-    SELECT v.graph, r FROM governed_ontology.ontology_version v
-    JOIN (SELECT graph, max(version) AS version FROM governed_ontology.apply_log GROUP BY graph) a USING (graph, version)
-    CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(v.spec->'policy'->'vle_roles', '[]')) r
-    WHERE v.graph <> {ql(g)}
-    ON CONFLICT DO NOTHING;
-  END IF;
-  DELETE FROM governed_ontology.vle_grant
-  WHERE graph <> {ql(g)} AND graph NOT IN (SELECT name FROM ag_catalog.ag_graph);
-END $r$;""")
-    if roles_sql:
-        out.append(f"INSERT INTO governed_ontology.vle_grant (graph, role) VALUES {roles_sql};")
-    out.append(
-        """DO $r$ DECLARE f regprocedure; o oid; who text; BEGIN
-  FOR f, o IN SELECT p.oid::regprocedure, p.proowner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-              WHERE n.nspname = 'ag_catalog' AND p.proname IN ('age_vle', 'age_vertex_stats', 'age_graph_stats')
-  LOOP
-    EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
-    FOR who IN SELECT r.rolname FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-               JOIN pg_roles r ON r.oid = a.grantee
-               WHERE p.oid = f AND a.privilege_type = 'EXECUTE' AND a.grantee <> o
-                 AND r.rolname NOT IN (SELECT role FROM governed_ontology.vle_grant)
-    LOOP EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', f, who); END LOOP;  -- PUBLIC was revoked above
-    FOR who IN SELECT DISTINCT role FROM governed_ontology.vle_grant
-    LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, who); END LOOP;
-  END LOOP;
-END $r$;"""
-    )
+    if age:
+        out.append(
+            "-- variable-length paths and graph stats read the global graph cache, which ignores RLS:\n"
+            "-- only roles some graph trusts may run them (database-wide); everyone else loses EXECUTE"
+        )
+        roles_sql = ", ".join(f"({ql(g)}, {ql(r)})" for r in sorted(set(spec.vle_roles)))
+        out.append(f"DELETE FROM governed_ontology.vle_grant WHERE graph = {ql(g)};")
+        # other graphs keep their trust: register what their applied specs say before revoking
+        # anything (the registry starts empty on upgrade), and forget graphs that no longer exist
+        out.append(f"""DO $r$ BEGIN
+      IF to_regclass('governed_ontology.apply_log') IS NOT NULL THEN
+        INSERT INTO governed_ontology.vle_grant (graph, role)
+        SELECT v.graph, r FROM governed_ontology.ontology_version v
+        JOIN (SELECT graph, max(version) AS version FROM governed_ontology.apply_log GROUP BY graph) a USING (graph, version)
+        CROSS JOIN LATERAL jsonb_array_elements_text(coalesce(v.spec->'policy'->'vle_roles', '[]')) r
+        WHERE v.graph <> {ql(g)}
+        ON CONFLICT DO NOTHING;
+      END IF;
+      DELETE FROM governed_ontology.vle_grant
+      WHERE graph <> {ql(g)} AND graph NOT IN (SELECT name FROM ag_catalog.ag_graph);
+    END $r$;""")
+        if roles_sql:
+            out.append(f"INSERT INTO governed_ontology.vle_grant (graph, role) VALUES {roles_sql};")
+        out.append(
+            """DO $r$ DECLARE f regprocedure; o oid; who text; BEGIN
+      FOR f, o IN SELECT p.oid::regprocedure, p.proowner FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+                  WHERE n.nspname = 'ag_catalog' AND p.proname IN ('age_vle', 'age_vertex_stats', 'age_graph_stats')
+      LOOP
+        EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
+        FOR who IN SELECT r.rolname FROM pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                   JOIN pg_roles r ON r.oid = a.grantee
+                   WHERE p.oid = f AND a.privilege_type = 'EXECUTE' AND a.grantee <> o
+                     AND r.rolname NOT IN (SELECT role FROM governed_ontology.vle_grant)
+        LOOP EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM %I', f, who); END LOOP;  -- PUBLIC was revoked above
+        FOR who IN SELECT DISTINCT role FROM governed_ontology.vle_grant
+        LOOP EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO %I', f, who); END LOOP;
+      END LOOP;
+    END $r$;"""
+        )
     if transaction:
         out.append("COMMIT;")
     return "\n".join(out) + "\n"

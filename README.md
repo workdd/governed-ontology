@@ -8,7 +8,7 @@
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
-**Build an ontology graph on [Apache AGE](https://age.apache.org/) from your relational database, and govern it:** who may see each node, what the graph looked like on any date, and who approved each change.
+**Build an ontology graph from your relational database, on [Apache AGE](https://age.apache.org/) or on plain PostgreSQL with no extension, and govern it:** who may see each node, what the graph looked like on any date, and who approved each change.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 
@@ -18,7 +18,7 @@
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. It does not model business concepts, vocabularies or semantic constraints beyond that mapping; pair it with a semantic layer if you need one.
 
-**Other graph stores: in preparation.** Only Apache AGE is supported today. Neo4j and Memgraph come next: both speak Cypher and can enforce node-level access in their Enterprise editions. SQL Server graph tables with row-level security are being investigated. [Roadmap](https://github.com/workdd/governed-ontology/issues/61)
+**Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). Neo4j and Memgraph are on the [roadmap](https://github.com/workdd/governed-ontology/issues/61).
 
 ## Why
 
@@ -52,7 +52,7 @@ governed-ontology generates the policies that close the first two, revokes the f
 pip install 'governed-ontology[llm]'          # "[mcp]" too for the MCP server
 ant auth login                                  # or ANTHROPIC_API_KEY: --llm-naming asks Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
-export ONTOLOGY_DSN=postgresql://...          # PostgreSQL with AGE, where the graph lives
+export ONTOLOGY_DSN=postgresql://...          # where the graph lives: PostgreSQL with AGE, or without it
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants
 # edit ontology.yaml: set governance.approvers (and row ACLs) before proposing
 governed-ontology ontology install                                                 # governance tables, once

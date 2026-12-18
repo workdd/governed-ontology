@@ -1,7 +1,7 @@
 ---
 name: governed-ontology-build
 description: >-
-  Build and maintain an Apache AGE graph from a PostgreSQL source with governed-ontology:
+  Build and maintain a graph on Apache AGE or plain PostgreSQL from a PostgreSQL source with governed-ontology:
   draft the spec, review it, propose and get it approved, apply, load on a schedule, audit
   who sees what, rename labels, re-draft after schema changes, and prune old history. Use when
   asked to set up, change, load, check or troubleshoot a governed-ontology graph.
@@ -15,7 +15,7 @@ source's SELECT grants over as each label's readers, keeps a version of every ch
 lets PostgreSQL enforce who may read what. The spec (a YAML file) is the single source of truth;
 the database only accepts a spec version that someone other than its proposer approved.
 
-Commands read `ONTOLOGY_DSN` (the PostgreSQL with AGE) and `ONTOLOGY_SOURCE_DSN` (the relational
+Commands read `ONTOLOGY_DSN` (the PostgreSQL where the graph lives, with or without AGE) and `ONTOLOGY_SOURCE_DSN` (the relational
 source) unless `--dsn` and `--source` are given. Run `governed-ontology <command> --help` before
 using an option you have not seen here.
 

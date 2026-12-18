@@ -15,6 +15,7 @@ import psycopg
 
 from . import db, policy
 from .audit import _valid
+from .dialect import DIALECTS, Dialect, detect
 from .policy import qi
 from .spec import Spec
 
@@ -26,31 +27,33 @@ def _frozen(props: dict, at: datetime) -> dict:
     return p
 
 
-def snapshot(conn: psycopg.Connection, spec: Spec, at: datetime, target: str) -> Spec:
+def snapshot(conn: psycopg.Connection, spec: Spec, at: datetime, target: str,
+             dialect: Dialect | None = None) -> Spec:
     if at.tzinfo is None:
         raise ValueError("snapshot time must be timezone-aware")
     target_spec = copy.deepcopy(spec)
     target_spec.graph = target
     target_spec.validate()
+    d = dialect or detect(conn, spec.graph, spec.store)
     with conn.transaction():
-        if conn.execute("SELECT 1 FROM ag_catalog.ag_graph WHERE name = %s", (target,)).fetchone():
+        if any(x.graph_exists(conn, target) for x in DIALECTS.values()):
             raise ValueError(f"graph {target} already exists")
-        db.ensure_graph(conn, target)
+        d.ensure_graph(conn, target)
         idmap: dict[str, str] = {}
         for label in spec.vertices():
-            db.ensure_label(conn, target, label.name, False)
+            d.ensure_label(conn, target, label.name, False)
             for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(spec.graph)}.{qi(label.name)}").fetchall():
                 p = db.loads(props)
                 if not _valid(p, at):
                     continue
                 p = _frozen(p, at)
                 (new_id,) = conn.execute(
-                    f"INSERT INTO {qi(target)}.{qi(label.name)} (properties) VALUES (%s::ag_catalog.agtype) RETURNING id",
+                    f"INSERT INTO {qi(target)}.{qi(label.name)} (properties) VALUES (%s::{d.props}) RETURNING id",
                     (db.dumps(p),),
                 ).fetchone()
                 idmap[str(gid)] = str(new_id)
         for label in spec.edges():
-            db.ensure_label(conn, target, label.name, True)
+            d.ensure_label(conn, target, label.name, True)
             rows = conn.execute(
                 f"SELECT start_id, end_id, properties::text FROM {qi(spec.graph)}.{qi(label.name)}"
             ).fetchall()
@@ -60,8 +63,8 @@ def snapshot(conn: psycopg.Connection, spec: Spec, at: datetime, target: str) ->
                     p = _frozen(p, at)
                     conn.execute(
                         f"INSERT INTO {qi(target)}.{qi(label.name)} (start_id, end_id, properties) "
-                        "VALUES (%s::ag_catalog.graphid, %s::ag_catalog.graphid, %s::ag_catalog.agtype)",
+                        f"VALUES (%s::{d.gid}, %s::{d.gid}, %s::{d.props})",
                         (idmap[str(s)], idmap[str(e)], db.dumps(p)),
                     )
-        conn.execute(policy.render(target_spec, transaction=False))
+        conn.execute(policy.render(target_spec, transaction=False, dialect=d))
     return target_spec

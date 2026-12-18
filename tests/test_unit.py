@@ -165,9 +165,9 @@ def test_draft_skips_what_it_cannot_map():
 def test_backend_lookup():
     from governed_ontology import backend
 
-    assert isinstance(backend.for_connection(object()), backend.AgeBackend)
-    with pytest.raises(ValueError, match="unknown graph backend 'neo4j'; known: age"):
-        backend.for_connection(object(), "neo4j")
+    assert set(backend.BACKENDS) == {"age", "postgres"}
+    with pytest.raises(ValueError, match="unknown graph store 'neo4j'; known: age, postgres"):
+        backend.for_connection(object(), "shopgraph", "neo4j")
     assert issubclass(backend.PermissionDenied, backend.BackendError)
     assert issubclass(backend.QueryError, backend.BackendError)
 

@@ -8,7 +8,7 @@
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
 
-**从关系型数据库在 [Apache AGE](https://age.apache.org/) 上构建本体图谱，并对其进行治理：** 每个节点谁可以看到，图谱在任意日期是什么样子，每次变更由谁批准。
+**从关系型数据库在 [Apache AGE](https://age.apache.org/) 或不带扩展的普通 PostgreSQL 上构建本体图谱，并对其进行治理：** 每个节点谁可以看到，图谱在任意日期是什么样子，每次变更由谁批准。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 
@@ -18,7 +18,7 @@
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。超出这一映射的业务概念、词汇表和语义约束不在建模范围内；如有需要，请搭配语义层使用。
 
-**其他图数据库：扩展准备中。** 目前只支持 Apache AGE。接下来是 Neo4j 和 Memgraph：两者都使用 Cypher，并能在企业版中由数据库强制执行节点级访问控制。SQL Server 图表与行级安全的组合也在调研中。[路线图](https://github.com/workdd/governed-ontology/issues/61)
+**图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。Neo4j 和 Memgraph 在[路线图](https://github.com/workdd/governed-ontology/issues/61)中。
 
 ## 为什么需要
 
@@ -52,7 +52,7 @@ governed-ontology 生成策略封住前两条路径，收回第三条路径背�
 pip install 'governed-ontology[llm]'          # 需要 MCP 服务器时再加 "[mcp]"
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：--llm-naming 会调用 Claude
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
-export ONTOLOGY_DSN=postgresql://...          # 安装了 AGE 的 PostgreSQL，图谱所在处
+export ONTOLOGY_DSN=postgresql://...          # 图谱所在的 PostgreSQL（有无 AGE 均可）
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 根据模式和授权生成草稿
 # 编辑 ontology.yaml：提出之前设置 governance.approvers（以及行 ACL）
 governed-ontology ontology install                                                 # 治理表，只需一次

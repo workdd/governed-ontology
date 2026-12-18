@@ -2,20 +2,29 @@
 
 Reading the source, inferring relations, the spec and its approval do not depend on
 the graph store; approval stays in PostgreSQL whatever the store. Everything that
-creates, loads, polices or queries the graph goes through a backend, so that another
-store can be added next to Apache AGE (see issue #61).
+creates, loads, polices or queries the graph goes through a backend (see issue #61).
+
+Two stores exist, both inside PostgreSQL, so row-level security enforces access in both:
+
+* ``age``: Apache AGE. Queries are Cypher.
+* ``postgres``: plain PostgreSQL with no extension. Label tables inherit from
+  ``_vertex`` and ``_edge``; queries are read-only SQL, plus neighbour and path
+  lookups that walk ``_edge`` with recursive SQL.
 """
 
 from __future__ import annotations
 
+import re
+from contextlib import contextmanager
 from datetime import datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 
 from . import audit as audit_mod
 from . import db, loader, policy
 from . import snapshot as snapshot_mod
+from .dialect import AGE, DIALECTS, POSTGRES, Dialect, detect
 from .policy import qi
 
 if TYPE_CHECKING:
@@ -75,41 +84,42 @@ class GraphBackend(Protocol):
         """Copy the graph as of one instant into a new graph with the same access."""
 
 
-class AgeBackend:
-    """Apache AGE on PostgreSQL: label tables, row-level security, agtype."""
+class _TableBackend:
+    """What both stores share: they keep the graph in PostgreSQL tables with row-level security."""
 
-    name = "age"
+    name: str
+    dialect: Dialect
 
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
 
     def apply(self, spec: Spec, indexes: bool = False) -> int:
-        conn, made = self.conn, 0
+        conn, made, d = self.conn, 0, self.dialect
         with conn.transaction():
-            db.ensure_graph(conn, spec.graph)
+            d.ensure_graph(conn, spec.graph)
             for l in spec.labels.values():
                 if l.renamed_from:
-                    db.rename_label(conn, spec.graph, l.renamed_from, l.name, l.is_edge)
+                    d.rename_label(conn, spec.graph, l.renamed_from, l.name, l.is_edge)
             for l in spec.labels.values():
-                db.ensure_label(conn, spec.graph, l.name, l.is_edge)
+                d.ensure_label(conn, spec.graph, l.name, l.is_edge)
                 if indexes:
                     made += len(db.ensure_indexes(conn, spec.graph, l.name, l.is_edge))
-            conn.execute(policy.render(spec, transaction=False))
+            conn.execute(policy.render(spec, transaction=False, dialect=d))
         return made
 
     def ensure_indexes(self, spec: Spec) -> int:
         return sum(len(db.ensure_indexes(self.conn, spec.graph, l.name, l.is_edge)) for l in spec.labels.values())
 
-    @staticmethod
-    def render(spec: Spec) -> str:
-        return policy.render(spec)
+    def render(self, spec: Spec) -> str:
+        return policy.render(spec, dialect=self.dialect)
 
     def load(self, source: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
              ontology_version: int | None = None) -> LoadStats:
-        return loader.load(self.conn, source, spec, as_of, ontology_version=ontology_version)
+        return loader.load(self.conn, source, spec, as_of, ontology_version=ontology_version, dialect=self.dialect)
 
-    def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
-              as_of: str | None = None, known_at: str | None = None) -> list[tuple]:
+    @contextmanager
+    def _reading(self, role: str | None, as_of: str | None, known_at: str | None):
+        """A read-only transaction as role, at as_of and known_at; store errors become BackendError."""
         conn = self.conn
         try:
             with conn.transaction():
@@ -120,24 +130,31 @@ class AgeBackend:
                     conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
                 if known_at is not None:
                     conn.execute("SELECT set_config('governed_ontology.known_at', %s, true)", (known_at,))
-                return db.cypher(conn, graph, cypher, columns)
+                yield conn
         except psycopg.errors.InsufficientPrivilege as e:
             raise PermissionDenied(e.diag.message_primary) from e
         except (psycopg.errors.SyntaxError, psycopg.errors.InvalidParameterValue,
                 psycopg.errors.DatatypeMismatch, psycopg.errors.UndefinedObject,
-                psycopg.errors.ReadOnlySqlTransaction, psycopg.errors.FeatureNotSupported) as e:
+                psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn,
+                psycopg.errors.UndefinedFunction, psycopg.errors.InvalidTextRepresentation,
+                psycopg.errors.ReadOnlySqlTransaction, psycopg.errors.FeatureNotSupported,
+                psycopg.errors.QueryCanceled, psycopg.errors.InvalidTransactionState) as e:
             raise QueryError(e.diag.message_primary or str(e)) from e
         except ValueError as e:
             raise QueryError(str(e)) from e
 
+    def count(self, label: str, edge: bool, *, graph: str, role: str | None = None,
+              as_of: str | None = None, known_at: str | None = None) -> int:
+        """Rows of a label the role sees at as_of; PermissionDenied when it may not read the label."""
+        with self._reading(role, as_of, known_at) as conn:
+            return conn.execute(f"SELECT count(*) FROM {qi(graph)}.{qi(label)}").fetchone()[0]
+
     def readable_labels(self, graph: str) -> list[tuple[str, bool]]:
         rows = self.conn.execute(
-            "SELECT l.name, l.kind FROM ag_catalog.ag_label l JOIN ag_catalog.ag_graph g ON g.graphid = l.graph "
-            "WHERE g.name = %s AND l.name NOT LIKE '\\_ag\\_label\\_%%' "
-            "AND has_table_privilege(l.relation, 'SELECT') ORDER BY l.kind DESC, l.name",
-            (graph,),
-        ).fetchall()
-        return [(name, kind == "e") for name, kind in rows]
+            f"SELECT x.name, x.is_edge FROM ({self.dialect.labels_sql(graph)}) x "
+            "WHERE has_table_privilege(format('%%I.%%I', %s::text, x.name), 'SELECT') "
+            "ORDER BY x.is_edge, x.name", (graph,)).fetchall()
+        return [(name, bool(edge)) for name, edge in rows]
 
     def labels_with_rows(self, graph: str, labels: list[str]) -> set[str]:
         out = set()
@@ -150,24 +167,163 @@ class AgeBackend:
         return out
 
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
-        return audit_mod.run(self.conn, spec, roles, as_of)
+        return audit_mod.run(self.conn, spec, roles, as_of, dialect=self.dialect)
 
     def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
-        return audit_mod.run_without_grants(self.conn, spec, as_of)
+        return audit_mod.run_without_grants(self.conn, spec, as_of, dialect=self.dialect)
 
     def grant_drift(self, spec: Spec) -> list[str]:
-        return audit_mod.grant_drift(self.conn, spec)
+        return audit_mod.grant_drift(self.conn, spec, dialect=self.dialect)
 
     def snapshot(self, spec: Spec, at: datetime, target: str) -> Spec:
-        return snapshot_mod.snapshot(self.conn, spec, at, target)
+        return snapshot_mod.snapshot(self.conn, spec, at, target, dialect=self.dialect)
 
 
-BACKENDS: dict[str, type] = {"age": AgeBackend}
+class AgeBackend(_TableBackend):
+    """Apache AGE on PostgreSQL: label tables, row-level security, agtype. Queries are Cypher."""
+
+    name = "age"
+    dialect = AGE
+
+    def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
+              as_of: str | None = None, known_at: str | None = None) -> list[tuple]:
+        with self._reading(role, as_of, known_at) as conn:
+            return db.cypher(conn, graph, cypher, columns)
+
+    def count(self, label: str, edge: bool, *, graph: str, role: str | None = None,
+              as_of: str | None = None, known_at: str | None = None) -> int:
+        pattern = f"()-[n:{label}]->()" if edge else f"(n:{label})"
+        row = self.query(f"MATCH {pattern} RETURN count(n)", ["c"], graph=graph, role=role, as_of=as_of,
+                         known_at=known_at)
+        return int(str(row[0][0])) if row else 0
 
 
-def for_connection(conn: psycopg.Connection, name: str = "age") -> AgeBackend:
-    """The backend for a store connection. Only Apache AGE exists today."""
-    try:
-        return BACKENDS[name](conn)
-    except KeyError:
-        raise ValueError(f"unknown graph backend {name!r}; known: {', '.join(sorted(BACKENDS))}") from None
+def _sql_text(sql: str) -> str:
+    """sql without comments and with every quoted string, identifier and dollar body blanked."""
+    out = re.sub(r"/\*.*?\*/", " ", sql, flags=re.S)
+    out = re.sub(r"--[^\n]*", " ", out)
+    out = re.sub(r"\$([A-Za-z_]*)\$.*?\$\1\$", "''", out, flags=re.S)
+    return re.sub(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"", "''", out)
+
+
+_READ_START = re.compile(r"^\s*\(*\s*(SELECT|WITH|VALUES|TABLE)\b", re.IGNORECASE)
+
+MAX_HOPS = 4
+
+
+class PostgresBackend(_TableBackend):
+    """Plain PostgreSQL, no extension: label tables inherit _vertex and _edge. Queries are SQL."""
+
+    name = "postgres"
+    dialect = POSTGRES
+
+    def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
+              as_of: str | None = None, known_at: str | None = None) -> list[tuple]:
+        raise QueryError(f"graph {graph} is in the postgres store, which has no Cypher: "
+                         "use sql, neighbors or paths")
+
+    def sql(self, sql: str, *, graph: str, role: str | None = None, as_of: str | None = None,
+            known_at: str | None = None, max_rows: int = 1000) -> tuple[list[str], list[tuple], bool]:
+        """Run one read-only SQL statement with the graph's schema first on the search path.
+
+        Returns the column names, at most max_rows rows, and whether more rows were left out.
+        The transaction is read-only and the statement is prepared, which the server allows
+        for one statement only, so it cannot end the transaction or run a second statement;
+        the rows it reads are whatever row-level security lets the role see.
+        """
+        text = _sql_text(sql)
+        if ";" in text.rstrip().rstrip(";"):
+            raise QueryError("one statement only")
+        if not _READ_START.match(text):
+            raise QueryError("only read queries are allowed (SELECT, WITH, VALUES or TABLE)")
+        body = sql.rstrip().rstrip(";")
+        with self._reading(role, as_of, known_at) as conn:
+            conn.execute("SELECT set_config('search_path', %s, true)", (f"{qi(graph)}, pg_catalog",))
+            cur = conn.cursor()
+            # prepared: the server takes one statement only, and % is not read as a placeholder
+            cur.execute(body, prepare=True)
+            if cur.description is None:
+                raise QueryError("the statement returned no rows")
+            cols = [c.name for c in cur.description]
+            rows = cur.fetchmany(max_rows + 1)
+        return cols, rows[:max_rows], len(rows) > max_rows
+
+    def _vertices(self, conn: psycopg.Connection, graph: str, ids: list[int]) -> dict[int, dict[str, Any]]:
+        if not ids:
+            return {}
+        g = qi(graph)
+        rows = conn.execute(
+            f"SELECT v.id, c.relname, v.properties FROM {g}._vertex v JOIN pg_class c ON c.oid = v.tableoid "
+            "WHERE v.id = ANY(%s)", (ids,)).fetchall()
+        return {i: {"id": i, "label": label, "properties": props} for i, label, props in rows}
+
+    def neighbors(self, vertex_id: int, *, graph: str, direction: str = "both", edge_label: str | None = None,
+                  role: str | None = None, as_of: str | None = None, known_at: str | None = None,
+                  limit: int = 200) -> list[dict[str, Any]]:
+        """Edges at a vertex and the vertex at their other end, as far as the role may see both."""
+        if direction not in ("out", "in", "both"):
+            raise QueryError("direction is out, in or both")
+        g = qi(graph)
+        where = {"out": "e.start_id = %(v)s", "in": "e.end_id = %(v)s",
+                 "both": "(e.start_id = %(v)s OR e.end_id = %(v)s)"}[direction]
+        if edge_label is not None:
+            where += " AND c.relname = %(label)s"
+        with self._reading(role, as_of, known_at) as conn:
+            rows = conn.execute(
+                f"SELECT e.id, c.relname, e.start_id, e.end_id, e.properties FROM {g}._edge e "
+                f"JOIN pg_class c ON c.oid = e.tableoid WHERE {where} ORDER BY e.id LIMIT %(n)s",
+                {"v": vertex_id, "label": edge_label, "n": limit}).fetchall()
+            others = self._vertices(conn, graph, sorted({s if s != vertex_id else t for _, _, s, t, _ in rows}))
+        return [{"edge": {"id": i, "label": label, "start_id": s, "end_id": t, "properties": props},
+                 "vertex": others.get(t if s == vertex_id else s)}
+                for i, label, s, t, props in rows]
+
+    def paths(self, start_id: int, *, graph: str, end_id: int | None = None, max_hops: int = 3,
+              direction: str = "out", role: str | None = None, as_of: str | None = None,
+              known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
+        """Simple paths from start_id along edges the role may see, up to max_hops (at most 4).
+
+        Each path is its vertex ids and edge ids in order; ``vertices`` holds every vertex on them.
+        """
+        if direction not in ("out", "both"):
+            raise QueryError("direction is out or both")
+        if not 1 <= int(max_hops) <= MAX_HOPS:
+            raise QueryError(f"max_hops is 1 to {MAX_HOPS}")
+        g = qi(graph)
+        if direction == "out":
+            step, nxt = "e.start_id = w.last", "e.end_id"
+        else:
+            step, nxt = "(e.start_id = w.last OR e.end_id = w.last)", \
+                "CASE WHEN e.start_id = w.last THEN e.end_id ELSE e.start_id END"
+        end = "AND w.last = %(end)s" if end_id is not None else ""
+        with self._reading(role, as_of, known_at) as conn:
+            rows = conn.execute(
+                f"""WITH RECURSIVE w(vs, es, last, depth) AS (
+                      SELECT ARRAY[v.id], ARRAY[]::bigint[], v.id, 0 FROM {g}._vertex v WHERE v.id = %(start)s
+                      UNION ALL
+                      SELECT w.vs || {nxt}, w.es || e.id, {nxt}, w.depth + 1
+                      FROM w JOIN {g}._edge e ON {step}
+                      WHERE w.depth < %(hops)s AND NOT ({nxt} = ANY(w.vs)))
+                    SELECT w.vs, w.es FROM w WHERE w.depth > 0 {end} ORDER BY w.depth, w.vs LIMIT %(n)s""",
+                {"start": start_id, "end": end_id, "hops": int(max_hops), "n": limit + 1}).fetchall()
+            found = rows[:limit]
+            vertices = self._vertices(conn, graph, sorted({v for vs, _ in found for v in vs}))
+        return {"paths": [{"vertices": list(vs), "edges": list(es)} for vs, es in found],
+                "vertices": [vertices[v] for v in sorted(vertices)], "truncated": len(rows) > limit}
+
+
+BACKENDS: dict[str, type] = {"age": AgeBackend, "postgres": PostgresBackend}
+
+
+def for_connection(conn: psycopg.Connection, graph: str | None = None, store: str | None = None) -> _TableBackend:
+    """The backend of graph: the store it lives in, else store, else AGE when installed, else postgres."""
+    return BACKENDS[detect(conn, graph, store).name](conn)
+
+
+def for_spec(conn: psycopg.Connection, spec: Spec) -> _TableBackend:
+    return for_connection(conn, spec.graph, spec.store)
+
+
+def render(spec: Spec, store: str | None = None) -> str:
+    """What apply would run, without a connection: the store named, else the spec's, else AGE."""
+    return policy.render(spec, dialect=DIALECTS[store or spec.store or "age"])

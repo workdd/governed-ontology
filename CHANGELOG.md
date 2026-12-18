@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Plain PostgreSQL store**: a graph can live in ordinary PostgreSQL tables with no extension, for managed services where AGE cannot be installed. Label tables inherit `_vertex` and `_edge` and get the same generated row-level security, history, approval and audit as on AGE. A new graph goes to AGE when the database has it and to plain PostgreSQL otherwise; `store: age|postgres` in the spec chooses. `mcp` and `api` offer read-only `sql`, `neighbors` and `paths` for such graphs; `audit` probes them in SQL, including a recursive walk. The id indexes work under the policy without a superuser step ([#61](https://github.com/workdd/governed-ontology/issues/61)).
+
 ## 0.3.0 (2026-12-18)
 
 - **row_acl.from**: a label can take its row ACL from a parent vertex through an edge read from its own table, such as retrieval chunks from their document. A change in the parent's access starts new child versions at the next load, a child without a parent follows its own `if_missing`, and `audit` judges each child by its parent's column, not by its stored `_acl`.

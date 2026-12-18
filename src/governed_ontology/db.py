@@ -11,7 +11,7 @@ from typing import Any
 
 import psycopg
 
-from .policy import qi, ql
+from .sqltext import qi, ql
 
 
 def connect(dsn: str, autocommit: bool = True, connect_timeout: int | None = None) -> psycopg.Connection:
@@ -58,8 +58,6 @@ def rename_label(conn: psycopg.Connection, graph: str, old: str, new: str, edge:
     `renamed_from` can be applied again. Besides the catalog name and the table, the id
     column's default names the label, so it is set again for the new name.
     """
-    from .policy import qi, ql
-
     rows = {name: (kind, seq) for name, kind, seq in conn.execute(
         "SELECT l.name, l.kind::text, l.seq_name::text FROM ag_catalog.ag_label l "
         "JOIN ag_catalog.ag_graph g ON g.graphid = l.graph WHERE g.name = %s AND l.name IN (%s, %s)",
@@ -89,7 +87,6 @@ def ensure_indexes(conn: psycopg.Connection, graph: str, label: str, edge: bool)
 
     A column that already leads a single-column index is skipped. Returns the columns indexed now.
     """
-    from .policy import qi
 
     table = f"{qi(graph)}.{qi(label)}"
     have = {r[0] for r in conn.execute(

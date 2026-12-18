@@ -27,6 +27,7 @@ from datetime import datetime
 import psycopg
 
 from . import db
+from .dialect import Dialect, detect
 from .policy import qi
 from .spec import Spec
 
@@ -36,6 +37,29 @@ PROBES = {
     "any_edge": "MATCH ()-[e]->() RETURN id(e)",
     "var_length": "MATCH ()-[*1..3]->(m) RETURN id(m)",
 }
+
+
+def probes(d: Dialect, graph: str, spec: Spec) -> dict[str, str]:
+    """The probe queries in the store's own language: Cypher on AGE, SQL on plain PostgreSQL."""
+    if d.name == "age":
+        out = {f"label:{l.name}": f"MATCH (n:{l.name}) RETURN id(n)" for l in spec.vertices()}
+        return out | {k: v for k, v in PROBES.items() if v}
+    g = qi(graph)
+    out = {f"label:{l.name}": f"SELECT id FROM {g}.{qi(l.name)}" for l in spec.vertices()}
+    out["any_vertex"] = f"SELECT id FROM {g}.{qi(d.vparent)}"
+    out["any_edge"] = f"SELECT id FROM {g}.{qi(d.eparent)}"
+    # the ends of every 1..3 hop walk along visible edges, as MATCH ()-[*1..3]->(m) on AGE
+    out["var_length"] = (
+        f"WITH RECURSIVE w(id, depth) AS (SELECT end_id, 1 FROM {g}.{qi(d.eparent)} "
+        f"UNION ALL SELECT e.end_id, w.depth + 1 FROM w JOIN {g}.{qi(d.eparent)} e ON e.start_id = w.id "
+        f"WHERE w.depth < 3) SELECT DISTINCT id FROM w")
+    return out
+
+
+def _probe(conn: psycopg.Connection, d: Dialect, graph: str, query: str) -> list[tuple]:
+    if d.name == "age":
+        return db.cypher(conn, graph, query, ["id"])
+    return conn.execute(query).fetchall()
 
 
 @dataclass
@@ -171,7 +195,9 @@ def _reachable(conn: psycopg.Connection, spec: Spec, vertices: set[int], edges: 
     return out & vertices
 
 
-def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
+def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime | None = None,
+        dialect: Dialect | None = None) -> list[ProbeResult]:
+    d = dialect or detect(conn, spec.graph, spec.store)
     # the database's clock, the one readers' queries filter on, not the client's
     at = as_of or conn.execute("SELECT clock_timestamp()").fetchone()[0]
     results: list[ProbeResult] = []
@@ -187,22 +213,23 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
         unknown: set[int] = set()
         vertices, edges = expected(conn, spec, role, at, unknown)
         all_v = set().union(*vertices.values()) if vertices else set()
+        queries = probes(d, spec.graph, spec)
         wanted: dict[str, tuple[str, set[int]]] = {
-            f"label:{name}": (f"MATCH (n:{name}) RETURN id(n)", ids) for name, ids in vertices.items()
+            f"label:{name}": (queries[f"label:{name}"], ids) for name, ids in vertices.items()
         }
-        wanted["any_vertex"] = (PROBES["any_vertex"], all_v)
-        wanted["any_edge"] = (PROBES["any_edge"], edges)
-        wanted["var_length"] = (PROBES["var_length"], _reachable(conn, spec, all_v, edges))
+        wanted["any_vertex"] = (queries["any_vertex"], all_v)
+        wanted["any_edge"] = (queries["any_edge"], edges)
+        wanted["var_length"] = (queries["var_length"], _reachable(conn, spec, all_v, edges))
         for probe, (query, want) in wanted.items():
             res = ProbeResult(role, probe)
             try:
                 with conn.transaction(), db.as_role(conn, role, at.isoformat()):
-                    got = {int(str(r[0])) for r in db.cypher(conn, spec.graph, query, ["id"])}
+                    got = {int(str(r[0])) for r in _probe(conn, d, spec.graph, query)}
             except psycopg.errors.InsufficientPrivilege as e:
                 res.denied, res.note = True, e.diag.message_primary
                 results.append(res)
                 continue
-            if probe == "var_length" and role in spec.vle_roles:
+            if probe == "var_length" and d.name == "age" and role in spec.vle_roles:
                 res.note = "trusted for variable-length paths, not checked"
                 results.append(res)
                 continue
@@ -210,7 +237,8 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
             res.leaked = got - want - unknown
             res.missing = want - got
             results.append(res)
-        results.append(_stats_probe(conn, spec, role))
+        if d.name == "age":  # the postgres store has no graph cache that skips row security
+            results.append(_stats_probe(conn, spec, role))
     return results
 
 
@@ -233,7 +261,8 @@ def _stats_probe(conn: psycopg.Connection, spec: Spec, role: str) -> ProbeResult
 NO_GRANT = "(no grant)"
 
 
-def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
+def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
+                       dialect: Dialect | None = None) -> list[ProbeResult]:
     """Probe as a throwaway role that holds no grant of its own, only what PUBLIC has.
 
     It must see nothing: this checks that the installed policy denies by default, even
@@ -246,7 +275,7 @@ def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | N
             conn.execute(f"CREATE ROLE {qi(name)} NOLOGIN")
             # PostgreSQL 16 gives a non-superuser creator ADMIN but not SET on the new role
             conn.execute(f"GRANT {qi(name)} TO SESSION_USER WITH SET TRUE")
-            results = run(conn, spec, [name], as_of)
+            results = run(conn, spec, [name], as_of, dialect)
     except psycopg.errors.InsufficientPrivilege as e:
         return [ProbeResult(NO_GRANT, "all", skipped=True,
                             note=f"cannot create a probe role: {e.diag.message_primary}")]
@@ -255,9 +284,10 @@ def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | N
     return results
 
 
-def grant_drift(conn: psycopg.Connection, spec: Spec) -> list[str]:
+def grant_drift(conn: psycopg.Connection, spec: Spec, dialect: Dialect | None = None) -> list[str]:
     """Differences between the database's grants and what the spec allows."""
     g = spec.graph
+    d = dialect or detect(conn, g, spec.store)
     out: list[str] = []
     tables = conn.execute(
         """SELECT c.relname, coalesce(array_agg(DISTINCT r.rolname) FILTER (WHERE r.rolname IS NOT NULL), '{}')
@@ -266,11 +296,9 @@ def grant_drift(conn: psycopg.Connection, spec: Spec) -> list[str]:
                   ON a.privilege_type = 'SELECT' AND a.grantee <> c.relowner
            LEFT JOIN pg_roles r ON r.oid = a.grantee
            WHERE n.nspname = %s AND c.relkind IN ('r', 'p')
-             AND c.relname NOT IN ('_ag_label_vertex', '_ag_label_edge')
-             AND c.relname IN (SELECT lb.name FROM ag_catalog.ag_label lb
-                               JOIN ag_catalog.ag_graph gr ON gr.graphid = lb.graph WHERE gr.name = %s)
+             AND c.relname IN (SELECT x.name FROM (""" + d.labels_sql(g) + """) x)
            GROUP BY c.relname""",
-        (g, g),
+        (g,),
     ).fetchall()
     for name, grantees in tables:
         allowed = set(spec.labels[name].readers) if name in spec.labels else set()
@@ -282,6 +310,8 @@ def grant_drift(conn: psycopg.Connection, spec: Spec) -> list[str]:
             "SELECT has_table_privilege('public', %s, 'SELECT')", (f"{qi(g)}.{qi(name)}",)
         ).fetchone()[0]:
             out.append(f"label {name}: SELECT granted to PUBLIC")
+    if d.name != "age":
+        return out
     vle = conn.execute(
         """SELECT DISTINCT coalesce(r.rolname, 'PUBLIC') FROM pg_proc p
            JOIN pg_namespace n ON n.oid = p.pronamespace,

@@ -103,6 +103,7 @@ class Spec:
     vle_roles: list[str] = field(default_factory=list)
     naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
     exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
+    store: str | None = None  # "age" or "postgres"; None: the graph's own, else AGE when installed
 
     # ---- construction -------------------------------------------------
     @classmethod
@@ -123,6 +124,7 @@ class Spec:
             vle_roles=list(pol.get("vle_roles") or []),
             naming=copy.deepcopy(d.get("naming") or {}),
             exclude=d.get("exclude") or [],
+            store=d.get("store"),
         )
         for name, ld in (d.get("labels") or {}).items():
             spec.labels[name] = _label_from_dict(name, ld)
@@ -141,6 +143,10 @@ class Spec:
         d: dict[str, Any] = {
             "graph": self.graph,
             "version": self.version,
+        }
+        if self.store:  # left out when unset, so specs written before it keep their digest
+            d["store"] = self.store
+        d |= {
             "source": {"schema": self.schema},
             "governance": {"approvers": list(self.approvers), "min_approvals": self.min_approvals},
             "policy": {"vle_roles": list(self.vle_roles)},
@@ -177,6 +183,15 @@ class Spec:
             raise SpecError(f"graph name {self.graph!r} must be an identifier of 3+ characters")
         if self.min_approvals < 1:
             raise SpecError("governance.min_approvals must be >= 1")
+        if self.store not in (None, "age", "postgres"):
+            raise SpecError(f"store must be age or postgres, not {self.store!r}")
+        if self.store == "postgres":
+            if self.vle_roles:
+                raise SpecError("policy.vle_roles applies to Apache AGE only: the postgres store has no "
+                                "graph cache to trust a role with; remove it")
+            for name in self.labels:
+                if name.startswith("_"):
+                    raise SpecError(f"label {name}: names starting with _ are reserved in the postgres store")
         if not isinstance(self.naming, dict) or any(
                 k not in ("table_prefixes", "column_patterns", "aliases", "by") for k in self.naming):
             raise SpecError("naming may only hold table_prefixes, column_patterns, aliases and by")
