@@ -186,3 +186,9 @@ def test_drafted_meaning_naming_another_label_is_dropped():
     assert m0.description is None and "name" not in m0.properties and m0.synonyms == ["zero"]
     assert m1.properties["name"] == "T1.name"   # the comment named T0, so the LLM filled the slot
     assert sum("names other labels" in n for n in notes) == 3
+
+
+def test_a_synonyms_string_is_one_synonym_not_its_letters():
+    s = _spec()
+    fill_meaning(s, _tables(), FakeDescriber(extra_labels={"T0": {"description": "d", "synonyms": "buyers"}}))
+    assert s.labels["T0"].meaning.synonyms == ["buyers"]

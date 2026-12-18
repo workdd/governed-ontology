@@ -117,7 +117,8 @@ def fill_meaning(spec: Spec, tables: dict[str, Table], describer: Describer, con
             desc = str(answer.get("description") or "")[:1000]
             if not m.description and desc and not _names_others(work, l, desc, f"{name} description", notes):
                 m.description, filled = desc, True
-            syns = [str(s) for s in answer.get("synonyms") or [] if s][:20]
+            raw = answer.get("synonyms") or []
+            syns = [str(s) for s in ([raw] if isinstance(raw, str) else raw) if s][:20]
             if not m.synonyms and syns and not _names_others(work, l, "\n".join(syns), f"{name} synonyms", notes):
                 m.synonyms, filled = syns, True
             for p, text in (answer.get("properties") or {}).items():

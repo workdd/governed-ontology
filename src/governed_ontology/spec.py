@@ -157,14 +157,17 @@ def _word(name: str, flags: int = 0) -> re.Pattern[str]:
 
 
 def mentioned_labels(text: str, spec: Spec) -> set[str]:
-    """Labels whose name (exact case), or for a vertex its source table (any case), appears in text as a word.
+    """Labels whose name (exact case) or source table (any case) appears in text as a word.
 
     Label names match by case so that an edge called HAS is not found in "who has"; table names are
     usually lower case and written so in prose, so they match in any case.
     """
+    vertex_tables = {l.table for l in spec.labels.values() if not l.is_edge}
     out = set()
     for l in spec.labels.values():
-        if _word(l.name).search(text) or (not l.is_edge and _word(l.table, re.IGNORECASE).search(text)):
+        # an edge's table names the edge only when no vertex reads it (a link table such as order_items)
+        by_table = not l.is_edge or l.table not in vertex_tables
+        if _word(l.name).search(text) or (by_table and _word(l.table, re.IGNORECASE).search(text)):
             out.add(l.name)
     return out
 
@@ -587,16 +590,17 @@ def diff(old: Spec, new: Spec) -> list[Change]:
         out.append(Change("changed", "(naming)", f"{_naming_str(old.naming)} -> {_naming_str(new.naming)}"))
     for key in sorted(set(old.terms) | set(new.terms)):
         a_t, b_t = old.terms.get(key), new.terms.get(key)
-        where = f"(term {key})"
+        where = f"term {key}"
         if a_t is None:
             out.append(Change("added", where, f"labels={b_t.labels}"))
         elif b_t is None:
             out.append(Change("removed", where, f"labels={a_t.labels}"))
         else:
-            if a_t.labels != b_t.labels:
+            was = {moved.get(n, n) for n in a_t.labels}  # a renamed label is the same label
+            if was != set(b_t.labels):
                 # a term is shown to roles that can read all its labels: fewer labels, more roles
                 out.append(Change("changed", where, f"labels {a_t.labels} -> {b_t.labels}",
-                                  bool(set(a_t.labels) - set(b_t.labels))))
+                                  bool(was - set(b_t.labels))))
             text = [f for f in ("name", "definition", "expr", "synonyms") if getattr(a_t, f) != getattr(b_t, f)]
             if text:
                 out.append(Change("changed", where, ", ".join(text)))

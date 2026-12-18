@@ -267,7 +267,7 @@ terms:
 - `expr` is for agents to adapt into a query. The server never runs it.
 - Limits: 1,000 characters per description, 2,000 per `expr`, 20 synonyms.
 
-**Who sees what.** Meaning is part of the label, so a role gets a label's description only when it can read the label. A term is listed only to roles that can read every label in its `labels`. Both are filtered by functions in the database, as label shapes are. A term whose key or text names a label it does not list would show that name to roles that cannot read it, so the spec refuses it: add the label to `labels`. A label's meaning may name only the label itself and, for an edge, its two ends; `--llm-describe` leaves a drafted sentence out when it names any other label. Label names match in their exact case, table names in any case. `diff` marks a term whose `labels` shrink as widening access, because more roles will see it.
+**Who sees what.** Meaning is part of the label, so a role gets a label's description only when it can read the label. A term is listed only to roles that can read every label in its `labels`. Both are filtered by functions in the database, as label shapes are. A term whose key or text names a label it does not list would show that name to roles that cannot read it, so the spec refuses it: add the label to `labels`. A label's meaning may name only the label itself and, for an edge, its two ends; `--llm-describe` leaves a drafted sentence out when it names any other label. Label names match in their exact case, table names in any case. `diff` marks a term whose `labels` shrink as widening access, because more roles will see it; renaming one of its labels or reordering them is not a change.
 
 ## Without AGE (plain PostgreSQL)
 

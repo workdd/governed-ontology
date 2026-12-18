@@ -11,7 +11,7 @@ import psycopg
 
 from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
-from .spec import Spec, label_identity_changes
+from .spec import Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
@@ -197,7 +197,7 @@ def _describe(spec: Spec, tables, source: str, schema: str, model: str, backend:
                 notes = fill_meaning(spec, tables, describer, conn, schema, send_samples=True)
         else:
             notes = fill_meaning(spec, tables, describer)
-    except RuntimeError as e:
+    except (RuntimeError, SpecError) as e:
         raise click.ClickException(f"describe: {e}; nothing written") from e
     for n in notes:
         click.echo(n, err=True)

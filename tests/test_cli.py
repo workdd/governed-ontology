@@ -355,3 +355,20 @@ def test_init_llm_describe(database, tmp_path, monkeypatch):
     assert d["terms"]["order_count"]["labels"] == ["Orders"]
     assert "label(s) described, 1 term(s) added" in out.output
     assert "Example values" not in client.calls[0]["messages"][0]["content"]
+
+
+def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tmp_path, monkeypatch):
+    import governed_ontology.describe as describe
+    import governed_ontology.judge as judge
+    from governed_ontology.spec import SpecError
+
+    def boom(*a, **k):
+        raise SpecError("term x: mentions ['Y'] outside its labels")
+    monkeypatch.setattr(judge, "make_client", lambda backend: object())
+    monkeypatch.setattr(describe, "fill_meaning", boom)
+    out_file = tmp_path / "o.yaml"
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file),
+              "--llm-describe", ok=False)
+    assert out.exit_code == 1
+    assert "describe: term x: mentions ['Y'] outside its labels; nothing written" in out.output
+    assert not out_file.exists()

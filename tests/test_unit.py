@@ -445,9 +445,9 @@ def test_diff_reports_meaning_and_terms():
                                 "late": {"name": "Late", "definition": "y", "expr": "z", "labels": ["Order"]}}))
     changes = {str(c).split("  [")[0].strip(): c for c in diff(old, new)}
     assert "changed  Customer: meaning: description, synonyms, properties[name]" in changes
-    assert "added    (term late): labels=['Order']" in changes
-    assert "removed  (term gone): labels=['Order']" in changes
-    shrink = changes["changed  (term revenue): labels ['Order', 'Customer'] -> ['Order']"]
+    assert "added    term late: labels=['Order']" in changes
+    assert "removed  term gone: labels=['Order']" in changes
+    shrink = changes["changed  term revenue: labels ['Order', 'Customer'] -> ['Order']"]
     assert shrink.widens_access
     assert not changes["changed  Customer: meaning: description, synonyms, properties[name]"].widens_access
     edited = Spec.from_dict(_with(terms={"revenue": {"name": "Revenue", "definition": "total", "expr": "e",
@@ -455,7 +455,7 @@ def test_diff_reports_meaning_and_terms():
     base = Spec.from_dict(_with(terms={"revenue": {"name": "Revenue", "definition": "sum",
                                                    "labels": ["Order", "Customer"]}}))
     [c] = diff(base, edited)
-    assert str(c).strip() == "changed  (term revenue): definition, expr" and not c.widens_access
+    assert str(c).strip() == "changed  term revenue: definition, expr" and not c.widens_access
 
 
 def _carry_v(t, **kw):
@@ -521,3 +521,24 @@ def test_label_names_match_case_sensitively_and_tables_do_not():
     assert mentioned_labels("each customer who has an order", s) == set()
     assert mentioned_labels("HAS edges and ORDERS", s) == {"HAS", "Order"}
     Spec.from_dict({**d, "terms": _term("customers who has orders", ["Customer", "Order"])})
+
+
+def test_mentioned_labels_finds_a_link_table_only_an_edge_reads():
+    from governed_ontology.spec import mentioned_labels
+    d = _with()
+    d["labels"]["CONTAINS"] = {"kind": "edge", "readers": ["sales"], "source": {
+        "table": "order_items", "from": "Order", "to": "Customer", "from_columns": ["order_id"],
+        "to_columns": ["customer_id"]}}
+    s = Spec.from_dict(d)
+    assert mentioned_labels("rows of order_items", s) == {"CONTAINS"}
+    assert mentioned_labels("all orders", s) == {"Order"}  # PLACED reads orders too, but Order owns it
+
+
+def test_diff_follows_a_renamed_label_in_terms_and_ignores_order():
+    old = Spec.from_dict(_with(terms=_term("sum", ["Order", "Customer"])))
+    d = _with(terms=_term("sum", ["Buyer", "Order"]))
+    d["labels"]["Buyer"] = {**d["labels"].pop("Customer"), "renamed_from": "Customer"}
+    d["labels"]["PLACED"]["source"]["to"] = "Buyer"
+    assert [str(c) for c in diff(old, Spec.from_dict(d)) if c.label.startswith("term")] == []
+    reordered = Spec.from_dict(_with(terms=_term("sum", ["Customer", "Order"])))
+    assert diff(old, reordered) == []
