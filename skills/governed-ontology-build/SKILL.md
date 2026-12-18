@@ -25,8 +25,8 @@ using an option you have not seen here.
    - `--llm-naming` lets Claude read the schema's naming conventions once and adds relations that
      have no foreign key; every candidate must pass a value inclusion check.
    - `--valid-from-column updated_at` starts each row's versions at that column instead of the load time.
-   - `--llm-describe` drafts what labels and properties mean and business terms on them, from column
-     comments first. Reviewed text is kept on re-drafts; only empty slots are filled.
+   - It drafts what labels and properties mean and business terms on them by default, from column
+     comments first, so it needs Claude credentials (`--no-llm-describe` skips it). Reviewed text is kept on re-drafts; only empty slots are filled.
    - Read every warning it prints. A role that can read only some columns is not mapped: RLS hides
      rows, not properties.
 2. **Review with the user.** Show the draft. Decide with them: label names, edge directions,

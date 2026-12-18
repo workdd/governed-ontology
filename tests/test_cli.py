@@ -1,5 +1,6 @@
 """The README walkthrough, run through the CLI."""
 
+import os
 from urllib.parse import quote
 
 import psycopg
@@ -30,7 +31,7 @@ def test_walkthrough(database, tmp_path):
                   "IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN "
                   "CREATE ROLE sales_north NOLOGIN IN ROLE sales, region_north; END IF; END $$")
     spec_file = tmp_path / "ontology.yaml"
-    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(spec_file))
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(spec_file))
     assert "support can read only columns" in out.output
 
     d = yaml.safe_load(spec_file.read_text())
@@ -102,7 +103,7 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
         c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
                   "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
     v1 = tmp_path / "v1.yaml"
-    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(v1))
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(v1))
     d = yaml.safe_load(v1.read_text())
     d["governance"]["approvers"] = ["ontology_owner"]
     v1.write_text(yaml.safe_dump(d, sort_keys=False))
@@ -158,7 +159,7 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
 
 def test_init_naming_from_a_file(database, tmp_path):
     out_file = tmp_path / "ontology.yaml"
-    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file)]
+    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(out_file)]
     out = run(*args, "--infer")
     assert "no naming conventions" in out.output and "0 relation(s) added" in out.output
     assert "naming" not in yaml.safe_load(out_file.read_text())
@@ -186,7 +187,7 @@ def test_init_naming_from_a_file(database, tmp_path):
 
 def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
     first = tmp_path / "v1.yaml"
-    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph"]
+    args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe"]
     run(*args, "-o", str(first))
     d = yaml.safe_load(first.read_text())
     labels = d["labels"]
@@ -240,7 +241,7 @@ def test_a_rename_goes_through_governance_and_keeps_its_meaning(database, tmp_pa
         c.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN "
                   "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
     f = tmp_path / "spec.yaml"
-    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f))
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f))
     d = yaml.safe_load(f.read_text())
     d["governance"]["approvers"] = ["ontology_owner"]
 
@@ -279,7 +280,7 @@ def test_init_valid_from_column(database, tmp_path):
         c.execute("ALTER TABLE shop.orders ADD COLUMN updated_at timestamp")
         c.execute("ALTER TABLE shop.products ADD COLUMN updated_at text")  # not a time: left alone
     f = tmp_path / "spec.yaml"
-    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f),
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f),
               "--valid-from-column", "updated_at").output
     assert "valid_from updated_at: 3 label(s): Orders, ORDERS_CUSTOMER, ORDERS_PRODUCT" in out
     d = yaml.safe_load(f.read_text())
@@ -292,7 +293,7 @@ def test_status_reports_a_stale_graph(database, tmp_path):
     never = run("status", "--dsn", database, "--graph", "shopgraph", ok=False)
     assert never.exit_code == 1 and "never loaded" in never.output
     f = tmp_path / "spec.yaml"
-    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(f))
+    run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f))
     d = yaml.safe_load(f.read_text())
     d["governance"]["approvers"] = ["ontology_owner"]
 
@@ -346,10 +347,9 @@ def test_init_llm_describe(database, tmp_path, monkeypatch):
                      "properties": [{"property": "name", "description": "full name"}]}]},
         {"terms": [{"key": "order_count", "name": "Order count", "definition": "number of Orders",
                     "expr": "count(*)", "labels": ["Orders"], "synonyms": []}]})
-    monkeypatch.setattr(judge, "make_client", lambda backend: client)
+    monkeypatch.setattr(judge, "ready_client", lambda backend: client)
     out_file = tmp_path / "o.yaml"
-    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file),
-              "--llm-describe")
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file))
     d = yaml.safe_load(out_file.read_text())
     assert d["labels"]["Customers"]["meaning"]["description"] == "people who buy"
     assert d["terms"]["order_count"]["labels"] == ["Orders"]
@@ -364,11 +364,29 @@ def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tm
 
     def boom(*a, **k):
         raise SpecError("term x: mentions ['Y'] outside its labels")
-    monkeypatch.setattr(judge, "make_client", lambda backend: object())
+    monkeypatch.setattr(judge, "ready_client", lambda backend: object())
     monkeypatch.setattr(describe, "fill_meaning", boom)
     out_file = tmp_path / "o.yaml"
-    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file),
-              "--llm-describe", ok=False)
+    out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file), ok=False)
     assert out.exit_code == 1
     assert "describe: term x: mentions ['Y'] outside its labels; nothing written" in out.output
     assert not out_file.exists()
+
+
+def test_init_needs_claude_by_default(tmp_path, monkeypatch):
+    for k in [k for k in os.environ if k.startswith("ANTHROPIC")]:
+        monkeypatch.delenv(k)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("GOVERNED_ONTOLOGY_LLM_BACKEND", raising=False)
+    # checked before the source is read: this DSN is never opened
+    out = run("init", "--source", "postgresql://nobody@127.0.0.1:1/none", "--schema", "s", "--graph", "ggg",
+              ok=False)
+    assert out.exit_code == 1
+    assert "no Claude credentials" in out.output and "--no-llm-describe" in out.output
+
+
+def test_init_claude_code_backend_needs_the_cli(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    out = run("init", "--source", "postgresql://nobody@127.0.0.1:1/none", "--schema", "s", "--graph", "ggg",
+              "--llm-backend", "claude-code", ok=False)
+    assert out.exit_code == 1 and "`claude` not found" in out.output

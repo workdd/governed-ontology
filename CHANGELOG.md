@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **init describes by default**: `--llm-describe` is on unless `--no-llm-describe` is given, so `init` needs Claude credentials: `ANTHROPIC_API_KEY`, `ant auth login`, or `--llm-backend claude-code` with a logged-in `claude`. Without them it stops before reading the source and says how to fix it. `anthropic` is now a dependency; the `llm` extra still installs and adds nothing.
 - **examples/shop**: the shop spec has label meaning and three business terms. `demo.sh` prints the terms each role is given, and CI checks that a role gets a term only when it can read every label the term reads.
 
 ## 0.5.0 (2026-12-18)
