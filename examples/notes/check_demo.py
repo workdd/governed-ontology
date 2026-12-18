@@ -25,7 +25,8 @@ def main() -> None:
         return sorted({r[0] for r in got[title][label]})
 
     access = "Access: what a retrieval for 'tide' returns"
-    assert titles(access, "ana (Atlas)") == ["Field trip budget", "Reading list for the winter", "Tide tables, draft"], got[access]
+    assert titles(access, "ana (Atlas)") == \
+        ["Field trip budget", "Reading list for the winter", "Tide tables, draft"], got[access]
     assert titles(access, "ben (Beacon)") == ["Reading list for the winter", "Tide tables, draft"], got[access]
     assert titles(access, "cy (no team)") == titles(access, "ben (Beacon)"), got[access]
 
