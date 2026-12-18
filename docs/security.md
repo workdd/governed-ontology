@@ -116,7 +116,7 @@ flowchart LR
     rd["Readers: Cypher as their own role, optional governed_ontology.as_of"]
   end
   src[("Source PostgreSQL: tables, keys, grants, comments (read only)")]
-  llm["Claude API (optional): judge for value-only relation candidates"]
+  llm["Claude API: descriptions and relation candidates, from init only"]
   subgraph target["Target PostgreSQL 16 + Apache AGE"]
     direction TB
     gov[("governed_ontology schema: spec versions, approvals, load log")]
@@ -178,7 +178,7 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 - **The CLI** holds no state of its own; specs, versions and load history live in the target database.
 - **Approval rules** are triggers in the target database, so they hold for any client, not just this CLI.
 - **Readers** connect as their own role. What they see is decided by grants, RLS and `pg_has_role`, not by an application.
-- **Claude** is called only by `init --llm` (once per value-only candidate) and `init --llm-propose` (once per table, with the schema of every table). It gets names, types, comments and counts; row values only with `--llm-samples`.
+- **Claude** is called only by `init`: for descriptions and terms by default (one call per 30 tables and one for terms; `--no-llm-describe` turns it off), and by `--llm-naming`, `--llm` (once per value-only candidate) and `--llm-propose` (once per table, with the schema of every table). It gets names, types, comments and counts; row values only with `--llm-samples`.
 
 **Access.** Each label table gets `GRANT SELECT` for its readers and an RLS policy. The parent tables get a policy that re-checks the child table's privilege through `tableoid`. An edge is visible only when both endpoints are. A row ACL is stored as an `_acl` property and checked with `pg_has_role`; if the role does not exist, nobody but the owner sees the row. Helper functions pin `search_path`, so a user cannot shadow `pg_has_role` from a schema of their own. Readers get no write privileges.
 
@@ -205,7 +205,7 @@ governed-ontology is alpha software (0.1). This section says whom it trusts, wha
 | Operator running `apply` | Changing grants and policies | `apply` writes them. It applies only the newest certified version, once. |
 | Approvers named by the policy in force | Changing the ontology, together | A version needs `min_approvals` votes from them, never from its proposer. One approver alone cannot certify unless `min_approvals` is 1. |
 | Roles in `vle_roles` (AGE only) | The whole graph's structure | Variable-length paths and graph stats read AGE's cache, which ignores RLS. The plain PostgreSQL store has no such cache and no such role. |
-| Claude (optional `init --llm*` flags) | Schema names, types, comments and two counts; row values only with `--llm-samples` | Only `init` calls it. It never sees the graph or a reader's query. |
+| Claude (`init`: descriptions by default, other `--llm*` flags) | Schema names, types, comments and two counts; row values only with `--llm-samples` | Only `init` calls it. It never sees the graph or a reader's query. |
 
 ### Reader roles: the attacker this tool is built for
 

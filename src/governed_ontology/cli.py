@@ -99,9 +99,10 @@ def main() -> None:
               envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
               help="sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the local `claude` CLI "
                    "with its own login, such as a Claude subscription; for local use.")
-@click.option("--llm-describe", is_flag=True,
-              help="Let Claude draft what labels, properties and business terms mean (needs the llm extra). "
-                   "Column comments are used first; with --from-spec only empty slots are filled.")
+@click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
+              help="Claude drafts what labels, properties and business terms mean, so init needs Claude "
+                   "credentials (an API key, `ant auth login`, or --llm-backend claude-code). Column comments "
+                   "are used first; with --from-spec only empty slots are filled. --no-llm-describe skips it.")
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 @click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
               help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
@@ -120,6 +121,13 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         raise click.UsageError("use --naming or --llm-naming, not both")
     if strict and not from_spec:
         raise click.UsageError("--strict needs --from-spec")
+    describer_client = None
+    if llm_describe:  # before the source is read, so a missing login fails at once
+        from .judge import ready_client
+        try:
+            describer_client = ready_client(llm_backend)
+        except RuntimeError as e:
+            raise click.ClickException(f"{e}; or pass --no-llm-describe to draft without descriptions") from e
     reviewed = Spec.load(from_spec) if from_spec else None
     if reviewed is not None and reviewed.graph != graph:
         raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
@@ -175,7 +183,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
                 set_on.append(l.name)
         click.echo(f"valid_from {valid_from_column}: {len(set_on)} label(s): {', '.join(set_on) or '-'}", err=True)
     if llm_describe:
-        _describe(spec, tables, source, schema, llm_model, llm_backend, llm_samples)
+        _describe(spec, tables, source, schema, llm_model, describer_client, llm_samples)
     for w in warnings:
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()
@@ -186,11 +194,10 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(text, nl=False)
 
 
-def _describe(spec: Spec, tables, source: str, schema: str, model: str, backend: str, samples: bool) -> None:
+def _describe(spec: Spec, tables, source: str, schema: str, model: str, client, samples: bool) -> None:
     from .describe import ClaudeDescriber, fill_meaning
-    from .judge import make_client
     try:
-        describer = ClaudeDescriber(model=model, client=make_client(backend))
+        describer = ClaudeDescriber(model=model, client=client)
         before = len(spec.terms)
         if samples:
             with db.connect(source) as conn:

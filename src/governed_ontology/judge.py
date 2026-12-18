@@ -117,6 +117,20 @@ def make_client(backend: str):
     raise ValueError(f"unknown LLM backend {backend!r}: use sdk or claude-code")
 
 
+def ready_client(backend: str):
+    """A client with Claude credentials, checked before any work: `init` describes with Claude by default."""
+    if backend == "claude-code":
+        return ClaudeCodeClient()  # raises when `claude` is not on PATH
+    if backend != "sdk":
+        raise ValueError(f"unknown LLM backend {backend!r}: use sdk or claude-code")
+    import anthropic
+    client = anthropic.Anthropic()  # ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile
+    if not (client.api_key or client.auth_token or client.credentials):
+        raise RuntimeError("no Claude credentials: set ANTHROPIC_API_KEY or run `ant auth login`, or pass "
+                           "--llm-backend claude-code to use a logged-in `claude` CLI")
+    return client
+
+
 class ClaudeJudge:
     """Judge with Claude through the official SDK. Needs `pip install governed-ontology[llm]`."""
 

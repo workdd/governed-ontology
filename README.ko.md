@@ -40,7 +40,7 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 | **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. 인덱스를 만들면 고객 2,000명, 주문 10,000건에서 읽기 역할의 고객 한 명 조회가 5 ms 입니다([한계](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. 라벨에 `updated_at` 같은 원본 변경 시각 컬럼을 지정하면 버전이 그 시각에 시작합니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
-| **권한을 따르는 의미** | `init --llm-describe` 가 설명, 동의어, 월매출 같은 업무 용어 초안을 씁니다. 컬럼 주석이 있으면 먼저 씁니다. 스펙과 함께 승인되고, DB 가 역할마다 읽을 수 있는 라벨의 설명과, 가리키는 라벨을 모두 읽을 수 있는 용어만 내줍니다. |
+| **권한을 따르는 의미** | `init` 이 설명, 동의어, 월매출 같은 업무 용어 초안을 씁니다. 컬럼 주석이 있으면 먼저 쓰고, 나머지는 기본으로 Claude 가 씁니다(`--no-llm-describe` 로 끔). 스펙과 함께 승인되고, DB 가 역할마다 읽을 수 있는 라벨의 설명과, 가리키는 라벨을 모두 읽을 수 있는 용어만 내줍니다. |
 | **유출 감사** | `audit` 가 역할마다 그래프를 조회해 승인된 스펙이 허용하는 범위와 비교하고, 스펙에 없는 권한도 보고합니다. |
 
 ## LLM 에이전트에서 쓰기
@@ -50,8 +50,8 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 ## 빠른 시작
 
 ```bash
-pip install 'governed-ontology[llm]'          # MCP 서버도 쓰려면 "[mcp]" 추가
-ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 이 Claude 를 호출합니다
+pip install governed-ontology                 # MCP 서버도 쓰려면 'governed-ontology[mcp]'
+ant auth login                                  # 또는 ANTHROPIC_API_KEY. init 이 Claude 를 호출합니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 PostgreSQL (AGE 가 있어도, 없어도 됨)
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성
@@ -83,7 +83,7 @@ governed-ontology audit --graph shopgraph                                       
 
 - 선언된 키 637개 중 governed-ontology 는 418개(66%), Auto Ontology 는 303개(48%)를 찾았습니다. 함께 찾은 것이 249개, governed-ontology 만 찾은 것이 169개, Auto Ontology 만 찾은 것이 54개, 둘 다 놓친 것이 165개입니다.
 - 정밀도는 93% 대 89% 입니다(틀린 엣지 31개, 37개). 틀린 엣지 중에는 `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계도 있습니다.
-- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 용어, 지표, 설명 생성도 들어 있습니다. governed-ontology 는 이것을 `--llm-describe` 로만 만들고, 이 비교에서는 돌리지 않았습니다.
+- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 용어, 지표, 설명 생성도 들어 있습니다. governed-ontology 는 이것을 `--llm-describe` 로 만들고 0.6.0 부터 기본으로 켜져 있습니다. 이 비교는 그것 없이 돌렸습니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg" alt="DB 별 재현율: governed-ontology 가 높은 DB 31개, 같은 DB 30개, Auto Ontology 가 높은 DB 9개" width="100%"></p>
 
@@ -106,7 +106,7 @@ governed-ontology audit --graph shopgraph                                       
 | 관계 | 모델이 외래 키 후보를 제안하고, 데이터로 확인되면 남김 | LLM 이 한 번 읽은 스키마의 명명 관례, 또는 판정하거나 제안하는 LLM. 모든 후보는 값 포함 검사를 통과해야 함 |
 | 접근 권한 | 앱에서 로그인한 사용자 권한으로 MCP 호출 실행 | 모든 라벨에 GRANT, 행 수준 보안, 행 ACL. `audit` 가 역할별로 검사 |
 | 시점 | README 에 설명 없음 | 모든 행에 유효 시점 버전. `as_of` 로 과거 어느 시점이든 조회 |
-| 용어와 설명 | 스키마, 메타데이터, 쿼리 이력에서 모델이 초안 작성, 전문가가 인증 | 컬럼 주석과 LLM 으로 초안 작성(`--llm-describe`), 스펙과 함께 승인, DB 가 역할별로 걸러 제공 |
+| 용어와 설명 | 스키마, 메타데이터, 쿼리 이력에서 모델이 초안 작성, 전문가가 인증 | `init` 이 컬럼 주석과 LLM 으로 초안 작성, 스펙과 함께 승인, DB 가 역할별로 걸러 제공 |
 | 변경 검토 | 전문가가 UI 나 API 로 용어를 인증 | 서로 다른 DB 역할이 스펙 버전을 제안하고 승인. 트리거가 강제 |
 | 실행 형태 | 웹 앱, 백엔드, 수집, MCP 서비스 | 데이터베이스에 붙는 Python 패키지 하나 |
 

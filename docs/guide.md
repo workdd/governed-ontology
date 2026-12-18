@@ -14,8 +14,8 @@ docker compose -f examples/shop/compose.yaml up        # down --volumes removes 
 To run each step yourself:
 
 ```bash
-pip install 'governed-ontology[llm]'
-ant auth login        # or set ANTHROPIC_API_KEY; --llm-naming in step 1 asks Claude
+pip install governed-ontology
+ant auth login        # or set ANTHROPIC_API_KEY; init in step 1 asks Claude
 
 docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
@@ -154,7 +154,7 @@ It never widens access. A label keeps only the readers that still have SELECT on
 | `--naming FILE` | The `naming` section of a file you wrote, or of an earlier spec | None |
 | `--llm-naming` | Naming conventions Claude reads from the schema | One per schema |
 | `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
-| `--llm-describe` | Descriptions, synonyms and business terms ([meaning and terms](#meaning-and-terms)) | One per 30 tables, plus one for terms |
+| `--llm-describe` (on by default; `--no-llm-describe` skips it) | Descriptions, synonyms and business terms ([meaning and terms](#meaning-and-terms)) | One per 30 tables, plus one for terms |
 | `--llm` (optional) | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
 
 Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
@@ -217,7 +217,6 @@ The LLM gets schema information only, unless `--llm-samples` is given: then up t
 Containment alone is weak evidence: small integers such as counts or ratings fit many id ranges. In the example, `reviews.written_by` fits both `customers.id` and `reviews.id`. With `--llm`, Claude reads the table and column names, types and comments and decides which, if either, is a reference:
 
 ```bash
-pip install 'governed-ontology[llm]'
 ant auth login        # or set ANTHROPIC_API_KEY
 governed-ontology init --schema shop --graph shopgraph --llm-naming --llm -o ontology.yaml
 ```
@@ -261,7 +260,7 @@ terms:
     synonyms: [revenue per month]
 ```
 
-- `governed-ontology init ... --llm-describe` drafts them. Column comments become property descriptions first; Claude fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
+- `governed-ontology init` drafts them by default, so it needs Claude credentials: an API key, `ant auth login`, or `--llm-backend claude-code` with a logged-in `claude`. Without them it stops before reading the source; `--no-llm-describe` drafts without meaning. Column comments become property descriptions first; Claude fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
 - With `--from-spec`, reviewed meaning and terms are kept and only empty slots are filled. Delete a description to have it drafted again.
 - `by` records who wrote a block (`comment`, `llm:<model>`, `human`); nothing reads it to decide anything.
 - `expr` is for agents to adapt into a query. The server never runs it.

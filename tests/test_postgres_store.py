@@ -306,7 +306,7 @@ def test_cli_walkthrough_without_age(plain_database, tmp_path):
     with psycopg.connect(dsn, autocommit=True) as c:
         roles(c)
     spec_file = tmp_path / "ontology.yaml"
-    run("init", "--source", dsn, "--schema", "shop", "--graph", "shopgraph", "-o", str(spec_file))
+    run("init", "--source", dsn, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(spec_file))
     d = yaml.safe_load(spec_file.read_text())
     d["labels"]["Customers"]["row_acl"] = {"column": "region", "role": "region_{value}"}
     d["governance"]["approvers"] = ["ontology_owner"]

@@ -17,10 +17,10 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Topic :: Database",
 ]
-dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8"]
+dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8", "anthropic>=1.0"]
 
 [project.optional-dependencies]
-llm = ["anthropic>=1.0"]
+llm = []  # kept so `governed-ontology[llm]` still installs; anthropic is a dependency now
 mcp = ["mcp>=2"]
 
 [project.urls]
