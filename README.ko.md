@@ -49,6 +49,18 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 
 ## 빠른 시작
 
+내 데이터베이스에서 명령 하나로, 스키마를 에이전트가 조회할 수 있는 그래프로 만듭니다:
+
+```bash
+pip install 'governed-ontology[mcp]'
+ant auth login                                  # 또는 ANTHROPIC_API_KEY. init 이 Claude 를 호출합니다
+governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgraph
+```
+
+스키마와 권한으로 스펙 초안을 만들고, 별도의 승인 역할로 버전 1을 승인하고, 접근 정책을 적용하고, 행을 적재한 뒤, reader 역할 하나로 접속하는 `claude mcp add` 명령을 출력합니다. 다른 사람이 이 그래프를 쓰기 전에 `governance.approvers` 를 실제 검토자로 바꾸세요.
+
+다른 사람도 쓸 그래프라면 단계를 하나씩 실행합니다:
+
 ```bash
 pip install governed-ontology                 # MCP 서버도 쓰려면 'governed-ontology[mcp]'
 ant auth login                                  # 또는 ANTHROPIC_API_KEY. init 이 Claude 를 호출합니다

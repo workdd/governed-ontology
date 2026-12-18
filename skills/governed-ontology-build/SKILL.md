@@ -21,6 +21,9 @@ using an option you have not seen here.
 
 ## The workflow
 
+0. **Just trying it?** `governed-ontology quickstart --schema SCHEMA --graph GRAPH` runs steps 1 and 3 to 7 in one
+   command, skipping the review, and approves version 1 on the user's behalf. Use it only when the user wants a first look, and say
+   that one person certified the version.
 1. **Draft.** `governed-ontology init --schema SCHEMA --graph GRAPH -o ontology.yaml`.
    - `--llm-naming` lets Claude read the schema's naming conventions once and adds relations that
      have no foreign key; every candidate must pass a value inclusion check.

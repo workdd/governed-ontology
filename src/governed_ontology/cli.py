@@ -8,6 +8,7 @@ from pathlib import Path
 
 import click
 import psycopg
+from psycopg import sql as pgsql
 
 from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
@@ -467,6 +468,88 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
         backend.for_spec(conn, spec).snapshot(spec, _ts(as_of), target)
     click.echo(f"created {target} as of {as_of}")
 
+
+
+@main.command()
+@DSN
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", help="The relational source. Default: the --dsn database.")
+@click.option("--schema", required=True, help="Source schema to map.")
+@click.option("--graph", required=True, help="Name of the new graph.")
+@click.option("--approver", help="Role that approves version 1; you must be a member. "
+                                 "Default: GRAPH_approver, created and granted to you.")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), help="Where to write the spec. Default: GRAPH.yaml.")
+@click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
+              help="As in init: Claude drafts descriptions and terms, so this needs Claude credentials.")
+@click.pass_context
+def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, graph: str, approver: str | None,
+               output: str | None, llm_describe: bool) -> None:
+    """From a schema to a graph an agent can query, in one command: init, propose, approve, apply, load.
+
+    For trying governed-ontology on your own data. Version 1 is approved by an approver role on your behalf;
+    before other people rely on the graph, set governance.approvers to real reviewers and use
+    `ontology propose` and `ontology approve` for the next version.
+    """
+    source = source or dsn
+    output = output or f"{graph}.yaml"
+    approver = approver or f"{graph}_approver"
+    with db.connect(dsn) as conn:
+        governance.install(conn)
+        if governance.versions(conn, graph):
+            raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
+                                       "`ontology approve` for the next one, or pick another --graph")
+    ctx.invoke(init, source=source, schema=schema, graph=graph, output=output, llm_describe=llm_describe)
+    spec = Spec.load(output)
+    spec.approvers, spec.min_approvals = [approver], 1
+    Path(output).write_text(spec.to_yaml())
+    with db.connect(dsn) as conn:
+        me = conn.execute("SELECT current_user").fetchone()[0]
+        try:
+            with conn.transaction():
+                if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (approver,)).fetchone() is None:
+                    conn.execute(pgsql.SQL("CREATE ROLE {} NOLOGIN").format(pgsql.Identifier(approver)))
+                    conn.execute(pgsql.SQL("GRANT {} TO {}").format(
+                        pgsql.Identifier(approver), pgsql.Identifier(me)))
+                elif not conn.execute("SELECT pg_has_role(current_user, %s, 'SET')", (approver,)).fetchone()[0]:
+                    raise click.ClickException(f"you ({me}) cannot act as {approver}: pass --approver with a role "
+                                               "you are a member of")
+        except psycopg.errors.InsufficientPrivilege as e:
+            raise click.ClickException(f"cannot create role {approver} ({e.diag.message_primary}): "
+                                       "pass --approver with a role you are a member of") from e
+        governance.propose(conn, spec)
+        click.echo(f"proposed {graph} v{spec.version} as {me}")
+        conn.execute(pgsql.SQL("SET ROLE {}").format(pgsql.Identifier(approver)))
+        try:
+            state = governance.approve(conn, graph, spec.version, "quickstart")
+        except governance.GovernanceError as e:
+            raise click.ClickException(str(e)) from e
+        finally:
+            conn.execute("RESET ROLE")
+        click.echo(f"approved {graph} v{spec.version} as {approver}: {state}")
+    ctx.invoke(apply, dsn=dsn, graph=graph)
+    ctx.invoke(load, dsn=dsn, source=source, graph=graph)
+    readers = sorted({r for l in spec.labels.values() for r in l.readers})
+    if not readers:
+        click.echo("no label has a reader: grant SELECT on the source tables to the roles that should see them, "
+                   "then run quickstart again with another --graph", err=True)
+        return
+    as_reader = _with_role(dsn, readers[0])
+    from importlib.util import find_spec  # not import: the MCP SDK binds the process's stdio when imported
+    install_hint = "" if find_spec("mcp") else "pip install 'governed-ontology[mcp]'\n"
+    click.echo(
+        f"\n{graph} is ready. Readers: {', '.join(readers)}.\n"
+        f"Connect an agent as one of them; it sees only what that role may read:\n\n"
+        f"{install_hint}"
+        f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}\n\n"
+        "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
+        f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "
+        "use `ontology propose` and `ontology approve` for the next version.")
+
+
+def _with_role(dsn: str, role: str) -> str:
+    """dsn that switches to role on connect."""
+    from urllib.parse import quote
+    sep = "&" if "?" in dsn else "?"
+    return f"{dsn}{sep}options={quote(f'-c role={role}', safe='')}"
 
 
 @main.command()

@@ -49,6 +49,18 @@ governed-ontology 生成策略封住前两条路径，收回第三条路径背�
 
 ## 快速开始
 
+在自己的数据库上，一条命令就能把模式变成代理可以查询的图：
+
+```bash
+pip install 'governed-ontology[mcp]'
+ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude
+governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgraph
+```
+
+它根据模式和授权起草规格，以单独的审批角色批准版本 1，应用访问策略，加载数据，并输出一条以某个读者角色连接的 `claude mcp add` 命令。在其他人依赖这张图之前，请把 `governance.approvers` 改为真正的审核人。
+
+供他人使用的图，请逐步执行：
+
 ```bash
 pip install governed-ontology                 # 需要 MCP 服务器时用 'governed-ontology[mcp]'
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude

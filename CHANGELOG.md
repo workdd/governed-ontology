@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **quickstart**: one command from a source schema to a graph an agent can query. It drafts the spec, proposes it, approves version 1 as a separate approver role (`GRAPH_approver`, created and granted to you, or `--approver`), applies, loads, and prints a `claude mcp add` command that connects as a reader role. The two-person rule still holds: the proposer and the approver are different roles.
+
 ## 0.6.0 (2026-12-18)
 
 - **init describes by default**: `--llm-describe` is on unless `--no-llm-describe` is given, so `init` needs Claude credentials: `ANTHROPIC_API_KEY`, `ant auth login`, or `--llm-backend claude-code` with a logged-in `claude`. Without them it stops before reading the source and says how to fix it. `anthropic` is now a dependency; the `llm` extra still installs and adds nothing.

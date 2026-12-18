@@ -49,6 +49,18 @@ governed-ontology generates the policies that close the first two, revokes the f
 
 ## Quick start
 
+On your own database, one command takes a schema to a graph an agent can query:
+
+```bash
+pip install 'governed-ontology[mcp]'
+ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
+governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgraph
+```
+
+It drafts the spec from the schema and its grants, approves version 1 as a separate approver role, applies the access policy, loads the rows, and prints a `claude mcp add` command that connects as one of the reader roles. Before other people rely on the graph, set `governance.approvers` to real reviewers.
+
+Each step on its own, for a graph others will use:
+
 ```bash
 pip install governed-ontology                 # 'governed-ontology[mcp]' for the MCP server
 ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
