@@ -239,7 +239,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 
 ## Meaning and terms
 
-A label can say what it means, and a spec can define the business terms people use when they ask questions of the graph. Agents read both through `labels` and `terms`.
+A label can say what it means, and a spec can define the business terms people use when they ask questions of the graph. Agents read both through `labels` and `terms`. `examples/shop/ontology.yaml` has both.
 
 ```yaml
 labels:
@@ -363,7 +363,7 @@ One page, read-only, served on the loopback interface only. Every number is quer
 
 Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}`; `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
-To see all of this on the synthetic shop in one command, on a fresh database: `examples/shop/demo.sh`. It applies the shop and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
+To see all of this on the synthetic shop in one command, on a fresh database: `examples/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
 
 **Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Export only what its viewers may see: the files hold the rows of every exported role.
 
