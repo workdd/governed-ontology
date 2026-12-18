@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-18)
 
 - **Plain PostgreSQL store**: a graph can live in ordinary PostgreSQL tables with no extension, for managed services where AGE cannot be installed. Label tables inherit `_vertex` and `_edge` and get the same generated row-level security, history, approval and audit as on AGE. A new graph goes to AGE when the database has it and to plain PostgreSQL otherwise; `store: age|postgres` in the spec chooses. `mcp` and `api` offer read-only `sql`, `neighbors` and `paths` for such graphs; `audit` probes them in SQL, including a recursive walk. The id indexes work under the policy without a superuser step ([#61](https://github.com/workdd/governed-ontology/issues/61)).
 
