@@ -97,7 +97,7 @@ class Tools:
                 if l.is_edge:
                     item["from"], item["to"] = l.from_label, l.to_label
                 if l.row_acl:
-                    item["row_acl"] = l.row_acl.column
+                    item["row_acl"] = l.row_acl.describe()
             out.append({k: v for k, v in item.items() if v is not None})
         return out
 

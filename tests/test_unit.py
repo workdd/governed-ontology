@@ -292,3 +292,68 @@ def test_a_reviewed_vertex_that_is_dropped_does_not_come_back_wider():
     assert "A" not in res.spec.labels and res.new == []
     assert res.dropped == ["A (source a lost a key or row ACL column)"]
     assert any("not drafted again" in n for n in res.notes)
+
+
+def inheriting(**acl) -> dict:
+    """BASE with Order taking its row ACL from the Customer at the end of PLACED."""
+    d = Spec.from_dict(BASE).to_dict()
+    d["labels"]["Order"]["row_acl"] = {"from": "PLACED", **acl}
+    return d
+
+
+def test_row_acl_from_round_trips():
+    s = Spec.from_dict(inheriting())
+    acl = s.labels["Order"].row_acl
+    assert (acl.from_edge, acl.column, acl.if_missing) == ("PLACED", None, "deny")
+    assert Spec.from_yaml(s.to_yaml()).to_dict() == s.to_dict()
+    assert s.to_dict()["labels"]["Order"]["row_acl"] == {"from": "PLACED"}
+    readers = Spec.from_dict(inheriting(if_missing="readers"))
+    assert readers.to_dict()["labels"]["Order"]["row_acl"] == {"from": "PLACED", "if_missing": "readers"}
+
+
+@pytest.mark.parametrize("mutate, message", [
+    (lambda d: d["labels"]["Order"]["row_acl"].update(column="region", role="r_{value}"), "either column or from"),
+    (lambda d: d["labels"]["Order"]["row_acl"].update({"from": "NOPE"}), "not an edge label"),
+    (lambda d: d["labels"]["Customer"].update(row_acl={"from": "PLACED"}), "must start at Customer"),
+    (lambda d: d["labels"]["Customer"].pop("row_acl"), "has no row_acl column"),
+    (lambda d: d["labels"]["Order"]["row_acl"].update(if_missing="maybe"), "deny or readers"),
+    (lambda d: d["labels"]["PLACED"]["source"].update(table="order_customers"), "not a link table"),
+])
+def test_row_acl_from_validation(mutate, message):
+    d = inheriting()
+    mutate(d)
+    with pytest.raises(SpecError, match=message):
+        Spec.from_dict(d)
+
+
+def test_row_acl_from_rejects_a_parent_that_inherits_too():
+    d = inheriting()
+    d["labels"]["Item"] = {"source": {"table": "items", "key": ["id"]}, "readers": ["sales"],
+                           "row_acl": {"from": "OF_ORDER"}}
+    d["labels"]["OF_ORDER"] = {"kind": "edge", "source": {"table": "items", "from": "Item", "to": "Order",
+                               "from_columns": ["id"], "to_columns": ["order_id"]}, "readers": ["sales"]}
+    with pytest.raises(SpecError, match="has no row_acl column"):
+        Spec.from_dict(d)
+
+
+def test_diff_flags_a_switch_to_an_inherited_row_acl_as_widening():
+    old = Spec.from_dict(BASE)
+    old.labels["Order"].row_acl = None
+    new = Spec.from_dict(inheriting())
+    assert [(c.label, c.widens_access) for c in diff(old, new)] == [("Order", False)]
+    assert "from PLACED" in str(diff(old, new)[0])
+    assert [(c.label, c.widens_access) for c in diff(new, old)] == [("Order", True)]
+    to_column = Spec.from_dict(BASE)
+    to_column.labels["Order"].row_acl = to_column.labels["Customer"].row_acl
+    assert [c.widens_access for c in diff(new, to_column)] == [True]
+
+
+def test_payload_takes_the_inherited_acl():
+    s = Spec.from_dict(inheriting())
+    order = s.labels["Order"]
+    assert _payload({"id": 1}, order, inherited="region_north") == {"_acl": "region_north"}
+    assert _payload({"id": 1}, order, inherited="") == {"_acl": ""}       # the parent is denied to all
+    assert _payload({"id": 1}, order, inherited=None) == {}                # the parent is open to readers
+    assert _payload({"id": 1}, order) == {"_acl": ""}                      # no parent: if_missing deny
+    open_ = Spec.from_dict(inheriting(if_missing="readers")).labels["Order"]
+    assert _payload({"id": 1}, open_) == {}

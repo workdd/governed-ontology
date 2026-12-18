@@ -12,17 +12,17 @@ from governed_ontology.judge import ClaudeProposer, propose_prompt
 
 LEGACY = """
 CREATE SCHEMA legacy;
-CREATE TABLE legacy.tb_cmp_project (project_id int PRIMARY KEY, project_nm text);
+CREATE TABLE legacy.tb_app_project (project_id int PRIMARY KEY, project_nm text);
 CREATE TABLE legacy.tb_user (user_seq int PRIMARY KEY, emp_no text NOT NULL UNIQUE, user_nm text);
 CREATE TABLE legacy.tb_code (grp_cd text, cd text, cd_nm text, PRIMARY KEY (grp_cd, cd));
-CREATE TABLE legacy.tb_cmp_vm (vm_id int PRIMARY KEY, prj_id int, owner_no text,
+CREATE TABLE legacy.tb_app_vm (vm_id int PRIMARY KEY, prj_id int, owner_no text,
                                status_grp text, status_cd text, cpu_cnt int);
-COMMENT ON COLUMN legacy.tb_cmp_vm.owner_no IS 'employee number of the owner';
-INSERT INTO legacy.tb_cmp_project VALUES (1, 'alpha'), (2, 'beta'), (3, 'gamma');
+COMMENT ON COLUMN legacy.tb_app_vm.owner_no IS 'employee number of the owner';
+INSERT INTO legacy.tb_app_project VALUES (1, 'alpha'), (2, 'beta'), (3, 'gamma');
 INSERT INTO legacy.tb_user VALUES (1, 'E100', 'kim'), (2, 'E200', 'lee'), (3, 'E300', 'park');
 INSERT INTO legacy.tb_code VALUES ('VM_ST', 'RUN', 'running'), ('VM_ST', 'STOP', 'stopped'),
                                   ('DISK_ST', 'RUN', 'attached');
-INSERT INTO legacy.tb_cmp_vm VALUES
+INSERT INTO legacy.tb_app_vm VALUES
   (10, 1, 'E100', 'VM_ST', 'RUN', 2), (11, 2, 'E200', 'VM_ST', 'STOP', 1),
   (12, 3, 'E100', 'VM_ST', 'RUN', 3), (13, 1, 'E300', 'VM_ST', 'RUN', 2);
 GRANT USAGE ON SCHEMA legacy TO sales;
@@ -30,9 +30,9 @@ GRANT SELECT ON ALL TABLES IN SCHEMA legacy TO sales;
 """
 
 TRUTH = {
-    ("tb_cmp_vm", ("prj_id",), "tb_cmp_project", ("project_id",)),
-    ("tb_cmp_vm", ("owner_no",), "tb_user", ("emp_no",)),
-    ("tb_cmp_vm", ("status_grp", "status_cd"), "tb_code", ("grp_cd", "cd")),
+    ("tb_app_vm", ("prj_id",), "tb_app_project", ("project_id",)),
+    ("tb_app_vm", ("owner_no",), "tb_user", ("emp_no",)),
+    ("tb_app_vm", ("status_grp", "status_cd"), "tb_code", ("grp_cd", "cd")),
 }
 
 
@@ -45,14 +45,14 @@ class FakeProposer:
     def propose(self, child, tables, samples):
         self.calls.append(child.name)
         self.seen_samples.append(samples)
-        if child.name != "tb_cmp_vm":
+        if child.name != "tb_app_vm":
             return []
         return [
-            Proposal(["prj_id"], "tb_cmp_project", ["project_id"], 0.9, "prj abbreviates project"),
+            Proposal(["prj_id"], "tb_app_project", ["project_id"], 0.9, "prj abbreviates project"),
             Proposal(["owner_no"], "tb_user", ["emp_no"], 0.8, "owner employee number"),
             # given in the other order than the key: must be reordered
             Proposal(["status_cd", "status_grp"], "tb_code", ["cd", "grp_cd"], 0.85, "code table"),
-            Proposal(["cpu_cnt"], "tb_cmp_project", ["project_id"], 0.3, "guess"),  # values fit by coincidence
+            Proposal(["cpu_cnt"], "tb_app_project", ["project_id"], 0.3, "guess"),  # values fit by coincidence
             Proposal(["vm_id"], "tb_user", ["user_seq"], 0.6, "wrong"),  # the data says no
             Proposal(["owner_no"], "tb_user", ["user_nm"], 0.5, "not a key"),
             Proposal(["prj_id"], "tb_nowhere", ["id"], 0.5, "hallucinated table"),
@@ -81,13 +81,13 @@ def test_without_naming_nothing_is_found_by_name(legacy):
 
 @pytest.mark.integration
 def test_naming_finds_unconventional_names(legacy):
-    naming = Naming(table_prefixes=["tb_cmp_", "tb_"], column_patterns=["{table}_id", "{table}_no"],
-                    aliases={"prj": "tb_cmp_project", "owner": "tb_user"})
+    naming = Naming(table_prefixes=["tb_app_", "tb_"], column_patterns=["{table}_id", "{table}_no"],
+                    aliases={"prj": "tb_app_project", "owner": "tb_user"})
     with db.connect(legacy) as conn:
         tables = introspect.read_tables(conn, "legacy")
         cands = infer.infer(conn, "legacy", tables, Options(naming=naming.cleaned(tables)[0]))
     # a composite code reference is not a naming pattern; --llm-propose finds that one
-    assert found(cands) == TRUTH - {("tb_cmp_vm", ("status_grp", "status_cd"), "tb_code", ("grp_cd", "cd"))}
+    assert found(cands) == TRUTH - {("tb_app_vm", ("status_grp", "status_cd"), "tb_code", ("grp_cd", "cd"))}
 
 
 @pytest.mark.integration
@@ -98,9 +98,9 @@ def test_proposals_are_checked_against_keys_and_data(legacy):
         cands = infer.infer(conn, "legacy", tables, Options(proposer=proposer))
     assert found(cands) == TRUTH
     by = {c.pair: c for c in cands}
-    cpu = by[("tb_cmp_vm", ("cpu_cnt",), "tb_cmp_project", ("project_id",))]
+    cpu = by[("tb_app_vm", ("cpu_cnt",), "tb_app_project", ("project_id",))]
     assert cpu.inclusion == 1.0 and not cpu.accepted and "confidence" in cpu.reason
-    wrong = by[("tb_cmp_vm", ("vm_id",), "tb_user", ("user_seq",))]
+    wrong = by[("tb_app_vm", ("vm_id",), "tb_user", ("user_seq",))]
     assert not wrong.accepted and "inclusion below" in wrong.reason
     reasons = sorted(c.reason for c in cands if c.reason.startswith("proposal rejected"))
     assert any("not a primary or unique key" in r for r in reasons)
@@ -128,10 +128,10 @@ def test_proposed_edges_load_through_unique_and_composite_keys(legacy):
         stats = loader.load(conn, conn, spec, None)
         assert not stats.as_dict().get("dangling_edges")
         rows = db.cypher(conn, "legacygraph",
-                         f"MATCH (v:TbCmpVm)-[:{owner.name}]->(u:TbUser) RETURN v.vm_id, u.emp_no", ["v", "u"])
+                         f"MATCH (v:TbAppVm)-[:{owner.name}]->(u:TbUser) RETURN v.vm_id, u.emp_no", ["v", "u"])
         assert sorted((int(str(a)), str(b).strip('"')) for a, b in rows) == [
             (10, "E100"), (11, "E200"), (12, "E100"), (13, "E300")]
-        rows = db.cypher(conn, "legacygraph", f"MATCH (:TbCmpVm)-[:{status.name}]->(c:TbCode) RETURN c.cd", ["c"])
+        rows = db.cypher(conn, "legacygraph", f"MATCH (:TbAppVm)-[:{status.name}]->(c:TbCode) RETURN c.cd", ["c"])
         assert sorted(str(r[0]).strip('"') for r in rows) == ["RUN", "RUN", "RUN", "STOP"]
 
 

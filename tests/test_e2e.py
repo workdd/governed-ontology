@@ -589,3 +589,64 @@ def test_a_jsonb_column_loads_as_structure_and_reloads_unchanged(database):
         assert {str(r[0]) for r in rows} == {"2"}  # a list, not the repr string
         stats = loader.load(conn, conn, spec, T2)
         assert stats.created == {} and stats.closed == {}
+
+
+def inheriting_spec(conn) -> Spec:
+    """The shop with each order taking its customer's row ACL through ORDERS_CUSTOMER."""
+    spec, _ = drafted(conn)
+    spec.labels["Orders"].row_acl = RowAcl(from_edge="ORDERS_CUSTOMER")
+    spec.validate()
+    return spec
+
+
+def order_ids(conn, role, as_of=None):
+    return sorted(int(str(x)) for x in ids(conn, role, "shopgraph", "MATCH (o:Orders) RETURN o.id", as_of))
+
+
+def test_row_acl_from_hides_rows_whose_parent_is_hidden(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec = inheriting_spec(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        assert order_ids(conn, "sales_north") == [100, 102]   # Ada's and Cyd's: north customers
+        assert order_ids(conn, "sales") == []                  # no region role, no orders
+        assert order_ids(conn, "finance") == []
+        results = audit.run(conn, spec, ["sales", "sales_north", "support", "finance"], T1 + timedelta(days=1))
+        assert all(r.ok for r in results), [str(r) for r in results if not r.ok]
+
+
+def test_a_parent_moving_changes_the_childs_access_from_then_on(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec = inheriting_spec(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")   # Cyd moves
+        stats = loader.load(conn, conn, spec, T2)
+        assert stats.created.get("Orders") == 1                  # order 102 gets a new version
+        assert order_ids(conn, "sales_north", BETWEEN) == [100, 102]
+        assert order_ids(conn, "sales_north", T2) == [100]
+        conn.execute("UPDATE shop.customers SET region = 'west' WHERE id = 1")    # a region no reader holds
+        loader.load(conn, conn, spec, T2 + timedelta(days=1))
+        assert order_ids(conn, "sales_north") == []
+        results = audit.run(conn, spec, ["sales", "sales_north", "finance"])
+        assert all(r.ok for r in results), [str(r) for r in results if not r.ok]
+
+
+def test_audit_judges_an_inherited_row_by_its_parent_not_its_own_acl(database):
+    with db.connect(database) as conn:
+        roles(conn)
+        spec = inheriting_spec(conn)
+        apply_spec(conn, spec)
+        loader.load(conn, conn, spec, T1)
+        # forge Brook's order (south) open to the north
+        for gid, props in conn.execute('SELECT id, properties::text FROM shopgraph."Orders"').fetchall():
+            p = db.loads(props)
+            if p.get("id") == 101:
+                conn.execute('UPDATE shopgraph."Orders" SET properties = %s::ag_catalog.agtype '
+                             'WHERE id OPERATOR(ag_catalog.=) %s::ag_catalog.graphid',
+                             (db.dumps(dict(p, _acl="region_north")), str(gid)))
+        assert order_ids(conn, "sales_north") == [100, 101, 102]
+        results = audit.run(conn, spec, ["sales_north"], T1 + timedelta(days=1))
+        assert any(r.leaked for r in results if "Orders" in r.probe), [str(r) for r in results]

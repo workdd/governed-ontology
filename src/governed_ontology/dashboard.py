@@ -155,7 +155,7 @@ class Data:
             for l in (spec.labels.values() if spec else []):
                 labels.append({
                     "label": l.name, "kind": "edge" if l.is_edge else "vertex", "table": l.table,
-                    "readers": l.readers, "row_acl": l.row_acl.column if l.row_acl else None,
+                    "readers": l.readers, "row_acl": l.row_acl.describe() if l.row_acl else None,
                     "inferred": bool(getattr(l, "inferred", None)),
                     "from": l.from_label, "to": l.to_label,
                     "visible": self._count(conn, l.name, l.is_edge, role, at),
@@ -296,6 +296,7 @@ class Data:
         for name in names:
             lab = spec.labels[name]
             group = lab.row_acl.column if lab.row_acl else None
+            inherits = bool(lab.row_acl and lab.row_acl.from_edge)
             try:
                 rows = ask(f"MATCH (n:{name}) RETURN properties(n) ORDER BY n._key LIMIT {MAX_DRAW + 1}", ["p"])
             except ToolError as e:
@@ -312,7 +313,8 @@ class Data:
                 vertices.append({"label": name, "key": str(p.get("_key")),
                                  "text": str(shown.get("name") or shown.get("title")
                                              or (f"#{shown['id']}" if "id" in shown else p.get("_key"))),
-                                 "group": shown.get(group) if group else None, "properties": shown})
+                                 "group": (p.get("_acl") or None) if inherits
+                                 else (shown.get(group) if group else None), "properties": shown})
         for e in spec.edges():
             if e.from_label in kept and e.to_label in kept and kept[e.from_label] and kept[e.to_label]:
                 try:  # only the edges between drawn vertices, with their own cap

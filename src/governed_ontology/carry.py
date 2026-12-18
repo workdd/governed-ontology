@@ -61,7 +61,7 @@ def _source_exists(l: Label, tables: dict[str, Table]) -> bool:
         return False
     cols = set(t.columns)
     need = set(l.key) | set(l.from_columns) | set(l.to_columns)
-    if l.row_acl:
+    if l.row_acl and l.row_acl.column:
         need.add(l.row_acl.column)
     return need <= cols
 
