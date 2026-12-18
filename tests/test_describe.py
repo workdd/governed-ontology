@@ -192,3 +192,20 @@ def test_a_synonyms_string_is_one_synonym_not_its_letters():
     s = _spec()
     fill_meaning(s, _tables(), FakeDescriber(extra_labels={"T0": {"description": "d", "synonyms": "buyers"}}))
     assert s.labels["T0"].meaning.synonyms == ["buyers"]
+
+
+def test_labels_prompt_lists_the_words_each_label_must_avoid():
+    from governed_ontology.describe import labels_prompt
+    s = _spec(3)
+    text = labels_prompt([_tables(3)["t0"]], s, None)
+    line = next(x for x in text.splitlines() if x.startswith("- T0 ("))
+    assert "avoid: T0_T1, T1, T2, t1, t2" in line  # other labels and their tables, never its own
+    edge = next(x for x in text.splitlines() if x.startswith("- T0_T1 ("))
+    assert "avoid: T2, t2" in edge  # an edge may name its two ends
+
+
+def test_terms_prompt_asks_for_cypher_or_sql_by_store():
+    from governed_ontology.describe import terms_prompt
+    assert "openCypher" in terms_prompt(_spec(), [], None)
+    s = _spec(store="postgres")
+    assert "SQL" in terms_prompt(s, [], None) and "openCypher" not in terms_prompt(s, [], None)

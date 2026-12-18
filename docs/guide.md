@@ -263,6 +263,21 @@ terms:
 ```
 
 - `governed-ontology init` drafts them by default, so it needs Claude credentials: an API key, `ant auth login`, or `--llm-backend claude-code` with a logged-in `claude`. Without them it stops before reading the source; `--no-llm-describe` drafts without meaning. Column comments become property descriptions first; Claude fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
+- Claude is told, per label, which words name labels that some of its readers may not see, and writes around them; a term names a label only when it reads it, so a term is not narrowed by a passing word. Expressions are openCypher on AGE and SQL on the plain PostgreSQL store.
+
+On the shop example with `claude-sonnet-5-5`, `quickstart` drafted a description for all 8 labels and 7 terms in one run, for instance:
+
+```yaml
+Customers:
+  meaning:
+    description: A registered buyer who purchases from the business.
+terms:
+  total_units_sold:
+    expr: MATCH (o:Orders) RETURN sum(o.quantity)
+    labels: [Orders]
+```
+
+Each term's expression ran without error as each reader role, and the roles got different terms: finance 5, sales 6, support 1 (`average_product_rating`, the only one whose labels support can all read).
 - With `--from-spec`, reviewed meaning and terms are kept and only empty slots are filled. Delete a description to have it drafted again.
 - `by` records who wrote a block (`comment`, `llm:<model>`, `human`); nothing reads it to decide anything.
 - `expr` is for agents to adapt into a query. The server never runs it.

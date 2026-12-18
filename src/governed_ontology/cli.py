@@ -480,9 +480,13 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Where to write the spec. Default: GRAPH.yaml.")
 @click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
               help="As in init: Claude drafts descriptions and terms, so this needs Claude credentials.")
+@click.option("--llm-model", default="claude-opus-5-5", show_default=True)
+@click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
+              envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
+              help="As in init: sdk (API key or `ant auth login`) or claude-code (a logged-in `claude` CLI).")
 @click.pass_context
 def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, graph: str, approver: str | None,
-               output: str | None, llm_describe: bool) -> None:
+               output: str | None, llm_describe: bool, llm_model: str, llm_backend: str) -> None:
     """From a schema to a graph an agent can query, in one command: init, propose, approve, apply, load.
 
     For trying governed-ontology on your own data. Version 1 is approved by an approver role on your behalf;
@@ -497,7 +501,8 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, gr
         if governance.versions(conn, graph):
             raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
                                        "`ontology approve` for the next one, or pick another --graph")
-    ctx.invoke(init, source=source, schema=schema, graph=graph, output=output, llm_describe=llm_describe)
+    ctx.invoke(init, source=source, schema=schema, graph=graph, output=output, llm_describe=llm_describe,
+               llm_model=llm_model, llm_backend=llm_backend)
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
     Path(output).write_text(spec.to_yaml())

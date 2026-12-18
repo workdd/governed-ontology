@@ -416,3 +416,19 @@ def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
     again = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickgraph",
                 "--no-llm-describe", "-o", str(tmp_path / "again.yaml"), ok=False)
     assert again.exit_code == 1 and "quickgraph already has versions" in again.output
+
+
+def test_quickstart_passes_the_llm_backend_and_model_to_init(database, tmp_path, monkeypatch):
+    from test_describe import Scripted
+
+    import governed_ontology.judge as judge
+    seen = []
+    client = Scripted({"labels": []}, {"terms": []})
+
+    def ready(backend):
+        seen.append(backend)
+        return client
+    monkeypatch.setattr(judge, "ready_client", ready)
+    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickllm", "--llm-backend", "claude-code",
+        "--llm-model", "claude-x-1", "-o", str(tmp_path / "q.yaml"))
+    assert seen == ["claude-code"] and client.calls[0]["model"] == "claude-x-1"

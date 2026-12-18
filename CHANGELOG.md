@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **describe**: Claude gets, for each label, the words its description must not use (other labels and their tables), so a label is no longer left undescribed because a sentence said "orders". Terms are asked to name a label only when they read it, and their expressions come as openCypher on AGE and as SQL on the plain PostgreSQL store. On the shop example every label is now described, and every drafted expression runs.
+- **quickstart**: `--llm-backend` and `--llm-model`, as in `init`, so a logged-in `claude` CLI works too.
+
 ## 0.7.0 (2026-12-18)
 
 - **quickstart**: one command from a source schema to a graph an agent can query. It drafts the spec, proposes it, approves version 1 as a separate approver role (`GRAPH_approver`, created and granted to you, or `--approver`), applies, loads, and prints a `claude mcp add` command that connects as a reader role. The two-person rule still holds: the proposer and the approver are different roles.
