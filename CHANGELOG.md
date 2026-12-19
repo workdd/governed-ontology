@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-19)
 
+- **Helm chart 0.3.0** installs this release: its `appVersion` had stayed at 0.2.2, so the chart pulled the 0.2.2 image by default. A test now keeps the two equal.
 - **load follows source revocations**: before writing, `load` compares the applied readers with the source tables' `SELECT` grants. A reader that lost `SELECT` on a label's source table loses `SELECT` on the label at once, and `load` says to propose a version without it. A role that gained `SELECT` in the source is only reported, since adding a reader needs approval.
 - **Helm**: an `audit` CronJob (`audit.enabled`, `AUDIT_DSN`) that fails its Job on a leak or on a grant the applied spec does not allow.
 

@@ -555,3 +555,13 @@ def test_server_json_matches_the_package_for_the_mcp_registry():
     assert len(server["description"]) <= 100
     # the registry proves the PyPI package is ours by this line in the README that PyPI shows
     assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text()
+
+
+def test_helm_chart_installs_this_release():
+    from pathlib import Path
+
+    import yaml
+
+    import governed_ontology
+    chart = yaml.safe_load((Path(__file__).resolve().parents[1] / "charts/governed-ontology/Chart.yaml").read_text())
+    assert chart["appVersion"] == governed_ontology.__version__  # the image tag the chart pulls by default
