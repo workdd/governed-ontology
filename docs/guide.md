@@ -359,6 +359,8 @@ governed-ontology does not schedule loads: run `load` from cron or your schedule
 
 `status` also fails after `apply` until the next load, because the data was loaded under the previous version's labels.
 
+**Revoked in the source, revoked in the graph.** Each `load` compares the applied readers with the source tables' `SELECT` grants first. A reader that lost `SELECT` on a label's source table loses `SELECT` on the label at once, and `load` says so; record it by proposing a version without that reader. A role that gained `SELECT` in the source is only reported: adding a reader widens access, so it goes through a proposal and approval. `audit` then shows the revoked reader as over-blocked, not as a leak.
+
 ## Dashboard
 
 ```bash
@@ -508,8 +510,9 @@ docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontolog
 | REST API | `api.enabled` (on), `api.port`, `api.allowPropose` | A Deployment and a Service; readiness on `/healthz` |
 | Load | `load.enabled`, `load.schedule` | A CronJob running `load`, one at a time |
 | Freshness | `status.enabled`, `status.schedule`, `status.maxAge` | A CronJob running `status --max-age`; its Job fails on a stale graph, so Job alerts see it |
+| Audit | `audit.enabled`, `audit.schedule` | A CronJob running `audit`; its Job fails on a leak or on a grant the applied spec does not allow |
 
-The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner) and `ONTOLOGY_SOURCE_DSN`.
+The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser).
 
 ```bash
 kubectl create secret generic shopgraph --from-literal=ONTOLOGY_DSN=postgresql://nina:...@db/app \

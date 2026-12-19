@@ -432,3 +432,36 @@ def test_quickstart_passes_the_llm_backend_and_model_to_init(database, tmp_path,
     run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickllm", "--llm-backend", "claude-code",
         "--llm-model", "claude-x-1", "-o", str(tmp_path / "q.yaml"))
     assert seen == ["claude-code"] and client.calls[0]["model"] == "claude-x-1"
+
+
+def test_load_revokes_a_reader_that_lost_select_in_the_source(database, tmp_path):
+    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "revgraph", "--no-llm-describe",
+        "-o", str(tmp_path / "rev.yaml"))
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("SET ROLE finance")
+        assert c.execute('SELECT count(*) FROM revgraph."Payments"').fetchone()[0] > 0
+        c.execute("RESET ROLE")
+        c.execute("REVOKE SELECT ON shop.payments FROM finance")
+        c.execute("GRANT SELECT ON shop.payments TO support")  # widening in the source is not copied
+    try:
+        out = run("load", "--dsn", database, "--source", database, "--graph", "revgraph").output
+        assert "revoked SELECT on Payments from ['finance']: it lost SELECT on shop.payments" in out
+        assert "PAYMENTS_ORDER from ['finance']" in out
+        assert "support can now read shop.payments" in out and "propose a version" in out
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("SET ROLE finance")
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute('SELECT count(*) FROM revgraph."Payments"')
+            c.execute("RESET ROLE")
+            c.execute("SET ROLE support")
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                c.execute('SELECT count(*) FROM revgraph."Payments"')
+        again = run("load", "--dsn", database, "--source", database, "--graph", "revgraph").output
+        assert "revoked" not in again  # already closed: nothing more to do
+        audited = run("audit", "--dsn", database, "--graph", "revgraph").output  # no leak: exit 0
+        assert any(line.startswith("finance") and "over-blocked" in line for line in audited.splitlines())
+    finally:
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("GRANT SELECT ON shop.payments TO finance")
+            c.execute("REVOKE SELECT ON shop.payments FROM support")
+            c.execute("GRANT SELECT (id, order_id) ON shop.payments TO support")

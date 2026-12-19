@@ -12,6 +12,7 @@ imagePullSecrets: []
 #   GOVERNED_ONTOLOGY_API_TOKEN  bearer token for the API, 16+ characters
 #   LOAD_DSN                     the load's login: owns the graph tables (used by the load CronJob)
 #   ONTOLOGY_SOURCE_DSN          the relational source, read only (used by the load CronJob)
+#   AUDIT_DSN                    the audit's login: a member of every reader role, not a superuser (audit CronJob)
 existingSecret: ""
 
 api:
@@ -34,6 +35,11 @@ status:
   enabled: false
   schedule: "0 3 * * *"
   maxAge: 1d
+# Probes the graph as each reader role and fails its Job on a leak or on a grant the applied spec
+# does not allow. Each load already closes the graph to readers who lost SELECT on the source.
+audit:
+  enabled: false
+  schedule: "0 4 * * *"
 
 podSecurityContext:
   runAsNonRoot: true
