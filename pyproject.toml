@@ -1,6 +1,6 @@
 [project]
 name = "governed-ontology"
-version = "0.7.2"
+version = "0.8.0"
 description = "Build graphs on Apache AGE or plain PostgreSQL from relational sources with inherited permissions, row-level security, point-in-time queries and governed ontology versions."
 readme = "README.md"
 license = "Apache-2.0"
