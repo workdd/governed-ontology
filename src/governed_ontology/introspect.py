@@ -247,6 +247,23 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
     return spec, warnings
 
 
+def source_access_changes(spec: Spec, tables: dict[str, Table]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """(lost, gained): per label, readers that can no longer read its source table, and source readers that
+    are not readers of the label. Labels whose source table is missing are left to load, which fails on them."""
+    lost: dict[str, list[str]] = {}
+    gained: dict[str, list[str]] = {}
+    for l in spec.labels.values():
+        t = tables.get(l.table)
+        if t is None:
+            continue
+        src, spc = set(t.readers), set(l.readers)
+        if spc - src:
+            lost[l.name] = sorted(spc - src)
+        if src - spc:
+            gained[l.name] = sorted(src - spc)
+    return lost, gained
+
+
 def readers_drift(spec: Spec, tables: dict[str, Table]) -> list[str]:
     """Where a label's readers differ from the source table's SELECT grants."""
     out: list[str] = []

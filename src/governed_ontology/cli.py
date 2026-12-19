@@ -419,10 +419,37 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         else:
             spec = governance.applied_spec(conn, graph)
             version = spec.version
+        _follow_source_revokes(conn, src, spec)
         stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+
+
+def _follow_source_revokes(conn, src, spec: Spec) -> None:
+    """Close the graph to readers that lost SELECT on a label's source table; never open it to new ones.
+
+    Narrowing needs no approval: a reader the source no longer trusts should not keep reading its rows
+    until the next version is certified. Widening does, so a new source reader is only reported.
+    """
+    from .sqltext import qi
+    lost, gained = introspect.source_access_changes(spec, introspect.read_tables(src, spec.schema))
+    for name, roles in sorted(lost.items()):
+        table = f"{qi(spec.graph)}.{qi(name)}"
+        holding = [r for r in roles if conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = %s) AND has_table_privilege(%s, %s, 'SELECT')",
+            (r, r, table)).fetchone()[0]]
+        if not holding:
+            continue
+        for r in holding:
+            conn.execute(f"REVOKE SELECT ON {table} FROM {qi(r)}")
+        src_table = f"{spec.schema}.{spec.labels[name].table}"
+        click.echo(f"revoked SELECT on {name} from {holding}: it lost SELECT on {src_table} in the source. "
+                   "Propose a version without them to record it.", err=True)
+    for name, roles in sorted(gained.items()):
+        src_table = f"{spec.schema}.{spec.labels[name].table}"
+        click.echo(f"note: {', '.join(roles)} can now read {src_table} but not {name}; "
+                   "propose a version to add them", err=True)
 
 
 @main.command()

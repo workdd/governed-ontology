@@ -84,8 +84,8 @@ jobs:
       - name: Render with every part on
         run: |
           helm template t charts/governed-ontology --set existingSecret=go-secrets \
-            --set load.enabled=true --set status.enabled=true --set api.allowPropose=true > rendered.yaml
-          grep -q "kind: Deployment" rendered.yaml && test "$(grep -c 'kind: CronJob' rendered.yaml)" = 2
+            --set load.enabled=true --set status.enabled=true --set audit.enabled=true --set api.allowPropose=true > rendered.yaml
+          grep -q "kind: Deployment" rendered.yaml && test "$(grep -c 'kind: CronJob' rendered.yaml)" = 3
           grep -q -- '--allow-propose' rendered.yaml && grep -q 'readOnlyRootFilesystem: true' rendered.yaml
       - name: A missing Secret name is an error
         run: "! helm template t charts/governed-ontology"

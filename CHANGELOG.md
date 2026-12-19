@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **load follows source revocations**: before writing, `load` compares the applied readers with the source tables' `SELECT` grants. A reader that lost `SELECT` on a label's source table loses `SELECT` on the label at once, and `load` says to propose a version without it. A role that gained `SELECT` in the source is only reported, since adding a reader needs approval.
+- **Helm**: an `audit` CronJob (`audit.enabled`, `AUDIT_DSN`) that fails its Job on a leak or on a grant the applied spec does not allow.
+
 ## 0.7.2 (2026-12-18)
 
 - **MCP Registry**: listed as `io.github.workdd/governed-ontology`. `server.json` describes how a client runs it (`uvx governed-ontology mcp --graph G` with `ONTOLOGY_DSN`), and each release publishes it to the registry from GitHub Actions after the PyPI upload.

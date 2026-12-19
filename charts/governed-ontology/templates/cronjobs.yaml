@@ -62,3 +62,34 @@ spec:
                   valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: LOAD_DSN}}
               securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
 {{- end }}
+{{- if .Values.audit.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "go.fullname" . }}-audit
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: audit
+spec:
+  schedule: {{ .Values.audit.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0   # a leak or a grant the spec does not allow fails the Job once (exit 2)
+      template:
+        metadata:
+          labels: {{- include "go.labels" . | nindent 12 }}
+            app.kubernetes.io/component: audit
+        spec:
+          restartPolicy: Never
+          {{- include "go.podCommon" . | nindent 10 }}
+          containers:
+            - name: audit
+              image: {{ include "go.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              args: ["audit", "--graph", {{ .Values.graph | quote }}]
+              env:
+                - name: ONTOLOGY_DSN
+                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: AUDIT_DSN}}
+              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+{{- end }}
