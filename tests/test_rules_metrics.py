@@ -199,3 +199,51 @@ def test_metric_time_window_and_as_of(billed):
         as_role(billed, "outsider").metric("paid_revenue")
     with pytest.raises(ToolError, match="time_field"):
         ann.metric("invoice_count", since="2026-01-01")
+
+
+def test_metric_is_the_same_over_mcp_cli_and_rest(billed):
+    import json
+    import threading
+    import urllib.request
+
+    from click.testing import CliRunner
+
+    from governed_ontology.api import serve
+    from governed_ontology.cli import _with_role, main
+    ann_dsn = _with_role(billed, "ann")
+    mcp = as_role(billed, "ann").metric("paid_revenue", since="2026-01-01", until="2026-03-01")
+
+    cli = CliRunner().invoke(main, ["metric", "paid_revenue", "--dsn", ann_dsn, "--graph", "billgraph",
+                                    "--since", "2026-01-01", "--until", "2026-03-01", "--json"])
+    assert cli.exit_code == 0, cli.output
+    assert json.loads(cli.output) == mcp
+    listed = CliRunner().invoke(main, ["metric", "--list", "--dsn", ann_dsn, "--graph", "billgraph"])
+    assert listed.exit_code == 0 and "paid_revenue" in listed.output and "invoice_count" in listed.output
+    text = CliRunner().invoke(main, ["metric", "paid_revenue", "--dsn", ann_dsn, "--graph", "billgraph"])
+    assert text.exit_code == 0 and "currency=EUR" in text.output and "null_rows" in text.output
+    out = CliRunner().invoke(main, ["metric", "paid_revenue", "--dsn", _with_role(billed, "outsider"),
+                                    "--graph", "billgraph"])
+    assert out.exit_code == 1 and "no metric paid_revenue" in out.output
+
+    server = serve(ann_dsn, "billgraph", port=0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+
+    def call(path, body=None):
+        req = urllib.request.Request(base + path, data=None if body is None else json.dumps(body).encode(),
+                                     method="GET" if body is None else "POST")
+        req.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+    try:
+        assert call("/v1/definitions") == (200, as_role(billed, "ann").definitions())
+        assert call("/v1/metric", {"name": "paid_revenue", "since": "2026-01-01", "until": "2026-03-01"}) == (200, mcp)
+        status, body = call("/v1/metric", {"name": "nope"})
+        assert status == 400 and "no metric nope" in body["error"]
+        status, body = call("/v1/metric", {"name": "paid_revenue", "colour": "red"})
+        assert status == 400 and "unknown fields" in body["error"]
+    finally:
+        server.shutdown()

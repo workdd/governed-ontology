@@ -314,6 +314,12 @@ metrics:
 - **Versioned**: `diff` lists added, removed and changed rules and metrics; they are part of the spec digest that approvers approve, so rollback restores them too. `impact` follows a column into the rules and metrics that read it.
 - **Who sees what**: the MCP tool `definitions` lists a rule or metric only to roles that can read its label, through a database function as `terms` is.
 - **Computed as the caller**: the MCP tool `metric` runs the aggregate as Cypher on AGE and SQL on the plain store, as the caller's role, at `as_of`, within `since`/`until` on `time_field` (ISO text, compared as text). Each group returns `value`, `rows`, and `null_rows`: rows without the field, which the aggregate leaves out. A group with no value returns `null`, not 0. `sum`, `avg`, `min` and `max` read numbers.
+- **Three ways in, one answer**: MCP `metric`, REST `POST /v1/metric` and the CLI return the same result for the same role.
+
+```bash
+governed-ontology metric --list --dsn "$READER_DSN" --graph billgraph
+governed-ontology metric paid_revenue --dsn "$READER_DSN" --graph billgraph --since 2026-01-01 --until 2026-02-01
+```
 
 ## Without AGE (plain PostgreSQL)
 
@@ -550,6 +556,8 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 | `GET /openapi.json` | The OpenAPI 3.1 document |
 | `GET /v1/whoami`, `GET /v1/labels` | The login and the labels it may read |
 | `GET /v1/terms` | Business terms whose labels the login may all read |
+| `GET /v1/definitions` | Approved rules and metrics on labels the login may read |
+| `POST /v1/metric` | Compute an approved metric: `{"name", "since"?, "until"?, "as_of"?, "known_at"?}` |
 | `POST /v1/query` | Read-only Cypher: `cypher`, `columns`, `as_of`, `known_at`, `max_rows` (up to 1000) |
 | `POST /v1/sql`, `/v1/neighbors`, `/v1/paths` | The same for a graph in plain PostgreSQL ([without AGE](#without-age-plain-postgresql)) |
 | `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |

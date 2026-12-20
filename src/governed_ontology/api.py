@@ -30,7 +30,7 @@ HEALTH_CONNECT_TIMEOUT = 3  # seconds a health check waits for the database
 HEALTH_TTL = 5  # seconds a health answer is reused, so probes cannot open a connection each
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 POST_TYPES = {"/v1/query": ("application/json",), "/v1/sql": ("application/json",),
-              "/v1/neighbors": ("application/json",), "/v1/paths": ("application/json",),
+              "/v1/neighbors": ("application/json",), "/v1/metric": ("application/json",), "/v1/paths": ("application/json",),
               "/v1/propose": ("application/yaml", "application/x-yaml", "text/yaml")}
 
 
@@ -84,6 +84,16 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
                                        "max_expanded": {"type": "integer", "minimum": 1, "maximum": 1000000,
                                                         "default": 100000}}}}}}}},
         "/v1/terms": {"get": {"summary": "Business terms whose labels this login may all read", "responses": ok}},
+        "/v1/definitions": {"get": {"summary": "Approved rules and metrics on labels this login may read",
+                                    "responses": ok}},
+        "/v1/metric": {"post": {"summary": "Compute an approved metric as this login, per group", "responses": ok,
+                                "requestBody": {"required": True, "content": {"application/json": {"schema": {
+                                    "type": "object", "required": ["name"], "properties": {
+                                        "name": {"type": "string", "example": "paid_revenue"},
+                                        "since": {"type": "string", "description": "ISO date: time_field >= since"},
+                                        "until": {"type": "string", "description": "ISO date: time_field < until"},
+                                        "as_of": q["properties"]["as_of"],
+                                        "known_at": q["properties"]["known_at"]}}}}}}},
         "/v1/versions": {"get": {"summary": "Ontology versions with approvals", "responses": ok}},
         "/v1/spec": {"get": {"summary": "A spec version as YAML (default: the applied one)", "responses": ok,
                              "parameters": [{"name": "version", "in": "query", "schema": {"type": "integer"}}]}},
@@ -204,6 +214,9 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                 ("GET", "/v1/whoami"): tools.whoami,
                 ("GET", "/v1/labels"): tools.labels,
                 ("GET", "/v1/terms"): lambda: {"terms": tools.terms()},
+                ("GET", "/v1/definitions"): tools.definitions,
+                ("POST", "/v1/metric"): lambda: self._call(tools.metric, {"name"},
+                                                           {"as_of", "known_at", "since", "until"}),
                 ("GET", "/v1/versions"): tools.versions,
                 ("GET", "/v1/spec"): lambda: {"yaml": tools.spec(int(args["version"]) if "version" in args else None)},
                 ("GET", "/v1/diff"): lambda: {"changes": tools.diff(int(args["from"]), int(args["to"]))},
@@ -240,14 +253,14 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
             return req
 
         def _call(self, fn, required: set[str], optional: set[str]) -> Any:
-            """A postgres-store tool with the body's fields as arguments; never a role."""
+            """A tool with the body's fields as arguments; never a role."""
             req = self._json_body()
             missing, unknown = required - set(req), set(req) - required - optional
             if missing:
                 raise ToolError(f"body needs {sorted(missing)}")
             if unknown:
                 raise ToolError(f"unknown fields: {sorted(unknown)}")
-            for f in ("as_of", "known_at", "sql", "direction", "edge_label"):
+            for f in ("as_of", "known_at", "sql", "direction", "edge_label", "name", "since", "until"):
                 if req.get(f) is not None and not isinstance(req[f], str):
                     raise ToolError(f"{f} must be a string")
             for f in ("vertex_id", "start_id", "end_id", "max_hops", "limit", "max_rows", "max_expanded"):
