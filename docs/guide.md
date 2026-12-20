@@ -343,6 +343,7 @@ The statement is sent as a prepared statement, which the server accepts for one 
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
 | `impact` | What in the spec depends on a source column (`--change customers.email`): properties, keys, edges, row ACLs and those inheriting them, meaning and terms, as a tree or `--json`. Reads the spec and, with `--source`, the source catalog; never rows. Exit 2 for an unknown or ambiguous column |
+| `simulate` | Before approving: per role and label, the rows a proposed spec would add or remove (`--spec v2.yaml`, `--role`, `--json`). Applies the approved and proposed specs to throwaway graphs from one source snapshot, reads them as each role, and rolls back. Needs an approver (or superuser); roles it cannot act as are reported as unknown |
 | `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |

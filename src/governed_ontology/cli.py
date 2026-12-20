@@ -630,6 +630,62 @@ def impact(change: str, spec_file: str | None, graph: str | None, dsn: str | Non
         sys.exit(2)
 
 
+@main.command()
+@DSN
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True, help="Source database, read once.")
+@click.option("--graph", required=True)
+@click.option("--spec", "spec_file", required=True, type=click.Path(exists=True, dir_okay=False),
+              help="The proposed spec.")
+@click.option("--role", "roles", multiple=True, help="Role to preview. Default: every reader in either spec.")
+@click.option("--json", "as_json", is_flag=True)
+def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str, ...], as_json: bool) -> None:
+    """Preview, per role and label, the rows a proposed spec would add or remove, before approving it.
+
+    Applies the approved and the proposed spec to throwaway graphs, loads both from one snapshot of the
+    source, reads them as each role and rolls everything back. Needs a member of the graph's approver
+    roles (or a superuser) that may create graphs; a role it cannot act as is reported as unknown.
+    """
+    import json
+
+    from . import simulate as sim
+    proposed = Spec.load(spec_file)
+    if proposed.graph != graph:
+        raise click.UsageError(f"{spec_file} is for graph {proposed.graph}, not {graph}")
+    with db.connect(dsn) as conn, db.connect(source) as src:
+        try:
+            approved = governance.applied_spec(conn, graph)
+        except governance.GovernanceError:
+            approved = None
+        except psycopg.Error as e:
+            raise click.ClickException(f"simulate needs a member of {graph}'s approver roles: "
+                                       f"{e.diag.message_primary}") from e
+        approvers = (approved or proposed).approvers
+        allowed = conn.execute(
+            "SELECT rolsuper OR EXISTS (SELECT 1 FROM unnest(%s::text[]) a JOIN pg_roles r ON r.rolname = a "
+            "WHERE pg_has_role(current_user, r.oid, 'MEMBER')) FROM pg_roles WHERE rolname = current_user",
+            (approvers,)).fetchone()[0]
+        if not allowed:
+            raise click.ClickException(f"simulate needs a member of {graph}'s approver roles {approvers}: "
+                                       "the preview shows every role's rows")
+        if not roles:
+            roles = tuple(sorted({r for s in (approved, proposed) if s for l in s.labels.values() for r in l.readers}))
+        report = sim.simulate(conn, src, approved, proposed, list(roles))
+    if as_json:
+        click.echo(json.dumps(report, indent=2))
+        return
+    click.echo(f"{graph}: v{report['approved_version'] or '-'} -> v{report['proposed_version']}, "
+               f"rows as of {report['as_of']}")
+    for role, r in report["roles"].items():
+        if r["status"] != "ok":
+            click.echo(f"{role}: {r['note']}")
+            continue
+        changed = {k: v for k, v in r["labels"].items() if v["gained"] or v["lost"] or v["granted"][0] != v["granted"][1]}
+        click.echo(f"{role}: " + ("no change" if not changed else f"{len(changed)} label(s) change"))
+        for name, v in changed.items():
+            click.echo(f"  {name:<24} {v['approved']:>7} -> {v['proposed']:<7} +{v['gained']} -{v['lost']}"
+                       + ("  (retired)" if v.get("retired") else ""))
+
+
 def _with_role(dsn: str, role: str) -> str:
     """dsn that switches to role on connect."""
     from urllib.parse import quote
