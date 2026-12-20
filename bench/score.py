@@ -34,7 +34,7 @@ def pairs(rels: list[dict]) -> set[frozenset]:
 
 
 def ao_relations(path: Path) -> list[dict]:
-    d = json.loads(path.read_text())
+    d = json.loads(path.read_text(encoding="utf-8"))
     rels = []
     for f in d.get("fks", []) + d.get("semantic_fks", []):
         (_, t1, c1), (_, t2, c2) = f["src"].split(".", 2), f["dst"].split(".", 2)
@@ -49,7 +49,7 @@ def _finished(results: Path, arm: str, db: str) -> bool:
         return False
     if arm == "auto_ontology":
         return (results / arm / f"{db}.meta.json").exists()
-    return not json.loads(f.read_text()).get("errors")
+    return not json.loads(f.read_text(encoding="utf-8")).get("errors")
 
 
 def score(results: Path, arms: list[str] | None = None) -> dict:
@@ -64,20 +64,20 @@ def score(results: Path, arms: list[str] | None = None) -> dict:
         per_db = {}
         done = True
         for db in dbs:
-            truth = pairs(json.loads((results / "truth" / f"{db}.json").read_text()))
+            truth = pairs(json.loads((results / "truth" / f"{db}.json").read_text(encoding="utf-8")))
             if arm == "auto_ontology":
                 f = results / arm / f"{db}.json"
                 if not f.exists():
                     done = False
                     continue
-                meta = json.loads((results / arm / f"{db}.meta.json").read_text())
+                meta = json.loads((results / arm / f"{db}.meta.json").read_text(encoding="utf-8"))
                 got, c, s = pairs(ao_relations(f)), meta["llm_calls"], meta["seconds"]
             else:
                 f = results / arm / f"{db}.json"
                 if not f.exists():
                     done = False
                     continue
-                d = json.loads(f.read_text())
+                d = json.loads(f.read_text(encoding="utf-8"))
                 got, c, s = pairs(d["relations"]), d["llm_calls"], d["seconds"]
             a, b, m = len(got & truth), len(got - truth), len(truth - got)
             tp, fp, fn, calls, secs = tp + a, fp + b, fn + m, calls + c, secs + s
@@ -157,11 +157,11 @@ def main() -> None:
         sys.exit(f"unknown arm in {picked}; arms are {[k for k, _ in ARMS]}")
     s = score(results, arms)
     name = "summary.json" if arms is None else f"summary-{'-'.join(arms)}.json"
-    (results / name).write_text(json.dumps(s, indent=1))
+    (results / name).write_text(json.dumps(s, indent=1), encoding="utf-8")
     if arms is None:
         here = Path(__file__).parent
-        (here / "relations.svg").write_text(bars_svg(s))
-        (here / "recall_per_db.svg").write_text(recall_svg(s))
+        (here / "relations.svg").write_text(bars_svg(s), encoding="utf-8")
+        (here / "recall_per_db.svg").write_text(recall_svg(s), encoding="utf-8")
     print(f"{len(s['dbs'])} databases scored, {len(s['excluded'])} excluded")
     for k, label in ARMS:
         if k in s["arms"]:

@@ -24,6 +24,6 @@ with psycopg.connect(dsn) as conn:
         f"FROM column__semantic_fk f JOIN {COL.format(c='c', t='t', s='s')} ON c.id = f.column_id "
         f"JOIN column_attribute ca ON ca.id = f.attribute_id JOIN catalog_table tt ON tt.id = ca.table_id "
         f"JOIN catalog_schema ss ON ss.id = tt.schema_id ORDER BY 1")]
-with open(out, "w") as f:
+with open(out, "w", encoding="utf-8") as f:
     json.dump({"fks": fks, "semantic_fks": sfks}, f, indent=1)
 print(f"{len(fks)} FKs, {len(sfks)} semantic FKs -> {out}")

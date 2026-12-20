@@ -382,7 +382,7 @@ class Spec:
 
     @classmethod
     def load(cls, path: str | Path) -> Spec:
-        return cls.from_dict(yaml.safe_load(Path(path).read_text()))
+        return cls.from_dict(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
 
     @classmethod
     def from_yaml(cls, text: str) -> Spec:

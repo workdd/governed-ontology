@@ -16,7 +16,7 @@
 
 **[라이브 데모](https://workdd.github.io/governed-ontology/)**: 권한과 시점 시나리오를 대시보드로 봅니다. CI 가 실제 PostgreSQL 에서 만듭니다.
 
-**상태: 알파 (0.7).** PostgreSQL 16, AGE 1.6.0 에서 검증했습니다. 읽기 역할은 어떤 형태의 Cypher 로도 숨은 행, 엣지, 경로에 닿을 수 없고, 에러를 이용해 숨은 값을 알아낼 수도 없습니다. 다만 PostgreSQL 이 모든 역할에 보여 주는 카탈로그 메타데이터, 즉 대략의 행 수, 라벨 이름, 정책 내용, 역할 이름은 보입니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 볼 수 있는 신뢰 대상입니다. `init` 의 LLM 옵션은 실험 단계입니다. 자세한 내용은 [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)에 있고, 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
+**상태: 알파.** 모든 릴리스를 CI 에서 PostgreSQL 16, AGE 1.6.0 으로 검증하고, plain 저장소는 AGE 없는 PostgreSQL 17 로도 검증합니다. 읽기 역할은 어떤 형태의 Cypher 로도 숨은 행, 엣지, 경로에 닿을 수 없고, 에러를 이용해 숨은 값을 알아낼 수도 없습니다. 다만 PostgreSQL 이 모든 역할에 보여 주는 카탈로그 메타데이터, 즉 대략의 행 수, 라벨 이름, 정책 내용, 역할 이름은 보입니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 볼 수 있는 신뢰 대상입니다. `init` 의 LLM 옵션은 실험 단계입니다. 자세한 내용은 [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)에 있고, 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑 위에 라벨의 의미와 라벨로 정의한 업무 용어를 함께 둡니다. LLM 이 초안을 쓰고 스펙의 다른 부분과 같이 승인을 거치며, 역할마다 읽을 수 있는 라벨의 의미만 받습니다. 클래스 계층이나 공리 같은 온톨로지 제약은 모델링하지 않습니다.
 

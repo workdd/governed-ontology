@@ -16,6 +16,15 @@ jobs:
       - run: docker pull postgres:17-alpine  # the plain PostgreSQL store
       - run: uv sync --all-extras
       - run: uv run pytest --cov=governed_ontology --cov-fail-under=80
+  windows:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "0"  # the locale's code page, as on a Windows desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --all-extras
+      - run: uv run pytest -q tests/test_unit.py tests/test_describe.py tests/test_mcp_http.py -m "not integration"
   demo:
     runs-on: ubuntu-latest
     services:

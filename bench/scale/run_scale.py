@@ -35,7 +35,7 @@ from governed_ontology.prune import prune
 from governed_ontology.spec import Spec
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "examples/shop/source.sql").read_text()
+SOURCE = (ROOT / "examples/shop/source.sql").read_text(encoding="utf-8")
 SPEC = ROOT / "examples/shop/ontology.yaml"
 RUNS = 20
 
@@ -134,7 +134,7 @@ def main() -> None:
     indexes = "--indexes" in args
     for n in (int(a) for a in args if a != "--indexes"):
         r = one(admin, n, indexes)
-        (out / f"scale_{n}{'_indexes' if indexes else ''}.json").write_text(json.dumps(r, indent=1))
+        (out / f"scale_{n}{'_indexes' if indexes else ''}.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
         print(json.dumps(r))
 
 

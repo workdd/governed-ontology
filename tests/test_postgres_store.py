@@ -307,10 +307,10 @@ def test_cli_walkthrough_without_age(plain_database, tmp_path):
         roles(c)
     spec_file = tmp_path / "ontology.yaml"
     run("init", "--source", dsn, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(spec_file))
-    d = yaml.safe_load(spec_file.read_text())
+    d = yaml.safe_load(spec_file.read_text(encoding="utf-8"))
     d["labels"]["Customers"]["row_acl"] = {"column": "region", "role": "region_{value}"}
     d["governance"]["approvers"] = ["ontology_owner"]
-    spec_file.write_text(yaml.safe_dump(d, sort_keys=False))
+    spec_file.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     assert "ag_catalog" not in run("policy", "render", "--store", "postgres", str(spec_file)).output
 
     run("ontology", "install", "--dsn", dsn)
