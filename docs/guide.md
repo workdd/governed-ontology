@@ -342,6 +342,7 @@ The statement is sent as a prepared statement, which the server accepts for one 
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
+| `impact` | What in the spec depends on a source column (`--change customers.email`): properties, keys, edges, row ACLs and those inheriting them, meaning and terms, as a tree or `--json`. Reads the spec and, with `--source`, the source catalog; never rows. Exit 2 for an unknown or ambiguous column |
 | `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
@@ -359,6 +360,8 @@ governed-ontology does not schedule loads: run `load` from cron or your schedule
 ```
 
 `status` also fails after `apply` until the next load, because the data was loaded under the previous version's labels.
+
+**Before you change the source.** `governed-ontology impact --graph shopgraph --change customers.region` lists what depends on the column, with the reason for each step: here the row ACL of `Customers`, and any label that inherits it. Queries outside the spec are not tracked, and the report says so.
 
 **Schema changes in the source.** Each `load` first checks that every table and column the applied spec reads still exists. If one is gone (dropped or renamed), it loads nothing and lists what is missing; re-draft with `init --from-spec <reviewed spec>`, then propose, approve and apply. A table or column no label reads and `exclude` does not name is loaded as before and reported as a note, so a new column holding personal data is noticed, not copied.
 

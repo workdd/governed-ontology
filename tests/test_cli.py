@@ -494,3 +494,13 @@ def test_load_names_schema_changes_in_the_source(database, tmp_path):
         with psycopg.connect(database, autocommit=True) as c:
             c.execute("ALTER TABLE shop.customers DROP COLUMN nickname")
             c.execute("DROP TABLE shop.coupons")
+
+
+def test_impact_reads_the_applied_spec_and_the_source_catalog(database, tmp_path):
+    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "impgraph", "--no-llm-describe",
+        "-o", str(tmp_path / "imp.yaml"))
+    out = run("impact", "--dsn", database, "--graph", "impgraph", "--change", "customers.id").output
+    assert "-> Customers (vertex key)" in out and "ORDERS_CUSTOMER (edge endpoint (to))" in out
+    gone = run("impact", "--dsn", database, "--graph", "impgraph", "--source", database,
+               "--change", "customers.nickname", ok=False)
+    assert gone.exit_code == 2 and "unknown column" in gone.output

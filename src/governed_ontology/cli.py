@@ -588,6 +588,48 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, gr
         "use `ontology propose` and `ontology approve` for the next version.")
 
 
+@main.command()
+@click.option("--change", required=True, metavar="[SCHEMA.][TABLE.]COLUMN",
+              help="The source column to change, such as customers.email.")
+@click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
+              help="A spec file. Default: the applied spec of --graph.")
+@click.option("--graph", help="Read the applied spec of this graph (with --dsn).")
+@click.option("--dsn", envvar="ONTOLOGY_DSN", help="Database of --graph.")
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN",
+              help="Optional: the source database, to tell an unknown column from one no label reads.")
+@click.option("--json", "as_json", is_flag=True)
+def impact(change: str, spec_file: str | None, graph: str | None, dsn: str | None, source: str | None,
+           as_json: bool) -> None:
+    """What in the spec depends on a source column: properties, keys, edges, row ACLs, meaning and terms.
+
+    Reads the spec, and the source catalog with --source; never source rows or the graph. Exit code 2
+    when the column is unknown or ambiguous.
+    """
+    import json
+
+    from . import impact as impact_mod
+    if bool(spec_file) == bool(graph):
+        raise click.UsageError("give --spec or --graph")
+    if spec_file:
+        spec = Spec.load(spec_file)
+    else:
+        if not dsn:
+            raise click.UsageError("--graph needs --dsn or ONTOLOGY_DSN")
+        with db.connect(dsn) as conn:
+            spec = governance.applied_spec(conn, graph)
+    tables = None
+    if source:
+        with db.connect(source) as conn:
+            tables = introspect.read_tables(conn, spec.schema)
+    try:
+        report = impact_mod.impact(spec, change, tables)
+    except ValueError as e:
+        raise click.UsageError(str(e)) from e
+    click.echo(json.dumps(report, indent=2) if as_json else impact_mod.render(report))
+    if report["status"] in ("unknown table", "unknown column", "ambiguous"):
+        sys.exit(2)
+
+
 def _with_role(dsn: str, role: str) -> str:
     """dsn that switches to role on connect."""
     from urllib.parse import quote

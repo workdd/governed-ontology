@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **`impact --change table.column`**: before changing a source column, see what in the applied spec (or `--spec`) depends on it: properties, vertex keys and the edges that match them, edge endpoints, row ACLs and the labels that inherit them, `valid_from`, meaning and terms, each with its reason, as a tree or `--json`. With `--source` it tells an unknown column from one no label reads; ambiguous or unknown input exits 2 (#149).
 - **`sql` reads at most `max_rows + 1` rows from the server** through a server-side cursor, instead of letting the driver buffer the whole result first: a 3-million-row statement with `max_rows=3` grew the client by about 760 MB before and stays under 50 MB now (#145).
 - **Path search has a work budget** (plain PostgreSQL store): `paths` stops after `max_expanded` partial paths (default 100,000, at most 1,000,000), shallowest first, and returns `incomplete: true` and `expanded` when it stopped early. Paths are ordered by depth, vertices, then edge ids, so parallel edges come back in a fixed order (#144).
 - **One MCP server for a team**: `mcp --http --tokens FILE` serves streamable HTTP, and each bearer token reads as its own database role (`SET ROLE` on every tool call). `mcp-token --role R` makes a token and stores only its hash. The server refuses a login that is a superuser, has `BYPASSRLS`, inherits grants, or cannot switch to a token's role, and refuses `set_config` and `U&` escapes in queries.
