@@ -84,7 +84,7 @@ def main() -> None:
                                               for k in queries}}
     out = Path(__file__).parent / "results" / "index_effect.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(result, indent=1))
+    out.write_text(json.dumps(result, indent=1), encoding="utf-8")
     print(f"{n} customers, {n * 5} orders, {made} indexes; median of {RUNS} runs as a row-filtered reader\n")
     print("| Query | Without indexes | With indexes | Speed-up |\n| --- | --- | --- | --- |")
     for k in queries:

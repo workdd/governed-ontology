@@ -28,13 +28,13 @@ def _command(words: list[str]) -> click.Command | None:
 def test_skills_exist_with_front_matter():
     assert {p.parent.name for p in SKILLS} == {"governed-ontology-build", "governed-ontology-query"}
     for p in SKILLS:
-        front = _front(p.read_text())
+        front = _front(p.read_text(encoding="utf-8"))
         assert front["name"] == p.parent.name and len(front["description"]) > 50
 
 
 def test_skills_name_real_commands_and_options():
     for p in SKILLS:
-        for line in re.findall(r"`governed-ontology ([a-z][^`]*)`", p.read_text()):
+        for line in re.findall(r"`governed-ontology ([a-z][^`]*)`", p.read_text(encoding="utf-8")):
             words = line.split()
             cmd = _command([w for w in words if not w.startswith("-")][:2])
             assert cmd is not None, f"{p.parent.name}: no command in {line!r}"
@@ -45,7 +45,7 @@ def test_skills_name_real_commands_and_options():
 
 def test_query_skill_names_the_mcp_tools():
     from governed_ontology import mcp_server
-    src = Path(mcp_server.__file__).read_text()
-    text = next(p for p in SKILLS if p.parent.name == "governed-ontology-query").read_text()
+    src = Path(mcp_server.__file__).read_text(encoding="utf-8")
+    text = next(p for p in SKILLS if p.parent.name == "governed-ontology-query").read_text(encoding="utf-8")
     for tool in ("whoami", "labels", "query", "versions", "spec", "diff", "propose", "definitions", "metric"):
         assert f"`{tool}`" in text and f"def {tool}(" in src

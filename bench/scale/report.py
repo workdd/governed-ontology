@@ -18,7 +18,7 @@ COLORS = {"owner": "#2f9e44", "sales_north": "#e8590c", "sales_north + indexes":
 def load() -> dict[tuple[int, bool], dict]:
     out = {}
     for f in sorted((HERE / "results").glob("scale_*.json")):
-        r = json.loads(f.read_text())
+        r = json.loads(f.read_text(encoding="utf-8"))
         out[(r["n"], r.get("indexes", False))] = r
     return out
 
@@ -93,8 +93,8 @@ def svg(rs: dict) -> str:
 
 def main() -> None:
     rs = load()
-    (HERE / "results.md").write_text(table(rs))
-    (HERE / "queries.svg").write_text(svg(rs))
+    (HERE / "results.md").write_text(table(rs), encoding="utf-8")
+    (HERE / "queries.svg").write_text(svg(rs), encoding="utf-8")
     print(f"{len(rs)} runs -> results.md, queries.svg")
 
 

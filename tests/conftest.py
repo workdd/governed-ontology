@@ -77,7 +77,7 @@ def _fresh(server: str, age: bool):
     with psycopg.connect(dsn, autocommit=True) as c:
         if age:
             c.execute("CREATE EXTENSION IF NOT EXISTS age")
-        c.execute((EXAMPLE / "source.sql").read_text())
+        c.execute((EXAMPLE / "source.sql").read_text(encoding="utf-8"))
     yield dsn
     with psycopg.connect(server, autocommit=True) as c:
         c.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
@@ -98,7 +98,7 @@ def database(server):
     dsn = server.rsplit("/", 1)[0] + f"/{name}"
     with psycopg.connect(dsn, autocommit=True) as c:
         c.execute("CREATE EXTENSION IF NOT EXISTS age")
-        c.execute((EXAMPLE / "source.sql").read_text())
+        c.execute((EXAMPLE / "source.sql").read_text(encoding="utf-8"))
     yield dsn
     # drop it again so a long run does not fill the container's disk
     with psycopg.connect(server, autocommit=True) as c:

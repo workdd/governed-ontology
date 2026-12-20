@@ -22,21 +22,22 @@ def test_mcp_token_prints_a_token_and_appends_only_its_hash(tmp_path):
     assert out.exit_code == 0, out.output
     token = out.output.strip().splitlines()[-1]
     assert len(token) >= 40
-    line = f.read_text().strip()
-    assert line == f"p_nina {hashlib.sha256(token.encode()).hexdigest()}" and token not in f.read_text()
-    assert os.stat(f).st_mode & 0o077 == 0  # owner only
+    line = f.read_text(encoding="utf-8").strip()
+    assert line == f"p_nina {hashlib.sha256(token.encode()).hexdigest()}" and token not in f.read_text(encoding="utf-8")
+    if os.name == "posix":
+        assert os.stat(f).st_mode & 0o077 == 0  # owner only
 
 
 def test_token_file_maps_tokens_to_roles_and_follows_edits(tmp_path):
     f = tmp_path / "tokens"
     h = lambda t: hashlib.sha256(t.encode()).hexdigest()  # noqa: E731
-    f.write_text(f"# who\np_nina {h('a' * 43)}\n\np_olaf {h('b' * 43)}\n")
+    f.write_text(f"# who\np_nina {h('a' * 43)}\n\np_olaf {h('b' * 43)}\n", encoding="utf-8")
     tf = TokenFile(str(f))
     assert tf.role_for("a" * 43) == "p_nina" and tf.role_for("b" * 43) == "p_olaf"
     assert tf.role_for("c" * 43) is None and tf.role_for("") is None
     assert tf.roles() == ["p_nina", "p_olaf"]
     time.sleep(0.01)
-    f.write_text(f"p_olaf {h('b' * 43)}\n")  # nina's token removed: refused without a restart
+    f.write_text(f"p_olaf {h('b' * 43)}\n", encoding="utf-8")  # nina's token removed: refused without a restart
     os.utime(f, (time.time() + 5, time.time() + 5))
     assert tf.role_for("a" * 43) is None and tf.role_for("b" * 43) == "p_olaf"
 
@@ -44,7 +45,7 @@ def test_token_file_maps_tokens_to_roles_and_follows_edits(tmp_path):
 @pytest.mark.parametrize("line", ["p_nina", "p-nina " + "0" * 64, "p_nina abc", "p_nina " + "g" * 64])
 def test_token_file_refuses_malformed_lines(tmp_path, line):
     f = tmp_path / "tokens"
-    f.write_text(line + "\n")
+    f.write_text(line + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 1"):
         TokenFile(str(f))
 

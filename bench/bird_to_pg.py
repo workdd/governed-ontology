@@ -133,7 +133,7 @@ def main() -> None:
     (out / "truth").mkdir(parents=True, exist_ok=True)
     for name in names:
         rel = load(bird / name / f"{name}.sqlite", dsn, f"bird_{name}")
-        (out / "truth" / f"{name}.json").write_text(json.dumps(rel, indent=1))
+        (out / "truth" / f"{name}.json").write_text(json.dumps(rel, indent=1), encoding="utf-8")
         print(f"{name}: {len(rel)} declared foreign keys")
 
 

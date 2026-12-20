@@ -34,10 +34,10 @@ def test_walkthrough(database, tmp_path):
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(spec_file))
     assert "support can read only columns" in out.output
 
-    d = yaml.safe_load(spec_file.read_text())
+    d = yaml.safe_load(spec_file.read_text(encoding="utf-8"))
     d["labels"]["Customers"]["row_acl"] = {"column": "region", "role": "region_{value}"}
     d["governance"]["approvers"] = ["ontology_owner"]
-    spec_file.write_text(yaml.safe_dump(d, sort_keys=False))
+    spec_file.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     assert "readers match" in run("grants", "--source", database, str(spec_file)).output
     assert "SELECT has_table_privilege" not in run("policy", "render", str(spec_file)).output
@@ -92,7 +92,7 @@ def test_walkthrough(database, tmp_path):
     v2 = tmp_path / "v2.yaml"
     d["version"] = 2
     d["labels"]["Payments"]["readers"].append("sales")
-    v2.write_text(yaml.safe_dump(d, sort_keys=False))
+    v2.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     assert "[ACCESS WIDENED]" in run("diff", str(spec_file), str(v2)).output
     drift = run("grants", "--source", database, str(v2), ok=False)
     assert drift.exit_code == 1 and "cannot read source table payments" in drift.output
@@ -104,9 +104,9 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
                   "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
     v1 = tmp_path / "v1.yaml"
     run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(v1))
-    d = yaml.safe_load(v1.read_text())
+    d = yaml.safe_load(v1.read_text(encoding="utf-8"))
     d["governance"]["approvers"] = ["ontology_owner"]
-    v1.write_text(yaml.safe_dump(d, sort_keys=False))
+    v1.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     run("ontology", "install", "--dsn", database)
     run("ontology", "propose", "--dsn", database, str(v1))
     run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "1")
@@ -117,7 +117,7 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
     d["version"] = 2
     original = d["labels"]["ORDERS_CUSTOMER"]
     d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]  # same name, now orders -> products
-    v2.write_text(yaml.safe_dump(d, sort_keys=False))
+    v2.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     proposed = run("ontology", "propose", "--dsn", database, str(v2))
     assert "apply will refuse" in proposed.output and "ORDERS_CUSTOMER" in proposed.output
     run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "2")
@@ -133,14 +133,14 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
     d["labels"].pop("ORDERS_CUSTOMER")
     d["version"] = 3
     v3 = tmp_path / "v3.yaml"
-    v3.write_text(yaml.safe_dump(d, sort_keys=False))
+    v3.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     run("ontology", "propose", "--dsn", database, str(v3))
     run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "3")
     run("apply", "--dsn", database, "--graph", "shopgraph")
     d["version"] = 4
     d["labels"]["ORDERS_CUSTOMER"] = d["labels"]["ORDERS_PRODUCT"]
     v4 = tmp_path / "v4.yaml"
-    v4.write_text(yaml.safe_dump(d, sort_keys=False))
+    v4.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     # a proposer who cannot read the applied versions or the labels still gets the proposal in
     proposed = run("ontology", "propose", "--dsn", as_role(database, "editor"), str(v4))
     assert "proposed shopgraph v4" in proposed.output and "could not check" in proposed.output
@@ -151,7 +151,7 @@ def test_apply_refuses_a_kept_label_name_for_a_different_relationship(database, 
     d["version"] = 5
     d["labels"]["ORDERS_CUSTOMER"] = original
     v5 = tmp_path / "v5.yaml"
-    v5.write_text(yaml.safe_dump(d, sort_keys=False))
+    v5.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
     run("ontology", "propose", "--dsn", database, str(v5))
     run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph", "--version", "5")
     run("apply", "--dsn", database, "--graph", "shopgraph")
@@ -162,15 +162,15 @@ def test_init_naming_from_a_file(database, tmp_path):
     args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(out_file)]
     out = run(*args, "--infer")
     assert "no naming conventions" in out.output and "0 relation(s) added" in out.output
-    assert "naming" not in yaml.safe_load(out_file.read_text())
+    assert "naming" not in yaml.safe_load(out_file.read_text(encoding="utf-8"))
 
     naming_file = tmp_path / "naming.yaml"
     naming_file.write_text(yaml.safe_dump({"naming": {
-        "column_patterns": ["{table}_{key}", "{tbl}_x"], "aliases": {"product": "products"}}}))
+        "column_patterns": ["{table}_{key}", "{tbl}_x"], "aliases": {"product": "products"}}}), encoding="utf-8")
     out = run(*args, "--naming", str(naming_file))
     assert "dropped pattern '{tbl}_x'" in out.output
     assert "REVIEWS_PRODUCT" in out.output
-    d = yaml.safe_load(out_file.read_text())
+    d = yaml.safe_load(out_file.read_text(encoding="utf-8"))
     assert d["naming"] == {"table_prefixes": [], "column_patterns": ["{table}_{key}"],
                            "aliases": {"product": "products"}, "by": "file"}
     assert d["labels"]["REVIEWS_PRODUCT"]["inferred"]["pattern"] == "{table}_{key}"
@@ -178,7 +178,7 @@ def test_init_naming_from_a_file(database, tmp_path):
     # the spec just written works as the naming file of the next run
     out = run(*args, "--naming", str(out_file))
     assert "REVIEWS_PRODUCT" in out.output
-    naming_file.write_text(yaml.safe_dump({"naming": {"aliases": ["product"]}}))
+    naming_file.write_text(yaml.safe_dump({"naming": {"aliases": ["product"]}}), encoding="utf-8")
     bad = run(*args, "--naming", str(naming_file), ok=False)
     assert bad.exit_code != 0 and "must be lists" in bad.output
     bad = run(*args, "--naming", str(naming_file), "--llm-naming", ok=False)
@@ -189,7 +189,7 @@ def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
     first = tmp_path / "v1.yaml"
     args = ["init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe"]
     run(*args, "-o", str(first))
-    d = yaml.safe_load(first.read_text())
+    d = yaml.safe_load(first.read_text(encoding="utf-8"))
     labels = d["labels"]
     # review: rename, flip one edge, narrow readers and properties, add a row ACL, leave a table out
     labels["Customer"] = labels.pop("Customers")
@@ -203,7 +203,7 @@ def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
     del labels["Payments"], labels["PAYMENTS_ORDER"]
     d["exclude"] = ["payments"]
     d["governance"]["approvers"] = ["ontology_owner"]
-    first.write_text(yaml.safe_dump(d, sort_keys=False))
+    first.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
     with psycopg.connect(database, autocommit=True) as c:
         c.execute("ALTER TABLE shop.customers ADD COLUMN tier text")
@@ -215,7 +215,7 @@ def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
         assert "1 new" in out and "new, review: Stores" in out and "excluded: Payments (payments)" in out
         assert "source columns ['email', 'tier'] are not properties" in out
         assert "source readers ['support'] of customers are not readers" in out
-        v2 = yaml.safe_load(second.read_text())
+        v2 = yaml.safe_load(second.read_text(encoding="utf-8"))
         assert v2["version"] == 2 and v2["exclude"] == ["payments"]
         assert v2["governance"]["approvers"] == ["ontology_owner"]
         c2 = v2["labels"]["Customer"]
@@ -228,7 +228,7 @@ def test_init_from_spec_keeps_reviewed_decisions(database, tmp_path):
         assert strict.exit_code != 0 and "not in" in strict.output and "Stores" in strict.output
         assert not (tmp_path / "v3.yaml").exists()
         d["exclude"].append("stores")
-        first.write_text(yaml.safe_dump(d, sort_keys=False))
+        first.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
         run(*args, "-o", str(tmp_path / "v3.yaml"), "--from-spec", str(first), "--strict")
     finally:
         with psycopg.connect(database, autocommit=True) as c:
@@ -242,12 +242,12 @@ def test_a_rename_goes_through_governance_and_keeps_its_meaning(database, tmp_pa
                   "CREATE ROLE reviewer NOLOGIN IN ROLE ontology_owner; END IF; END $$")
     f = tmp_path / "spec.yaml"
     run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f))
-    d = yaml.safe_load(f.read_text())
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
     d["governance"]["approvers"] = ["ontology_owner"]
 
     def ship(version, ok=True):
         d["version"] = version
-        f.write_text(yaml.safe_dump(d, sort_keys=False))
+        f.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
         proposed = run("ontology", "propose", "--dsn", database, str(f)).output
         run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph",
             "--version", str(version))
@@ -283,7 +283,7 @@ def test_init_valid_from_column(database, tmp_path):
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f),
               "--valid-from-column", "updated_at").output
     assert "valid_from updated_at: 3 label(s): Orders, ORDERS_CUSTOMER, ORDERS_PRODUCT" in out
-    d = yaml.safe_load(f.read_text())
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
     assert d["labels"]["Orders"]["source"]["valid_from"] == "updated_at"
     assert "valid_from" not in d["labels"]["Products"]["source"]
 def test_status_reports_a_stale_graph(database, tmp_path):
@@ -294,12 +294,12 @@ def test_status_reports_a_stale_graph(database, tmp_path):
     assert never.exit_code == 1 and "never loaded" in never.output
     f = tmp_path / "spec.yaml"
     run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "--no-llm-describe", "-o", str(f))
-    d = yaml.safe_load(f.read_text())
+    d = yaml.safe_load(f.read_text(encoding="utf-8"))
     d["governance"]["approvers"] = ["ontology_owner"]
 
     def certify(version):
         d["version"] = version
-        f.write_text(yaml.safe_dump(d, sort_keys=False))
+        f.write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
         run("ontology", "propose", "--dsn", database, str(f))
         run("ontology", "approve", "--dsn", as_role(database, "reviewer"), "--graph", "shopgraph",
             "--version", str(version))
@@ -350,7 +350,7 @@ def test_init_llm_describe(database, tmp_path, monkeypatch):
     monkeypatch.setattr(judge, "ready_client", lambda backend: client)
     out_file = tmp_path / "o.yaml"
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file))
-    d = yaml.safe_load(out_file.read_text())
+    d = yaml.safe_load(out_file.read_text(encoding="utf-8"))
     assert d["labels"]["Customers"]["meaning"]["description"] == "people who buy"
     assert d["terms"]["order_count"]["labels"] == ["Orders"]
     assert "label(s) described, 1 term(s) added" in out.output
@@ -404,7 +404,7 @@ def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
     reader_dsn = out.split("ONTOLOGY_DSN='")[1].split("'")[0]
     with psycopg.connect(reader_dsn) as c:
         assert c.execute("SELECT current_user").fetchone()[0] == "finance"
-    d = yaml.safe_load(spec_file.read_text())
+    d = yaml.safe_load(spec_file.read_text(encoding="utf-8"))
     assert d["governance"]["approvers"] == ["quickgraph_approver"]
     with psycopg.connect(database, autocommit=True) as c:
         status, proposer, approver = c.execute(

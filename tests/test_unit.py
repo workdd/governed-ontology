@@ -1,5 +1,6 @@
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -550,11 +551,11 @@ def test_server_json_matches_the_package_for_the_mcp_registry():
 
     import governed_ontology
     root = Path(__file__).resolve().parents[1]
-    server = json.loads((root / "server.json").read_text())
+    server = json.loads((root / "server.json").read_text(encoding="utf-8"))
     assert server["version"] == server["packages"][0]["version"] == governed_ontology.__version__
     assert len(server["description"]) <= 100
     # the registry proves the PyPI package is ours by this line in the README that PyPI shows
-    assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text()
+    assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text(encoding="utf-8")
 
 
 def test_helm_chart_installs_this_release():
@@ -563,7 +564,8 @@ def test_helm_chart_installs_this_release():
     import yaml
 
     import governed_ontology
-    chart = yaml.safe_load((Path(__file__).resolve().parents[1] / "charts/governed-ontology/Chart.yaml").read_text())
+    chart_file = Path(__file__).resolve().parents[1] / "charts/governed-ontology/Chart.yaml"
+    chart = yaml.safe_load(chart_file.read_text(encoding="utf-8"))
     assert chart["appVersion"] == governed_ontology.__version__  # the image tag the chart pulls by default
 
 
@@ -581,3 +583,56 @@ def test_schema_changes_respect_exclude():
     del tables["a"]
     gone, _ = source_schema_changes(spec, tables)
     assert gone == ["A reads src.a, which is gone"]
+
+
+def test_text_files_are_read_and_written_as_utf8():
+    """Specs and fixtures must not depend on the locale (cp949 on Korean Windows, ASCII under LC_ALL=C)."""
+    import ast
+    root = Path(__file__).resolve().parents[1]
+    loose = []
+    for p in [*root.glob("src/**/*.py"), *root.glob("tests/*.py"), *root.glob("bench/**/*.py"),
+              *root.glob("examples/**/*.py")]:
+        for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+            if not isinstance(node, ast.Call) or any(k.arg == "encoding" for k in node.keywords):
+                continue
+            f = node.func
+            text_io = isinstance(f, ast.Attribute) and f.attr in ("read_text", "write_text")
+            if isinstance(f, ast.Name) and f.id == "open":
+                mode = node.args[1] if len(node.args) > 1 else next(
+                    (k.value for k in node.keywords if k.arg == "mode"), None)
+                text_io = not (isinstance(mode, ast.Constant) and "b" in str(mode.value))
+            if text_io:
+                loose.append(f"{p.relative_to(root)}:{node.lineno}")
+    assert loose == []
+
+
+def test_korean_spec_round_trips_under_an_ascii_locale(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    from governed_ontology.spec import Meaning, Term
+    spec = Spec.from_dict(BASE)
+    first = next(iter(spec.labels.values()))
+    first.meaning = Meaning(description="결제를 마친 주문", synonyms=["주문"])
+    spec.terms = {"paid": Term("paid", "결제 완료 주문", "결제 행이 있는 주문", [first.name])}
+    f = tmp_path / "spec.yaml"
+    f.write_text(spec.to_yaml(), encoding="utf-8")
+    env = {**os.environ, "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0", "LC_ALL": "C", "LANG": "C"}
+    code = ("import sys; from governed_ontology.spec import Spec; s = Spec.load(sys.argv[1]); "
+            "l = next(iter(s.labels.values())); "
+            "sys.stdout.buffer.write((l.meaning.description + '|' + s.terms['paid'].name).encode('utf-8'))")
+    out = subprocess.run([sys.executable, "-c", code, str(f)], env=env, capture_output=True)
+    assert out.returncode == 0, out.stderr.decode(errors="replace")
+    assert out.stdout.decode("utf-8") == "결제를 마친 주문|결제 완료 주문"
+
+
+def test_readme_status_names_no_release():
+    """The maturity marker stays; a release number there goes stale with the next release."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    for name in ("README.md", "README.ko.md", "README.zh-CN.md"):
+        status = next(l for l in (root / name).read_text(encoding="utf-8").splitlines()
+                      if re.match(r"\*\*(Status|상태|状态)", l))
+        assert "alpha" in status or "알파" in status
+        assert not re.search(r"\b0\.\d+", status), f"{name}: {status[:60]}"

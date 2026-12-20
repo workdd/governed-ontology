@@ -49,8 +49,8 @@ def edges(rels: list[dict]) -> dict[frozenset, tuple]:
 
 def compare(results: Path, db: str) -> list[dict]:
     """Every edge of the truth or of either tool, with who found it."""
-    truth = edges(json.loads((results / "truth" / f"{db}.json").read_text()))
-    ours = edges(json.loads((results / OURS / f"{db}.json").read_text())["relations"])
+    truth = edges(json.loads((results / "truth" / f"{db}.json").read_text(encoding="utf-8")))
+    ours = edges(json.loads((results / OURS / f"{db}.json").read_text(encoding="utf-8"))["relations"])
     theirs = edges(ao_relations(results / THEIRS / f"{db}.json"))
     out = []
     for key in sorted(truth.keys() | ours.keys() | theirs.keys(), key=lambda k: sorted(k)):
@@ -345,19 +345,19 @@ def graph_svg(db: str, rows: list[dict]) -> str:
 def main(results: Path, out: Path = Path(__file__).parent) -> dict[str, dict]:
     """Draw from the two-arm summary when there is one (every database both tools finished)."""
     two = results / f"summary-{OURS}-{THEIRS}.json"
-    summary = json.loads((two if two.exists() else results / "summary.json").read_text())
+    summary = json.loads((two if two.exists() else results / "summary.json").read_text(encoding="utf-8"))
     sets_file = results / "sets.json"
-    sets = json.loads(sets_file.read_text()) if sets_file.exists() else {}
+    sets = json.loads(sets_file.read_text(encoding="utf-8")) if sets_file.exists() else {}
     per_db = {}
     (out / "graphs").mkdir(exist_ok=True)
     for db in summary["dbs"]:
         rows = compare(results, db)
         per_db[db] = counts(rows)
-        (out / "graphs" / f"{db}.svg").write_text(graph_svg(db, rows))
+        (out / "graphs" / f"{db}.svg").write_text(graph_svg(db, rows), encoding="utf-8")
     arms = {a: summary["arms"][a] for a in (OURS, THEIRS)}
-    (out / "agreement.svg").write_text(agreement_svg(per_db, sets, arms))
-    (out / "recall_scatter.svg").write_text(recall_svg(per_db))
-    (out / "agreement_per_db.svg").write_text(per_db_svg(per_db, sets))
+    (out / "agreement.svg").write_text(agreement_svg(per_db, sets, arms), encoding="utf-8")
+    (out / "recall_scatter.svg").write_text(recall_svg(per_db), encoding="utf-8")
+    (out / "agreement_per_db.svg").write_text(per_db_svg(per_db, sets), encoding="utf-8")
     return per_db
 
 

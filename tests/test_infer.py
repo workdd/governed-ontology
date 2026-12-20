@@ -399,10 +399,10 @@ def _fake_claude(tmp_path, monkeypatch, reply: dict, exit_code: int = 0):
     """A `claude` on PATH that records its arguments and stdin and prints reply as JSON."""
     import stat
     script = tmp_path / "claude"
-    record = f"open({str(tmp_path / 'args.json')!r}, 'w')"
+    record = f"open({str(tmp_path / 'args.json')!r}, 'w', encoding='utf-8')"
     script.write_text("#!/usr/bin/env python3\nimport json, sys\n"
                       f"{record}.write(json.dumps({{'argv': sys.argv[1:], 'stdin': sys.stdin.read()}}))\n"
-                      f"print({json.dumps(json.dumps(reply))})\nsys.exit({exit_code})\n")
+                      f"print({json.dumps(json.dumps(reply))})\nsys.exit({exit_code})\n", encoding="utf-8")
     script.chmod(script.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{tmp_path}:{__import__('os').environ['PATH']}")
     return tmp_path / "args.json"
@@ -418,7 +418,7 @@ def test_claude_code_backend_judges_through_the_cli(tmp_path, monkeypatch):
     c = Candidate("reviews", "written_by", "customers", "id", "value_only", distinct=3, contained=3)
     v = ClaudeJudge(client=make_client("claude-code")).judge(c, child, parent, None)
     assert (v.related, v.confidence, v.judge, v.failed) == (True, 1.0, "claude:claude-opus-5-5", False)
-    sent = json.loads(args.read_text())
+    sent = json.loads(args.read_text(encoding="utf-8"))
     assert "written_by" in sent["stdin"]  # the prompt goes on stdin, not the command line
     argv = sent["argv"]
     assert argv[argv.index("--tools") + 1] == "" and "--strict-mcp-config" in argv

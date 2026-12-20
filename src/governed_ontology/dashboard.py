@@ -404,10 +404,10 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list
     for old in (root / "data").glob("*.json"):  # a reused folder must not keep answers from an earlier export
         old.unlink()
     for name, obj in files.items():
-        (root / "data" / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, default=str))
+        (root / "data" / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, default=str), encoding="utf-8")
     html = page().decode()
     assert '<html lang="en">' in html
-    (root / "index.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-static="1">', 1))
+    (root / "index.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-static="1">', 1), encoding="utf-8")
     return ["index.html", *(f"data/{n}.json" for n in files)]
 
 

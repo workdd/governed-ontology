@@ -16,14 +16,14 @@ from pathlib import Path
 
 def main() -> None:
     log, folder = Path(sys.argv[1]), Path(sys.argv[2])
-    chats = [r["t"] for r in map(json.loads, log.read_text().splitlines()) if r.get("kind") == "chat" and "t" in r]
+    chats = [r["t"] for r in map(json.loads, log.read_text(encoding="utf-8").splitlines()) if r.get("kind") == "chat" and "t" in r]
     for meta in sorted(folder.glob("*.meta.json")):
-        m = json.loads(meta.read_text())
+        m = json.loads(meta.read_text(encoding="utf-8"))
         if "t0" not in m:
             continue
         m["llm_calls"] = sum(m["t0"] <= t <= m["t1"] for t in chats)
         tmp = meta.with_suffix(".tmp")  # replace in one step: an interrupted run leaves the old file whole
-        tmp.write_text(json.dumps(m) + "\n")
+        tmp.write_text(json.dumps(m) + "\n", encoding="utf-8")
         tmp.replace(meta)
         print(f"{meta.name.removesuffix('.meta.json')}: {m['llm_calls']} LLM calls, {m['seconds']}s")
 

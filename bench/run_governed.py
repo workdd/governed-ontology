@@ -153,7 +153,7 @@ def main() -> None:
     (out / arm).mkdir(parents=True, exist_ok=True)
     for name in names:
         res = run(dsn, name, arm)
-        (out / arm / f"{name}.json").write_text(json.dumps(res, indent=1))
+        (out / arm / f"{name}.json").write_text(json.dumps(res, indent=1), encoding="utf-8")
         print(f"{arm} {name}: {len(res['relations'])} relations, {res['llm_calls']} LLM calls, {res['seconds']}s")
 
 

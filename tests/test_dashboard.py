@@ -173,13 +173,13 @@ def test_scenarios_file(served, tmp_path):  # noqa: F811
     from governed_ontology.dashboard import load_scenarios
     f = tmp_path / "s.json"
     f.write_text(json.dumps([{"title": "t", "cypher": "MATCH (c:Customers) RETURN c.name",
-                              "runs": [{"label": "n", "role": "sales_north", "as_of": "2026-01-15"}]}]))
+                              "runs": [{"label": "n", "role": "sales_north", "as_of": "2026-01-15"}]}]), encoding="utf-8")
     sc = load_scenarios(str(f))
     assert sc[0]["columns"] == ["result"] and sc[0]["runs"][0]["role"] == "sales_north"
     assert Data(served["admin"], "shopgraph", sc).scenarios() == {"source": "file", "scenarios": sc}
     for bad in ([{"title": "t"}], {"title": "t"}, [{"title": "t", "cypher": "x", "runs": [{"as_of": "soon"}]}],
                 [{"title": "t", "cypher": "x", "runs": [{}], "labels": ["a b"]}]):
-        f.write_text(json.dumps(bad))
+        f.write_text(json.dumps(bad), encoding="utf-8")
         with pytest.raises(DashboardError):
             load_scenarios(str(f))
 
@@ -232,16 +232,16 @@ def test_export_writes_every_answer_the_static_page_reads(served, tmp_path):  # 
     sc = tmp_path / "sc.json"
     sc.write_text(json.dumps([{"title": "t", "cypher": "MATCH (c:Customers) RETURN c.name", "columns": ["name"],
                                "labels": ["Customers"],
-                               "runs": [{"role": "sales_north"}, {"role": "support", "as_of": "2026-01-15"}]}]))
+                               "runs": [{"role": "sales_north"}, {"role": "support", "as_of": "2026-01-15"}]}]), encoding="utf-8")
     site = tmp_path / "site"
     (site / "data").mkdir(parents=True)
-    (site / "data" / "compare-9.json").write_text("{}")  # left from an earlier export
+    (site / "data" / "compare-9.json").write_text("{}", encoding="utf-8")  # left from an earlier export
     files = export(served["admin"], "shopgraph", str(site), str(sc))
     assert set(files) == {str(p.relative_to(site)) for p in site.rglob("*") if p.is_file()}
-    assert 'data-static="1"' in (site / "index.html").read_text()
+    assert 'data-static="1"' in (site / "index.html").read_text(encoding="utf-8")
     data = site / "data"
-    assert json.loads((data / "static.json").read_text()) == {"roles": ["sales_north", "support"]}
-    assert json.loads((data / "overview-sales_north.json").read_text())["viewing_as"] == "sales_north"
-    run = json.loads((data / "compare-0.json").read_text())["runs"]
+    assert json.loads((data / "static.json").read_text(encoding="utf-8")) == {"roles": ["sales_north", "support"]}
+    assert json.loads((data / "overview-sales_north.json").read_text(encoding="utf-8"))["viewing_as"] == "sales_north"
+    run = json.loads((data / "compare-0.json").read_text(encoding="utf-8"))["runs"]
     assert [r["label"] for r in run] == ["sales_north", "support"] and run[0]["rows"]
     assert (data / "diff-1-1.json").exists() and (data / "matrix-audit.json").exists()

@@ -189,7 +189,7 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(f"warning: {w}", err=True)
     text = spec.to_yaml()
     if output:
-        Path(output).write_text(text)
+        Path(output).write_text(text, encoding="utf-8")
         click.echo(f"wrote {output}: {len(spec.vertices())} vertex and {len(spec.edges())} edge labels", err=True)
     else:
         click.echo(text, nl=False)
@@ -218,7 +218,7 @@ def _naming(tables, naming_file: str | None, llm_naming: bool, model: str, clien
     """Naming conventions from a file or from Claude, cleaned against the tables and reported."""
     if naming_file:
         import yaml
-        data = yaml.safe_load(Path(naming_file).read_text()) or {}
+        data = yaml.safe_load(Path(naming_file).read_text(encoding="utf-8")) or {}
         if not isinstance(data, dict) or not isinstance(data.get("naming"), dict):
             raise click.UsageError(f"{naming_file} has no `naming` section")
         n = data["naming"]
@@ -546,7 +546,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, gr
                llm_model=llm_model, llm_backend=llm_backend)
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
-    Path(output).write_text(spec.to_yaml())
+    Path(output).write_text(spec.to_yaml(), encoding="utf-8")
     with db.connect(dsn) as conn:
         me = conn.execute("SELECT current_user").fetchone()[0]
         try:
