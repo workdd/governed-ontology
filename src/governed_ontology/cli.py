@@ -686,6 +686,49 @@ def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str
                        + ("  (retired)" if v.get("retired") else ""))
 
 
+@main.command()
+@click.argument("name", required=False)
+@DSN
+@click.option("--graph", required=True)
+@click.option("--list", "list_only", is_flag=True, help="List the rules and metrics this login may read.")
+@click.option("--since", help="ISO date: only rows whose time_field is at or after it.")
+@click.option("--until", help="ISO date: only rows whose time_field is before it.")
+@click.option("--as-of", "as_of", help="Read the graph as it was then.")
+@click.option("--known-at", "known_at", help="Read what the graph held at that moment, before later loads.")
+@click.option("--json", "as_json", is_flag=True, help="Print the result as JSON.")
+def metric(name: str | None, dsn: str, graph: str, list_only: bool, since: str | None, until: str | None,
+           as_of: str | None, known_at: str | None, as_json: bool) -> None:
+    """Compute an approved metric as the DSN's role, the same as the MCP tool and REST /v1/metric."""
+    import json
+
+    from .mcp_server import ToolError, Tools
+    tools = Tools(dsn, graph)
+    try:
+        if list_only or not name:
+            defs = tools.definitions()
+            if as_json:
+                click.echo(json.dumps(defs, indent=2, default=str))
+                return
+            for kind in ("rules", "metrics"):
+                for k, d in sorted(defs[kind].items()):
+                    what = d.get("aggregate", d.get("operator") or "all")
+                    click.echo(f"{kind[:-1]:6} {k}  on {d['label']} ({what})"
+                               + (f": {d['description']}" if d.get("description") else ""))
+            return
+        out = tools.metric(name, as_of, since, until, known_at)
+    except ToolError as e:
+        click.echo(f"error: {e}", err=True)
+        sys.exit(1)
+    if as_json:
+        click.echo(json.dumps(out, indent=2, default=str))
+        return
+    window = "".join(f" {k} {out[k]}" for k in ("since", "until") if out.get(k))
+    click.echo(f"{name}: {out['aggregate']}({out['field'] or '*'}) on {out['label']}, as of {out['as_of']}{window}")
+    for r in out["rows"]:
+        group = ", ".join(f"{k}={v}" for k, v in r["group"].items()) or "all"
+        click.echo(f"  {group}: {r['value']}  (rows {r['rows']}, null_rows {r['null_rows']})")
+
+
 def _with_role(dsn: str, role: str) -> str:
     """dsn that switches to role on connect."""
     from urllib.parse import quote
