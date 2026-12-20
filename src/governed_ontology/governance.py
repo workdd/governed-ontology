@@ -263,6 +263,29 @@ CREATE OR REPLACE FUNCTION governed_ontology.terms(g text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
   SELECT governed_ontology.terms_for(g, current_user)
 $f$;
+-- rules and metrics of the applied version on labels who may read; each names one label
+CREATE OR REPLACE FUNCTION governed_ontology.definitions_for(g text, who name) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE s jsonb;
+BEGIN
+  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+    RAISE EXCEPTION 'session cannot act as %', who;
+  END IF;
+  SELECT v.spec INTO s FROM governed_ontology.ontology_version v
+    WHERE v.graph = g AND v.version = (SELECT max(version) FROM governed_ontology.apply_log WHERE graph = g);
+  IF s IS NULL THEN RETURN NULL; END IF;
+  RETURN jsonb_build_object(
+    'rules', coalesce((SELECT jsonb_object_agg(d.key, d.value) FROM jsonb_each(coalesce(s->'rules', '{}'::jsonb)) d
+      WHERE to_regclass(format('%I.%I', g, d.value->>'label')) IS NOT NULL
+        AND has_table_privilege(who, to_regclass(format('%I.%I', g, d.value->>'label')), 'SELECT')), '{}'::jsonb),
+    'metrics', coalesce((SELECT jsonb_object_agg(d.key, d.value) FROM jsonb_each(coalesce(s->'metrics', '{}'::jsonb)) d
+      WHERE to_regclass(format('%I.%I', g, d.value->>'label')) IS NOT NULL
+        AND has_table_privilege(who, to_regclass(format('%I.%I', g, d.value->>'label')), 'SELECT')), '{}'::jsonb));
+END $f$;
+CREATE OR REPLACE FUNCTION governed_ontology.definitions(g text) RETURNS jsonb
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT governed_ontology.definitions_for(g, current_user)
+$f$;
 """
 
 
@@ -348,6 +371,16 @@ def terms(conn: psycopg.Connection, graph: str) -> dict[str, dict]:
         raise GovernanceError("governance tables are not installed, or are older than terms: "
                               "run `governed-ontology ontology install` again") from e
     return row[0] or {}
+
+
+def definitions(conn: psycopg.Connection, graph: str) -> dict[str, dict]:
+    """Rules and metrics of the applied version on labels the current role may read."""
+    try:
+        row = conn.execute("SELECT governed_ontology.definitions(%s)", (graph,)).fetchone()
+    except psycopg.errors.UndefinedFunction as e:
+        raise GovernanceError("governance tables are older than rules and metrics: "
+                              "run `governed-ontology ontology install` again") from e
+    return row[0] or {"rules": {}, "metrics": {}}
 
 
 def readable_spec(conn: psycopg.Connection, graph: str) -> Spec:

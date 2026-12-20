@@ -288,6 +288,32 @@ class Tools:
             out.append({k: v for k, v in item.items() if v})
         return out
 
+    def definitions(self) -> dict[str, Any]:
+        """Approved rules and metrics on labels the current role may read."""
+        with self._connect() as conn:
+            try:
+                return governance.definitions(conn, self.graph)
+            except governance.GovernanceError as e:
+                raise ToolError(str(e)) from e
+
+    def metric(self, name: str, as_of: str | None = None, since: str | None = None, until: str | None = None,
+               known_at: str | None = None) -> dict[str, Any]:
+        """Compute an approved metric as the current role, per group."""
+        from . import metrics
+        self._times(as_of, known_at)
+        for what, v in (("since", since), ("until", until)):
+            if v is not None:
+                try:
+                    datetime.fromisoformat(v)
+                except ValueError as e:
+                    raise ToolError(f"{what} must be an ISO 8601 date or timestamp") from e
+        with self._connect() as conn:
+            try:
+                return _json(metrics.evaluate(conn, self.graph, name, as_of=as_of, known_at=known_at,
+                                              since=since, until=until))
+            except (metrics.MetricError, governance.GovernanceError) as e:
+                raise ToolError(str(e)) from e
+
     def query(self, cypher: str, columns: list[str] | None = None, as_of: str | None = None,
               max_rows: int = 200, role: str | None = None, known_at: str | None = None) -> dict[str, Any]:
         """Run a read-only Cypher query as the current role.
@@ -488,6 +514,21 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             Write clauses are refused and the transaction is read-only.
             """
             return t.query(cypher, columns, as_of, max_rows, known_at=known_at)
+
+    @tool()
+    def definitions() -> dict[str, Any]:
+        """Approved business rules and metrics on labels this role can read: what counts as, say, paid revenue."""
+        return t.definitions()
+
+    @tool()
+    def metric(name: str, as_of: str | None = None, since: str | None = None, until: str | None = None,
+               known_at: str | None = None) -> dict[str, Any]:
+        """Compute an approved metric (see definitions) over the rows this role may see, per group.
+
+        since and until (ISO dates) bound the metric's time_field; as_of reads the graph as it was then.
+        null_rows counts rows without the field, which the aggregate leaves out.
+        """
+        return t.metric(name, as_of, since, until, known_at)
 
     @tool()
     def versions() -> list[dict[str, Any]]:

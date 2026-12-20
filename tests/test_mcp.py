@@ -136,7 +136,7 @@ def test_mcp_server_lists_tools_without_approve(served):
         return sorted(t.name for t in await server.list_tools())
 
     assert asyncio.run(names_of(build(served["nina"], "shopgraph"))) == [
-        "diff", "labels", "query", "spec", "terms", "versions", "whoami"]
+        "definitions", "diff", "labels", "metric", "query", "spec", "terms", "versions", "whoami"]
     with_propose = asyncio.run(names_of(build(served["admin"], "shopgraph", allow_propose=True)))
     assert "propose" in with_propose and "approve" not in with_propose and "apply" not in with_propose
 
