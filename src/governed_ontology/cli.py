@@ -419,21 +419,35 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         else:
             spec = governance.applied_spec(conn, graph)
             version = spec.version
-        _follow_source_revokes(conn, src, spec)
+        tables = introspect.read_tables(src, spec.schema)
+        _check_source_schema(spec, tables)
+        _follow_source_revokes(conn, tables, spec)
         stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
 
 
-def _follow_source_revokes(conn, src, spec: Spec) -> None:
+def _check_source_schema(spec: Spec, tables) -> None:
+    """Stop before writing when the source lost a table or column the applied spec reads; note what is new."""
+    gone, new = introspect.source_schema_changes(spec, tables)
+    if gone:
+        raise click.ClickException(
+            "the source changed under the applied spec, nothing was loaded:\n  " + "\n  ".join(gone)
+            + "\nRe-draft with `governed-ontology init --from-spec <reviewed spec>`, then propose, approve and apply.")
+    for item in new:
+        click.echo(f"note: {item} is not in the spec; add it with a new version, or list it under `exclude`",
+                   err=True)
+
+
+def _follow_source_revokes(conn, tables, spec: Spec) -> None:
     """Close the graph to readers that lost SELECT on a label's source table; never open it to new ones.
 
     Narrowing needs no approval: a reader the source no longer trusts should not keep reading its rows
     until the next version is certified. Widening does, so a new source reader is only reported.
     """
     from .sqltext import qi
-    lost, gained = introspect.source_access_changes(spec, introspect.read_tables(src, spec.schema))
+    lost, gained = introspect.source_access_changes(spec, tables)
     for name, roles in sorted(lost.items()):
         table = f"{qi(spec.graph)}.{qi(name)}"
         holding = [r for r in roles if conn.execute(

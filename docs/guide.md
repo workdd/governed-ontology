@@ -359,6 +359,8 @@ governed-ontology does not schedule loads: run `load` from cron or your schedule
 
 `status` also fails after `apply` until the next load, because the data was loaded under the previous version's labels.
 
+**Schema changes in the source.** Each `load` first checks that every table and column the applied spec reads still exists. If one is gone (dropped or renamed), it loads nothing and lists what is missing; re-draft with `init --from-spec <reviewed spec>`, then propose, approve and apply. A table or column no label reads and `exclude` does not name is loaded as before and reported as a note, so a new column holding personal data is noticed, not copied.
+
 **Revoked in the source, revoked in the graph.** Each `load` compares the applied readers with the source tables' `SELECT` grants first. A reader that lost `SELECT` on a label's source table loses `SELECT` on the label at once, and `load` says so; record it by proposing a version without that reader. A role that gained `SELECT` in the source is only reported: adding a reader widens access, so it goes through a proposal and approval. `audit` then shows the revoked reader as over-blocked, not as a leak.
 
 ## Dashboard

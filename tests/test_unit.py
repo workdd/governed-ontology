@@ -565,3 +565,19 @@ def test_helm_chart_installs_this_release():
     import governed_ontology
     chart = yaml.safe_load((Path(__file__).resolve().parents[1] / "charts/governed-ontology/Chart.yaml").read_text())
     assert chart["appVersion"] == governed_ontology.__version__  # the image tag the chart pulls by default
+
+
+def test_schema_changes_respect_exclude():
+    from governed_ontology.introspect import source_schema_changes
+    tables = {
+        "a": Table("a", ["id", "name", "secret", "note"], ["id"]),
+        "logs": Table("logs", ["id"], ["id"]),
+        "tmp": Table("tmp", ["id"], ["id"]),
+    }
+    spec, _ = draft_spec({"a": Table("a", ["id", "name"], ["id"], readers=["r1"])}, "ggg", "src")
+    spec.exclude = ["logs", "a:secret"]
+    gone, new = source_schema_changes(spec, tables)
+    assert gone == [] and new == ["src.a.note", "src.tmp"]
+    del tables["a"]
+    gone, _ = source_schema_changes(spec, tables)
+    assert gone == ["A reads src.a, which is gone"]

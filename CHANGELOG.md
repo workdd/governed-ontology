@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **load checks the source schema first**: when a table or column the applied spec reads was dropped or renamed, `load` writes nothing and lists what is gone, with the re-draft steps, instead of a database traceback. Tables and columns no label reads and `exclude` does not name are reported as notes.
+
 ## 0.8.0 (2026-12-19)
 
 - **Helm chart 0.3.0** installs this release: its `appVersion` had stayed at 0.2.2, so the chart pulled the 0.2.2 image by default. A test now keeps the two equal.
