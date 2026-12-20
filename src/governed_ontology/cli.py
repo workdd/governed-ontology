@@ -599,11 +599,61 @@ def _with_role(dsn: str, role: str) -> str:
 @DSN
 @click.option("--graph", required=True)
 @click.option("--allow-propose", is_flag=True, help="Offer a propose tool. Approve and apply are never offered.")
-def mcp(dsn: str, graph: str, allow_propose: bool) -> None:
-    """Serve the graph to MCP clients over stdio, as the DSN's own role."""
-    from .mcp_server import build
+@click.option("--http", "http", is_flag=True,
+              help="Serve many people over streamable HTTP; each bearer token in --tokens acts as its own role.")
+@click.option("--tokens", "tokens_file", envvar="GOVERNED_ONTOLOGY_MCP_TOKENS",
+              type=click.Path(exists=True, dir_okay=False), help="With --http: `role sha256` lines, from mcp-token.")
+@click.option("--host", default="127.0.0.1", show_default=True, help="With --http: address to listen on.")
+@click.option("--port", type=int, default=8000, show_default=True, help="With --http: port.")
+@click.option("--public-url", help="With --http: the URL clients reach this server at, for OAuth metadata. "
+                                   "Default http://HOST:PORT.")
+def mcp(dsn: str, graph: str, allow_propose: bool, http: bool, tokens_file: str | None, host: str, port: int,
+        public_url: str | None) -> None:
+    """Serve the graph to MCP clients: over stdio as the DSN's own role, or with --http as each token's role.
 
-    build(dsn, graph, allow_propose).run()
+    For --http the DSN's login must be NOINHERIT, not a superuser and not BYPASSRLS, and a member of every
+    role in the token file: it reads nothing itself and switches to the caller's role on each tool call.
+    """
+    from .mcp_server import TokenFile, build, check_http_login
+
+    if not http:
+        if tokens_file:
+            raise click.UsageError("--tokens needs --http")
+        build(dsn, graph, allow_propose).run()
+        return
+    if not tokens_file:
+        raise click.UsageError("--http needs --tokens (create them with `governed-ontology mcp-token`)")
+    try:
+        tokens = TokenFile(tokens_file)
+        with db.connect(dsn) as conn:
+            check_http_login(conn, tokens.roles())
+        server = build(dsn, graph, allow_propose, tokens=tokens, public_url=public_url or f"http://{host}:{port}")
+    except (ValueError, RuntimeError) as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(f"serving {graph} to {len(tokens.roles())} role(s) on http://{host}:{port}/mcp", err=True)
+    server.run("streamable-http", host=host, port=port)
+
+
+@main.command("mcp-token")
+@click.option("--role", required=True, help="The database role this token reads as: one person or one agent.")
+@click.option("--tokens", "tokens_file", envvar="GOVERNED_ONTOLOGY_MCP_TOKENS", required=True,
+              type=click.Path(dir_okay=False), help="Token file to append the token's hash to.")
+def mcp_token(role: str, tokens_file: str) -> None:
+    """Make a bearer token for `mcp --http`: print it once and append only its hash to the token file."""
+    import os
+    import re
+    import secrets
+
+    from .mcp_server import token_hash
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", role):
+        raise click.UsageError("role names must be plain identifiers")
+    token = secrets.token_urlsafe(32)
+    fd = os.open(tokens_file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as f:
+        f.write(f"{role} {token_hash(token)}\n")
+    os.chmod(tokens_file, 0o600)
+    click.echo(f"token for {role} (shown once; remove its line from {tokens_file} to revoke):", err=True)
+    click.echo(token)
 
 
 @main.command()

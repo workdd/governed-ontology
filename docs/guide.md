@@ -341,7 +341,8 @@ The statement is sent as a prepared statement, which the server accepts for one 
 | `prune` | Delete versions whose valid time ended before `--before`, and edges into them; open versions stay. Counts only, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
-| `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role |
+| `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
+| `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
 
@@ -470,6 +471,31 @@ Claude Desktop (`claude_desktop_config.json`):
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
 - Agent skills: copy `skills/governed-ontology-query` (querying over MCP) and `skills/governed-ontology-build` (building and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
+
+### One server for a team (HTTP)
+
+With `--http`, one server serves many people, and each reads as their own database role. Give every person (or agent) a role and a bearer token; the server switches to the token's role with `SET ROLE` on each tool call.
+
+```sql
+-- one role per person, granted what they may read; one login for the server that holds nothing itself
+CREATE ROLE p_nina NOLOGIN IN ROLE sales, region_north;
+CREATE ROLE p_olaf NOLOGIN IN ROLE finance;
+CREATE ROLE mcp_gate LOGIN NOINHERIT PASSWORD '...';
+GRANT p_nina, p_olaf TO mcp_gate;
+```
+
+```bash
+governed-ontology mcp-token --role p_nina --tokens tokens.txt   # prints the token once; stores only its hash
+governed-ontology mcp --graph shopgraph --http --tokens tokens.txt --host 0.0.0.0 --port 8000 \
+  --public-url https://graph.example.com
+# each person
+claude mcp add --transport http shopgraph https://graph.example.com/mcp --header "Authorization: Bearer <token>"
+```
+
+- The server refuses to start when its login is a superuser, has `BYPASSRLS`, inherits its roles' grants (it must be `NOINHERIT`), or cannot switch to a role in the token file.
+- A request without a known token gets 401. Revoke a token by deleting its line; the file is re-read when it changes.
+- `set_config` and `U&` escapes are refused in queries on a shared server, since `set_config('role', ...)` could switch role inside a statement.
+- Serve it behind TLS (a reverse proxy) when it listens beyond loopback: the token is a password.
 
 ## Use it from a service (REST API)
 
