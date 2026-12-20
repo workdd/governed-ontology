@@ -396,3 +396,47 @@ def test_sql_tool_stops_reading_at_max_rows(served):
     assert len(big["rows"]) == 3 and big["truncated"] is True
     assert grown < 50_000 and took < 5, (grown, took)  # buffered, it would be ~600 MB
     assert nina.sql("SELECT 1 AS one")["rows"] == [{"one": 1}]  # the cursor did not outlive its call
+def _dense(conn, schema: str, n: int, branching: int) -> None:
+    """A graph-shaped schema with n vertices, each with `branching` out-edges, for the path search alone."""
+    conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    conn.execute(f"CREATE SCHEMA {schema}")
+    conn.execute(f"CREATE TABLE {schema}._vertex (id bigint PRIMARY KEY, properties jsonb DEFAULT '{{}}')")
+    conn.execute(f"CREATE TABLE {schema}._edge (id bigint PRIMARY KEY, start_id bigint, end_id bigint, "
+                 "properties jsonb DEFAULT '{}')")
+    conn.execute(f"CREATE INDEX ON {schema}._edge (start_id)")
+    conn.execute(f"INSERT INTO {schema}._vertex (id) SELECT g FROM generate_series(1, {n}) g")
+    conn.execute(f"INSERT INTO {schema}._edge (id, start_id, end_id) "
+                 f"SELECT v * {branching} + k, v, (v * 7919 + k * 104729) % {n} + 1 "
+                 f"FROM generate_series(1, {n}) v, generate_series(0, {branching - 1}) k")
+    conn.execute(f"ANALYZE {schema}._edge")
+
+
+@pytest.mark.parametrize("branching", [5, 20])
+def test_path_search_stops_at_its_budget_and_says_so(plain_database, branching):
+    import time
+
+    from governed_ontology.backend import PostgresBackend
+    with db.connect(plain_database) as conn:
+        _dense(conn, "densegraph", 5000, branching)
+        b = PostgresBackend(conn)
+        timings = {}
+        for hops in (1, 2, 3, 4):
+            t0 = time.monotonic()
+            got = b.paths(1, graph="densegraph", end_id=999_999, max_hops=hops, limit=10, max_expanded=20_000)
+            timings[hops] = round(time.monotonic() - t0, 3)
+            assert got["paths"] == []
+            assert got["incomplete"] is (branching ** hops >= 20_000), (hops, got["expanded"])
+            assert got["expanded"] <= 20_001
+        print(f"branching {branching}, absent destination, seconds by max_hops: {timings}")
+        assert max(timings.values()) < 3
+
+
+def test_path_search_on_a_small_graph_is_complete_and_ordered_by_edges(plain_database):
+    from governed_ontology.backend import PostgresBackend
+    with db.connect(plain_database) as conn:
+        _dense(conn, "smallgraph", 4, 1)
+        conn.execute("INSERT INTO smallgraph._edge (id, start_id, end_id) VALUES (100, 1, 2), (101, 1, 2)")
+        got = PostgresBackend(conn).paths(1, graph="smallgraph", end_id=2, max_hops=1)
+        assert got["incomplete"] is False
+        assert [p["edges"] for p in got["paths"]] == sorted(p["edges"] for p in got["paths"])  # parallel edges
+        assert len(got["paths"]) == len({tuple(p["edges"]) for p in got["paths"]}) >= 2

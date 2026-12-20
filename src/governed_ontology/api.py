@@ -80,7 +80,9 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
                                        "max_hops": {"type": "integer", "minimum": 1, "maximum": 4, "default": 3},
                                        "direction": {"enum": ["out", "both"], "default": "out"},
                                        "as_of": q["properties"]["as_of"], "known_at": q["properties"]["known_at"],
-                                       "limit": {"type": "integer", "default": 100}}}}}}}},
+                                       "limit": {"type": "integer", "default": 100},
+                                       "max_expanded": {"type": "integer", "minimum": 1, "maximum": 1000000,
+                                                        "default": 100000}}}}}}}},
         "/v1/terms": {"get": {"summary": "Business terms whose labels this login may all read", "responses": ok}},
         "/v1/versions": {"get": {"summary": "Ontology versions with approvals", "responses": ok}},
         "/v1/spec": {"get": {"summary": "A spec version as YAML (default: the applied one)", "responses": ok,
@@ -210,7 +212,8 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                 ("POST", "/v1/neighbors"): lambda: self._call(tools.neighbors, {"vertex_id"},
                                                               {"direction", "edge_label", "as_of", "known_at", "limit"}),
                 ("POST", "/v1/paths"): lambda: self._call(tools.paths, {"start_id"}, {"end_id", "max_hops", "direction",
-                                                                                     "as_of", "known_at", "limit"}),
+                                                                                     "as_of", "known_at", "limit",
+                                                                                     "max_expanded"}),
                 ("POST", "/v1/propose"): lambda: {"result": tools.propose(self._body().decode())},
             }
             fn = routes.get((method, url.path))
@@ -247,7 +250,7 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
             for f in ("as_of", "known_at", "sql", "direction", "edge_label"):
                 if req.get(f) is not None and not isinstance(req[f], str):
                     raise ToolError(f"{f} must be a string")
-            for f in ("vertex_id", "start_id", "end_id", "max_hops", "limit", "max_rows"):
+            for f in ("vertex_id", "start_id", "end_id", "max_hops", "limit", "max_rows", "max_expanded"):
                 if req.get(f) is not None and (not isinstance(req[f], int) or isinstance(req[f], bool)):
                     raise ToolError(f"{f} must be an integer")
             return fn(**req)

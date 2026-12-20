@@ -209,6 +209,8 @@ def _sql_text(sql: str) -> str:
 _READ_START = re.compile(r"^\s*\(*\s*(SELECT|WITH|VALUES|TABLE)\b", re.IGNORECASE)
 
 MAX_HOPS = 4
+DEFAULT_PATH_BUDGET = 100_000  # partial paths a path search may walk before it stops
+MAX_PATH_BUDGET = 1_000_000
 
 
 class PostgresBackend(_TableBackend):
@@ -282,11 +284,16 @@ class PostgresBackend(_TableBackend):
 
     def paths(self, start_id: int, *, graph: str, end_id: int | None = None, max_hops: int = 3,
               direction: str = "out", role: str | None = None, as_of: str | None = None,
-              known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
+              known_at: str | None = None, limit: int = 100,
+              max_expanded: int = DEFAULT_PATH_BUDGET) -> dict[str, Any]:
         """Simple paths from start_id along edges the role may see, up to max_hops (at most 4).
 
         Each path is its vertex ids and edge ids in order; ``vertices`` holds every vertex on them.
+        The search stops after max_expanded partial paths, shallowest first: then ``incomplete`` is
+        true and longer or later paths may be missing. ``expanded`` says how many it walked.
         """
+        if not 1 <= int(max_expanded) <= MAX_PATH_BUDGET:
+            raise QueryError(f"max_expanded is 1 to {MAX_PATH_BUDGET}")
         if direction not in ("out", "both"):
             raise QueryError("direction is out or both")
         if not 1 <= int(max_hops) <= MAX_HOPS:
@@ -299,19 +306,28 @@ class PostgresBackend(_TableBackend):
                 "CASE WHEN e.start_id = w.last THEN e.end_id ELSE e.start_id END"
         end = "AND w.last = %(end)s" if end_id is not None else ""
         with self._reading(role, as_of, known_at) as conn:
+            # The LIMIT on w stops the recursion once more than budget partial paths exist: PostgreSQL
+            # computes a recursive CTE only as far as it is read, one depth at a time.
             rows = conn.execute(
                 f"""WITH RECURSIVE w(vs, es, last, depth) AS (
                       SELECT ARRAY[v.id], ARRAY[]::bigint[], v.id, 0 FROM {g}._vertex v WHERE v.id = %(start)s
                       UNION ALL
                       SELECT w.vs || {nxt}, w.es || e.id, {nxt}, w.depth + 1
                       FROM w JOIN {g}._edge e ON {step}
-                      WHERE w.depth < %(hops)s AND NOT ({nxt} = ANY(w.vs)))
-                    SELECT w.vs, w.es FROM w WHERE w.depth > 0 {end} ORDER BY w.depth, w.vs LIMIT %(n)s""",
-                {"start": start_id, "end": end_id, "hops": int(max_hops), "n": limit + 1}).fetchall()
+                      WHERE w.depth < %(hops)s AND NOT ({nxt} = ANY(w.vs))),
+                    walked AS MATERIALIZED (SELECT * FROM w LIMIT %(budget)s + 2)  -- the start, budget, one more
+                    SELECT c.n, x.vs, x.es FROM (SELECT greatest(count(*) - 1, 0) AS n FROM walked) c
+                    LEFT JOIN LATERAL (SELECT w.vs, w.es FROM walked w WHERE w.depth > 0 {end}
+                                       ORDER BY w.depth, w.vs, w.es LIMIT %(n)s) x ON true""",
+                {"start": start_id, "end": end_id, "hops": int(max_hops), "n": limit + 1,
+                 "budget": int(max_expanded)}).fetchall()
+            expanded = rows[0][0]
+            rows = [(vs, es) for _, vs, es in rows if vs is not None]
             found = rows[:limit]
             vertices = self._vertices(conn, graph, sorted({v for vs, _ in found for v in vs}))
         return {"paths": [{"vertices": list(vs), "edges": list(es)} for vs, es in found],
-                "vertices": [vertices[v] for v in sorted(vertices)], "truncated": len(rows) > limit}
+                "vertices": [vertices[v] for v in sorted(vertices)], "truncated": len(rows) > limit,
+                "incomplete": expanded > max_expanded, "expanded": min(expanded, max_expanded)}
 
 
 BACKENDS: dict[str, type] = {"age": AgeBackend, "postgres": PostgresBackend}

@@ -224,14 +224,15 @@ class Tools:
                 raise ToolError(str(e)) from e
 
     def paths(self, start_id: int, end_id: int | None = None, max_hops: int = 3, direction: str = "out",
-              as_of: str | None = None, known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
+              as_of: str | None = None, known_at: str | None = None, limit: int = 100,
+              max_expanded: int = backend.DEFAULT_PATH_BUDGET) -> dict[str, Any]:
         self._times(as_of, known_at)
         with self._connect() as conn:
             try:
                 return _json(self._postgres(conn).paths(
                     int(start_id), graph=self.graph, end_id=None if end_id is None else int(end_id),
                     max_hops=max_hops, direction=direction, as_of=as_of, known_at=known_at,
-                    limit=max(1, min(int(limit), MAX_ROWS))))
+                    limit=max(1, min(int(limit), MAX_ROWS)), max_expanded=int(max_expanded)))
             except backend.PermissionDenied as e:
                 raise ToolError(f"permission denied: {e}") from e
             except backend.QueryError as e:
@@ -466,9 +467,14 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
 
         @tool()
         def paths(start_id: int, end_id: int | None = None, max_hops: int = 3, direction: str = "out",
-                  as_of: str | None = None, known_at: str | None = None, limit: int = 100) -> dict[str, Any]:
-            """Paths from a vertex along visible edges, up to max_hops (1 to 4), optionally ending at end_id."""
-            return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit)
+                  as_of: str | None = None, known_at: str | None = None, limit: int = 100,
+                  max_expanded: int = 100_000) -> dict[str, Any]:
+            """Paths from a vertex along visible edges, up to max_hops (1 to 4), optionally ending at end_id.
+
+            The search walks at most max_expanded partial paths, shallowest first; when it stops early,
+            incomplete is true and some paths may be missing: set end_id or lower max_hops.
+            """
+            return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit, max_expanded)
     else:
         @tool()
         def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,
