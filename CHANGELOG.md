@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **One MCP server for a team**: `mcp --http --tokens FILE` serves streamable HTTP, and each bearer token reads as its own database role (`SET ROLE` on every tool call). `mcp-token --role R` makes a token and stores only its hash. The server refuses a login that is a superuser, has `BYPASSRLS`, inherits grants, or cannot switch to a token's role, and refuses `set_config` and `U&` escapes in queries.
+
 ## 0.9.0 (2026-12-20)
 
 - **load checks the source schema first**: when a table or column the applied spec reads was dropped or renamed, `load` writes nothing and lists what is gone, with the re-draft steps, instead of a database traceback. Tables and columns no label reads and `exclude` does not name are reported as notes.

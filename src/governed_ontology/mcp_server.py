@@ -4,6 +4,11 @@ The server connects with the DSN it is given and never changes role, so the
 database decides what the agent sees: label grants, row-level security, row
 ACLs and the valid-time window apply exactly as they do for a person using psql.
 
+Over HTTP (``mcp --http``) one server serves many people: each bearer token
+names a database role, and every tool call runs on a fresh connection after
+``SET ROLE`` to it. The login itself must be NOINHERIT, so it holds no grant of
+its own, and text that could switch role inside a statement is refused.
+
 Tools are read-only. ``propose`` is offered only when the operator turns it on,
 and there is no approve or apply tool: an agent that could approve its own
 proposals would make the review meaningless.
@@ -11,8 +16,13 @@ proposals would make the review meaningless.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import re
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime
 from typing import Any
 
@@ -21,12 +31,82 @@ import psycopg
 from . import backend, db, governance
 from .spec import Spec, SpecError, _label_from_dict
 from .spec import diff as spec_diff
+from .sqltext import qi
 
 # Cypher clauses that write. The transaction is READ ONLY as well; this check
 # gives a clear message before the query reaches the database.
 _WRITE = re.compile(r"\b(CREATE|MERGE|SET|DELETE|DETACH|REMOVE)\b", re.IGNORECASE)
 _SUFFIX = re.compile(r"::(vertex|edge|path)\b")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+# A statement that calls set_config('role', ...) would run the rest of itself as another role the
+# login may switch to; U& escapes could spell the name without these letters.
+_ROLE_SWITCH = re.compile(r"set_config|u&", re.IGNORECASE)
+_TOKEN_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+([0-9a-f]{64})$")
+
+
+def token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class TokenFile:
+    """Lines of `role sha256(token)`; # starts a comment. Re-read when the file changes, so removing
+    a line refuses that token without a restart. Tokens themselves are never stored."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self._mtime: float | None = None
+        self._by_hash: dict[str, str] = {}
+        self._load()
+
+    def _load(self) -> None:
+        mtime = os.stat(self.path).st_mtime
+        if mtime == self._mtime:
+            return
+        by_hash: dict[str, str] = {}
+        with open(self.path, encoding="utf-8") as f:
+            for n, raw in enumerate(f, 1):
+                line = raw.split("#", 1)[0].strip()
+                if not line:
+                    continue
+                m = _TOKEN_LINE.match(line)
+                if not m:
+                    raise ValueError(f"{self.path} line {n}: expected `role sha256-hex`")
+                by_hash[m.group(2)] = m.group(1)
+        self._by_hash, self._mtime = by_hash, mtime
+
+    def roles(self) -> list[str]:
+        self._load()
+        return sorted(set(self._by_hash.values()))
+
+    def role_for(self, token: str) -> str | None:
+        if not token:
+            return None
+        self._load()
+        h = token_hash(token)
+        found = None
+        for known, role in self._by_hash.items():  # compare every entry, in constant time each
+            if hmac.compare_digest(known, h):
+                found = role
+        return found
+
+
+def check_http_login(conn: psycopg.Connection, roles: list[str]) -> None:
+    """Refuse a login that could read on its own, or that cannot switch to every role in the token file."""
+    user, sup, bypass, inherit = conn.execute(
+        "SELECT rolname, rolsuper, rolbypassrls, rolinherit FROM pg_roles WHERE rolname = current_user").fetchone()
+    if sup or bypass:
+        raise ValueError(f"login {user} is a superuser or has BYPASSRLS: it would see every row; "
+                         "serve HTTP with a login that holds nothing itself")
+    if inherit:
+        raise ValueError(f"login {user} inherits its roles' grants; make it NOINHERIT "
+                         f"(ALTER ROLE {user} NOINHERIT) so it reads only after switching to a token's role")
+    for r in roles:
+        row = conn.execute("SELECT rolsuper OR rolbypassrls, pg_has_role(current_user, oid, 'SET') "
+                           "FROM pg_roles WHERE rolname = %s", (r,)).fetchone()
+        if row is None or not row[1]:
+            raise ValueError(f"login {user} cannot switch to role {r}: GRANT {r} TO {user}")
+        if row[0]:
+            raise ValueError(f"role {r} is a superuser or has BYPASSRLS; tokens must name reader roles")
 
 MAX_ROWS = 1000
 
@@ -65,12 +145,26 @@ def _strip_comments(query: str) -> str:
 class Tools:
     """The tool bodies, separate from MCP so they can be tested directly."""
 
-    def __init__(self, dsn: str, graph: str, allow_propose: bool = False):
-        self.dsn, self.graph, self.allow_propose = dsn, graph, allow_propose
+    def __init__(self, dsn: str, graph: str, allow_propose: bool = False,
+                 role_of: Callable[[], str | None] | None = None):
+        """role_of, when given, names the role of the caller of each tool (over HTTP: the token's role)."""
+        self.dsn, self.graph, self.allow_propose, self.role_of = dsn, graph, allow_propose, role_of
         self._store: str | None = None
 
-    def _connect(self) -> psycopg.Connection:
-        return db.connect(self.dsn)
+    @contextmanager
+    def _connect(self, role: str | None = None) -> Iterator[psycopg.Connection]:
+        if self.role_of is not None and role is None:
+            role = self.role_of()
+            if role is None or not _IDENT.match(role):
+                raise ToolError("no authenticated role for this request")
+        with db.connect(self.dsn) as conn:
+            if role is not None:
+                conn.execute(f"SET ROLE {qi(role)}")
+            yield conn
+
+    def _refuse_role_switch(self, text: str) -> None:
+        if self.role_of is not None and _ROLE_SWITCH.search(text):
+            raise ToolError("set_config and U& escapes are refused on a shared server: they could switch role")
 
     def store(self) -> str:
         """The store the graph lives in: age (Cypher) or postgres (SQL)."""
@@ -97,6 +191,7 @@ class Tools:
     def sql(self, sql: str, as_of: str | None = None, max_rows: int = 200, role: str | None = None,
             known_at: str | None = None) -> dict[str, Any]:
         """Run one read-only SQL statement on a graph in the postgres store, as the current role."""
+        self._refuse_role_switch(sql)
         if role is not None and not _IDENT.match(role):
             raise ToolError("role names must be plain identifiers")
         self._times(as_of, known_at)
@@ -199,6 +294,7 @@ class Tools:
         role is for the dashboard's "view as": SET LOCAL ROLE, which PostgreSQL
         allows only for roles the login belongs to. The MCP tool never passes it.
         """
+        self._refuse_role_switch(cypher)
         if _WRITE.search(_strip_comments(cypher)):
             raise ToolError("only read queries are allowed (no CREATE, MERGE, SET, DELETE or REMOVE)")
         columns = columns or ["result"]
@@ -261,7 +357,8 @@ class Tools:
         return f"proposed {s.graph} v{s.version}; a member of the approver roles must approve it"
 
 
-def build(dsn: str, graph: str, allow_propose: bool = False):
+def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile | None = None,
+          public_url: str | None = None):
     try:
         from mcp.server.mcpserver import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError as McpToolError
@@ -269,16 +366,45 @@ def build(dsn: str, graph: str, allow_propose: bool = False):
     except ImportError as e:  # pragma: no cover - depends on the optional extra
         raise RuntimeError("install the mcp extra: pip install 'governed-ontology[mcp]'") from e
 
-    t = Tools(dsn, graph, allow_propose)
-    store = t.store()
+    auth: dict[str, Any] = {}
+    if tokens is not None:
+        from mcp.server.auth.middleware.auth_context import get_access_token
+        from mcp.server.auth.provider import AccessToken
+        from mcp.server.auth.settings import AuthSettings
+
+        class Verifier:
+            async def verify_token(self, token: str) -> AccessToken | None:
+                role = tokens.role_for(token)
+                return None if role is None else AccessToken(token=token, client_id=role, subject=role, scopes=[])
+
+        def role_of() -> str | None:
+            tok = get_access_token()
+            return tok.client_id if tok else None
+
+        url = (public_url or "http://127.0.0.1:8000").rstrip("/")
+        auth = {"token_verifier": Verifier(),
+                "auth": AuthSettings(issuer_url=url, resource_server_url=f"{url}/mcp",
+                                     validate_token_resource=False)}  # opaque tokens this server alone issues
+        t = Tools(dsn, graph, allow_propose, role_of=role_of)
+        roles = tokens.roles()
+        if not roles:
+            raise RuntimeError(f"{tokens.path} has no tokens: add one with `governed-ontology mcp-token`")
+        with t._connect(roles[0]) as conn:  # the store is the same for every role; ask as one of them
+            t._store = backend.for_connection(conn, graph).name
+        store = t._store
+    else:
+        t = Tools(dsn, graph, allow_propose)
+        store = t.store()
     if store == "postgres":
         intro = (f"Read the graph '{graph}', kept in plain PostgreSQL tables, as the database role this server "
                  "logs in with. Each label is a table in the graph's schema with id and properties (jsonb); "
                  "edge tables add start_id and end_id. _vertex and _edge hold every vertex and edge. ")
     else:
         intro = f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
+    who = "the token's database role" if tokens is not None else "the database role this server logs in with"
+    intro = intro.replace("the database role this server logs in with", who)
     server = MCPServer(
-        "governed-ontology",
+        "governed-ontology", **auth,
         instructions=(
             intro +
             "Rows the role may not see are filtered by the database, so an empty result can mean "
