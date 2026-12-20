@@ -247,6 +247,42 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
     return spec, warnings
 
 
+def source_schema_changes(spec: Spec, tables: dict[str, Table]) -> tuple[list[str], list[str]]:
+    """(gone, new): what the spec reads that the source no longer has, and source tables and columns
+    that no label reads and `exclude` does not name."""
+    read: dict[str, set[str]] = {}
+    gone: list[str] = []
+    for l in spec.labels.values():
+        cols = set(l.properties) | set(l.key) | set(l.from_columns) | set(l.to_columns)
+        if l.valid_from:
+            cols.add(l.valid_from)
+        if l.row_acl and l.row_acl.column:
+            cols.add(l.row_acl.column)
+        read.setdefault(l.table, set()).update(cols)
+        t = tables.get(l.table)
+        if t is None:
+            gone.append(f"{l.name} reads {spec.schema}.{l.table}, which is gone")
+            continue
+        gone.extend(f"{l.name} reads {spec.schema}.{l.table}.{c}, which is gone" for c in sorted(cols - set(t.columns)))
+    excluded_tables, excluded_cols = set(), {}
+    for e in spec.exclude:
+        table, _, cols = e.partition(":")
+        if cols:
+            excluded_cols.setdefault(table, set()).update(c.strip() for c in cols.split(","))
+        else:
+            excluded_tables.add(table)
+    new: list[str] = []
+    for name, t in sorted(tables.items()):
+        if name in excluded_tables:
+            continue
+        if name not in read:
+            new.append(f"{spec.schema}.{name}")
+            continue
+        skip = read[name] | excluded_cols.get(name, set())
+        new.extend(f"{spec.schema}.{name}.{c}" for c in t.columns if c not in skip)
+    return gone, new
+
+
 def source_access_changes(spec: Spec, tables: dict[str, Table]) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """(lost, gained): per label, readers that can no longer read its source table, and source readers that
     are not readers of the label. Labels whose source table is missing are left to load, which fails on them."""

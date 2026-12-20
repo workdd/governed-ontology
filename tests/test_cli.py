@@ -465,3 +465,32 @@ def test_load_revokes_a_reader_that_lost_select_in_the_source(database, tmp_path
             c.execute("GRANT SELECT ON shop.payments TO finance")
             c.execute("REVOKE SELECT ON shop.payments FROM support")
             c.execute("GRANT SELECT (id, order_id) ON shop.payments TO support")
+
+
+def test_load_names_schema_changes_in_the_source(database, tmp_path):
+    spec_file = tmp_path / "sch.yaml"
+    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "schgraph", "--no-llm-describe",
+        "-o", str(spec_file))
+    fresh = run("load", "--dsn", database, "--source", database, "--graph", "schgraph").output
+    assert "not in the spec" not in fresh  # a spec drafted from this source has nothing new to report
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("ALTER TABLE shop.customers ADD COLUMN nickname text")
+        c.execute("CREATE TABLE shop.coupons (id int PRIMARY KEY, code text)")
+    try:
+        added = run("load", "--dsn", database, "--source", database, "--graph", "schgraph").output
+        assert "note: shop.customers.nickname is not in the spec" in added
+        assert "note: shop.coupons is not in the spec" in added
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("ALTER TABLE shop.products RENAME COLUMN name TO title")
+        try:
+            gone = run("load", "--dsn", database, "--source", database, "--graph", "schgraph", ok=False)
+            assert gone.exit_code == 1 and "Traceback" not in gone.output
+            assert "Products reads shop.products.name, which is gone" in gone.output
+            assert "init --from-spec" in gone.output
+        finally:
+            with psycopg.connect(database, autocommit=True) as c:
+                c.execute("ALTER TABLE shop.products RENAME COLUMN title TO name")
+    finally:
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("ALTER TABLE shop.customers DROP COLUMN nickname")
+            c.execute("DROP TABLE shop.coupons")
