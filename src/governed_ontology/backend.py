@@ -240,12 +240,14 @@ class PostgresBackend(_TableBackend):
         with self._reading(role, as_of, known_at) as conn:
             conn.execute("SELECT set_config('search_path', %s, true)", (f"{qi(graph)}, pg_catalog",))
             cur = conn.cursor()
-            # prepared: the server takes one statement only, and % is not read as a placeholder
-            cur.execute(body, prepare=True)
+            # prepared: the server takes one statement only, and % is not read as a placeholder.
+            # A cursor on the server, so rows past max_rows + 1 are never sent; it closes with the transaction.
+            cur.execute(f"DECLARE governed_ontology_sql NO SCROLL CURSOR FOR {body}", prepare=True)
+            cur.execute(f"FETCH FORWARD {int(max_rows) + 1} FROM governed_ontology_sql")
             if cur.description is None:
                 raise QueryError("the statement returned no rows")
             cols = [c.name for c in cur.description]
-            rows = cur.fetchmany(max_rows + 1)
+            rows = cur.fetchall()
         return cols, rows[:max_rows], len(rows) > max_rows
 
     def _vertices(self, conn: psycopg.Connection, graph: str, ids: list[int]) -> dict[int, dict[str, Any]]:

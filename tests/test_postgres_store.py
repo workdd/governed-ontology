@@ -248,7 +248,7 @@ def test_sql_tool_reads_as_the_login(served):
     ('DELETE FROM "Customers"', "only read queries"),
     ("SELECT 1; DELETE FROM \"Customers\"", "one statement only"),
     ("SELECT 1; COMMIT", "one statement only"),
-    ("WITH d AS (DELETE FROM \"Customers\" RETURNING id) SELECT * FROM d", "read-only"),
+    ("WITH d AS (DELETE FROM \"Customers\" RETURNING id) SELECT * FROM d", "read-only|data-modifying"),
     ('SELECT id FROM "Customers" FOR UPDATE', "read-only"),
 ])
 def test_sql_tool_refuses_writes_and_second_statements(served, bad, why):
@@ -377,3 +377,22 @@ def test_reader_joins_use_the_id_indexes_without_a_superuser_step(plain_database
 def test_terms_and_meaning_follow_label_grants_without_age(served):
     from test_mcp import check_meaning_follows_grants
     check_meaning_follows_grants(served)
+
+
+def test_sql_tool_stops_reading_at_max_rows(served):
+    """Rows past max_rows + 1 stay on the server: a huge result costs the client almost nothing."""
+    import resource
+    import time
+    nina = Tools(served["nina"], "shopgraph")
+    five = nina.sql("SELECT g FROM generate_series(1, 5) g", max_rows=5)
+    assert [r["g"] for r in five["rows"]] == [1, 2, 3, 4, 5] and five["truncated"] is False
+    six = nina.sql("SELECT g FROM generate_series(1, 6) g", max_rows=5)
+    assert len(six["rows"]) == 5 and six["truncated"] is True
+    before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    t0 = time.monotonic()
+    big = nina.sql("SELECT g, repeat('x', 200) AS pad FROM generate_series(1, 3000000) g", max_rows=3)
+    took = time.monotonic() - t0
+    grown = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before  # KiB on Linux
+    assert len(big["rows"]) == 3 and big["truncated"] is True
+    assert grown < 50_000 and took < 5, (grown, took)  # buffered, it would be ~600 MB
+    assert nina.sql("SELECT 1 AS one")["rows"] == [{"one": 1}]  # the cursor did not outlive its call
