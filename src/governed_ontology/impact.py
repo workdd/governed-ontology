@@ -115,6 +115,31 @@ def impact(spec: Spec, change: str, tables: dict[str, Table] | None = None) -> d
         if parent is not None and parent.table == t and c in (e.to_key or parent.key):
             dep(e.name, "edge endpoint (to)", f"{e.name} edges end at the {parent.name} whose {c} matches",
                 via=parent.name if c in parent.key else None)
+    labels_here = {l.name for l in spec.labels.values() if l.table == t and c in l.properties}
+    hit_rules: dict[str, str | None] = {}
+    for k, r in spec.rules.items():
+        if r.label in labels_here and r.field == c:
+            hit_rules[k] = f"{r.label}.{c}"
+            dep(k, "rule", f"rule {k} tests {r.label}.{c} ({r.operator})", via=f"{r.label}.{c}")
+    grew = True
+    while grew:  # rules that include an affected rule
+        grew = False
+        for k, r in spec.rules.items():
+            if k not in hit_rules and any(x in hit_rules for x in r.all):
+                parent = next(x for x in r.all if x in hit_rules)
+                hit_rules[k] = parent
+                dep(k, "rule", f"rule {k} includes rule {parent}", via=parent)
+                grew = True
+    for k, m in spec.metrics.items():
+        if m.label not in labels_here and m.filter_rule not in hit_rules:
+            continue
+        uses = [w for w, f in (("field", m.field), ("time_field", m.time_field), ("unit_field", m.unit_field))
+                if f == c and m.label in labels_here] + (["group_by"] if c in m.group_by and m.label in labels_here
+                                                         else [])
+        if uses:
+            dep(k, "metric", f"metric {k} uses {m.label}.{c} as {', '.join(uses)}", via=f"{m.label}.{c}")
+        if m.filter_rule in hit_rules:
+            dep(k, "metric", f"metric {k} is filtered by rule {m.filter_rule}", via=m.filter_rule)
     excluded = [x for x in spec.exclude if x == t or (x.partition(":")[0] == t and c in x.partition(":")[2].split(","))]
     if excluded:
         report["excluded"] = excluded

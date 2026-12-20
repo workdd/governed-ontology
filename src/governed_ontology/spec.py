@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 import json
 import re
@@ -152,6 +153,95 @@ class Term:
         )
 
 
+OPERATORS = ("eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "is_null", "not_null")
+AGGREGATES = ("count", "count_distinct", "sum", "avg", "min", "max")
+
+
+@dataclass
+class Rule:
+    """A reusable condition on one label: a field compared with a value, and/or other rules that must all hold."""
+
+    key: str
+    label: str
+    field: str | None = None
+    operator: str | None = None
+    value: Any = None
+    all: list[str] = dataclasses.field(default_factory=list)
+    description: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"label": self.label}
+        if self.field is not None:
+            d |= {"field": self.field, "operator": self.operator}
+            if self.operator not in ("is_null", "not_null"):
+                d["value"] = self.value
+        if self.all:
+            d["all"] = list(self.all)
+        if self.description:
+            d["description"] = self.description
+        return d
+
+    @classmethod
+    def from_dict(cls, key: str, d: Any) -> Rule:
+        where = f"rule {key}"
+        if not isinstance(d, dict):
+            raise SpecError(f"{where} must be a mapping")
+        extra = set(d) - {"label", "field", "operator", "value", "all", "description"}
+        if extra:
+            raise SpecError(f"{where}: unknown keys {sorted(extra)}")
+        rules = d.get("all") or []
+        if not isinstance(rules, list) or any(not isinstance(x, str) for x in rules):
+            raise SpecError(f"{where}.all must be a list of rule keys")
+        return cls(key=key, label=str(d.get("label") or ""), field=d.get("field"), operator=d.get("operator"),
+                   value=d.get("value"), all=list(rules),
+                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
+
+
+@dataclass
+class Metric:
+    """An aggregate over one label, optionally filtered by a rule and grouped; computed as the caller."""
+
+    key: str
+    label: str
+    aggregate: str
+    field: str | None = None
+    filter_rule: str | None = None
+    group_by: list[str] = dataclasses.field(default_factory=list)
+    time_field: str | None = None  # since and until filter on it
+    unit_field: str | None = None  # such as currency: values in different units are never combined
+    description: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"label": self.label, "aggregate": self.aggregate}
+        for k in ("field", "filter_rule", "time_field", "unit_field", "description"):
+            if getattr(self, k):
+                d[k] = getattr(self, k)
+        if self.group_by:
+            d["group_by"] = list(self.group_by)
+        return d
+
+    @classmethod
+    def from_dict(cls, key: str, d: Any) -> Metric:
+        where = f"metric {key}"
+        if not isinstance(d, dict):
+            raise SpecError(f"{where} must be a mapping")
+        extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "time_field", "unit_field",
+                          "description"}
+        if extra:
+            raise SpecError(f"{where}: unknown keys {sorted(extra)}")
+        group = d.get("group_by") or []
+        if not isinstance(group, list) or any(not isinstance(x, str) for x in group):
+            raise SpecError(f"{where}.group_by must be a list of properties")
+        return cls(key=key, label=str(d.get("label") or ""), aggregate=str(d.get("aggregate") or ""),
+                   field=d.get("field"), filter_rule=d.get("filter_rule"), group_by=list(group),
+                   time_field=d.get("time_field"), unit_field=d.get("unit_field"),
+                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
+
+
+def _scalar(v: Any) -> bool:
+    return isinstance(v, (str, int, float, bool))
+
+
 def _word(name: str, flags: int = 0) -> re.Pattern[str]:
     return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", flags)
 
@@ -250,6 +340,8 @@ class Spec:
     exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
     store: str | None = None  # "age" or "postgres"; None: the graph's own, else AGE when installed
     terms: dict[str, Term] = field(default_factory=dict)
+    rules: dict[str, Rule] = field(default_factory=dict)
+    metrics: dict[str, Metric] = field(default_factory=dict)
 
     # ---- construction -------------------------------------------------
     @classmethod
@@ -279,6 +371,12 @@ class Spec:
             raise SpecError("terms must map a term key to its definition")
         for key, td in terms.items():
             spec.terms[str(key)] = Term.from_dict(str(key), td)
+        for section, cls_ in (("rules", Rule), ("metrics", Metric)):
+            items = d.get(section) or {}
+            if not isinstance(items, dict):
+                raise SpecError(f"{section} must map a key to its definition")
+            for key, item in items.items():
+                getattr(spec, section)[str(key)] = cls_.from_dict(str(key), item)
         spec.validate()
         return spec
 
@@ -309,6 +407,10 @@ class Spec:
         d["labels"] = {n: l.to_dict() for n, l in self.labels.items()}
         if self.terms:  # left out when empty, so specs written before it keep their digest
             d["terms"] = {k: t.to_dict() for k, t in self.terms.items()}
+        if self.rules:  # likewise
+            d["rules"] = {k: r.to_dict() for k, r in self.rules.items()}
+        if self.metrics:  # likewise
+            d["metrics"] = {k: m.to_dict() for k, m in self.metrics.items()}
         return d
 
     def to_yaml(self) -> str:
@@ -420,6 +522,86 @@ class Spec:
             if missing:
                 # a role that cannot read those labels would still read their names in the term
                 raise SpecError(f"term {key}: mentions {sorted(missing)} outside its labels; add them to labels")
+        self._validate_definitions()
+
+    def _validate_definitions(self) -> None:
+        def on_label(where: str, label: str) -> Label:
+            if label not in self.labels:
+                raise SpecError(f"{where}: unknown label {label or '(none)'}")
+            return self.labels[label]
+
+        def prop(where: str, what: str, l: Label, name: str | None) -> None:
+            if name is not None and name not in l.properties:
+                raise SpecError(f"{where}: {what} {name} is not a property of {l.name}")
+
+        def described(where: str, text: str | None, l: Label) -> None:
+            other = sorted(mentioned_labels(text or "", self) - {l.name})
+            if other:  # shown to readers of this label only
+                raise SpecError(f"{where}: description mentions {other}; describe it without naming other labels")
+
+        for key, r in self.rules.items():
+            where = f"rule {key}"
+            if not IDENT.match(key):
+                raise SpecError(f"{where!r}: the key must be an identifier")
+            l = on_label(where, r.label)
+            if r.field is None and not r.all:
+                raise SpecError(f"{where}: needs field and operator, or all")
+            if r.field is not None:
+                prop(where, "field", l, r.field)
+                if r.operator not in OPERATORS:
+                    raise SpecError(f"{where}: operator {r.operator} is not one of {', '.join(OPERATORS)}")
+                if r.operator in ("is_null", "not_null"):
+                    if r.value is not None:
+                        raise SpecError(f"{where}: {r.operator} takes no value")
+                elif r.operator in ("in", "not_in"):
+                    if not isinstance(r.value, list) or not r.value or not all(_scalar(v) for v in r.value):
+                        raise SpecError(f"{where}: {r.operator} needs a non-empty list of values")
+                elif r.value is None:
+                    raise SpecError(f"{where}: {r.operator} needs a value")
+                elif r.operator in ("lt", "le", "gt", "ge") and (isinstance(r.value, bool) or
+                                                                 not isinstance(r.value, (int, float, str))):
+                    raise SpecError(f"{where}: {r.operator} compares with a number, text or date")
+                elif not _scalar(r.value):
+                    raise SpecError(f"{where}: value must be a number, text or boolean")
+            for other in r.all:
+                if other not in self.rules:
+                    raise SpecError(f"{where}: unknown rule {other}")
+                if self.rules[other].label != r.label:
+                    raise SpecError(f"{where}: rule {other} is on {self.rules[other].label}, not {r.label}")
+            described(where, r.description, l)
+        for key in self.rules:  # rules that include themselves, directly or not
+            stack, seen = list(self.rules[key].all), set()
+            while stack:
+                k = stack.pop()
+                if k == key:
+                    raise SpecError(f"rule {key}: its all list leads back to itself (a cycle)")
+                if k not in seen:
+                    seen.add(k)
+                    stack.extend(self.rules[k].all)
+        for key, m in self.metrics.items():
+            where = f"metric {key}"
+            if not IDENT.match(key):
+                raise SpecError(f"{where!r}: the key must be an identifier")
+            l = on_label(where, m.label)
+            if m.aggregate not in AGGREGATES:
+                raise SpecError(f"{where}: aggregate {m.aggregate} is not one of {', '.join(AGGREGATES)}")
+            if m.aggregate != "count" and m.field is None:
+                raise SpecError(f"{where}: {m.aggregate} needs a field")
+            prop(where, "field", l, m.field)
+            for g in m.group_by:
+                prop(where, "group_by", l, g)
+            prop(where, "time_field", l, m.time_field)
+            prop(where, "unit_field", l, m.unit_field)
+            if m.unit_field and m.aggregate in ("sum", "avg", "min", "max") and m.unit_field not in m.group_by:
+                raise SpecError(f"{where}: unit_field {m.unit_field} must be in group_by, so values in "
+                                "different units are never combined")
+            if m.filter_rule is not None:
+                if m.filter_rule not in self.rules:
+                    raise SpecError(f"{where}: unknown rule {m.filter_rule}")
+                if self.rules[m.filter_rule].label != m.label:
+                    raise SpecError(f"{where}: rule {m.filter_rule} is on {self.rules[m.filter_rule].label}, "
+                                    f"not {m.label}")
+            described(where, m.description, l)
 
 
 def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
@@ -604,6 +786,20 @@ def diff(old: Spec, new: Spec) -> list[Change]:
             text = [f for f in ("name", "definition", "expr", "synonyms") if getattr(a_t, f) != getattr(b_t, f)]
             if text:
                 out.append(Change("changed", where, ", ".join(text)))
+    for kind, a_all, b_all in (("rule", old.rules, new.rules), ("metric", old.metrics, new.metrics)):
+        for key in sorted(set(a_all) | set(b_all)):
+            a_d, b_d = a_all.get(key), b_all.get(key)
+            where = f"{kind} {key}"
+            if a_d is None:
+                out.append(Change("added", where, f"on {b_d.label}"))
+            elif b_d is None:
+                out.append(Change("removed", where, f"on {a_d.label}"))
+            else:
+                da, db_ = a_d.to_dict(), b_d.to_dict()
+                fields = sorted(k for k in set(da) | set(db_) if da.get(k) != db_.get(k))
+                if fields:
+                    # shown to readers of its label: another label can mean other readers
+                    out.append(Change("changed", where, ", ".join(fields), moved.get(a_d.label, a_d.label) != b_d.label))
     return out
 
 

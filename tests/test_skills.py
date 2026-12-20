@@ -47,5 +47,5 @@ def test_query_skill_names_the_mcp_tools():
     from governed_ontology import mcp_server
     src = Path(mcp_server.__file__).read_text()
     text = next(p for p in SKILLS if p.parent.name == "governed-ontology-query").read_text()
-    for tool in ("whoami", "labels", "query", "versions", "spec", "diff", "propose"):
+    for tool in ("whoami", "labels", "query", "versions", "spec", "diff", "propose", "definitions", "metric"):
         assert f"`{tool}`" in text and f"def {tool}(" in src

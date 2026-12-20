@@ -20,6 +20,8 @@ user sees, so the answer is limited to what this login may see. Say so when it m
 | `whoami` | The login and the roles it belongs to. Start here when access is in question |
 | `labels` | The labels this login can read, with properties, edge endpoints, the row ACL column and what each label and property means |
 | `terms` | Business terms and metrics defined on labels this login can read: definition, an expression to adapt, the labels to use |
+| `definitions` | Approved business rules (what counts as, say, a paid order) and metrics on labels this login can read |
+| `metric` | Compute an approved metric over the rows this login may see, per group; `since`/`until` bound its time field, `as_of` reads the past. Prefer it to writing the aggregate yourself |
 | `query` | Read-only Cypher. `columns` names the RETURN items in order; `as_of` and `known_at` take ISO dates; `max_rows` up to 1000 |
 | `sql`, `neighbors`, `paths` | Offered instead of `query` when the graph is kept in plain PostgreSQL tables (see below) |
 | `versions`, `spec`, `diff` | The ontology's versions, a spec as YAML, and what changed between two versions |
@@ -29,7 +31,8 @@ user sees, so the answer is limited to what this login may see. Say so when it m
 
 1. Call `labels` first and build queries only from the labels, properties and edge directions it
    returns. When the question uses a business word such as revenue, call `terms` and build the query
-   from the term's labels and expression. Edge direction matters: `(a)-[:E]->(b)` follows the spec's `from` and `to`.
+   from the term's labels and expression. When `definitions` has a metric for the question, call `metric`
+   instead of writing the aggregate: it is the agreed definition, filtered as approved. Edge direction matters: `(a)-[:E]->(b)` follows the spec's `from` and `to`.
 2. Name every RETURN item in `columns`, in order.
 3. **The past:** `as_of: "2026-01-15"` answers "what was true then". Versions start at the load time,
    or at the source's change-time column when the label has `valid_from`.

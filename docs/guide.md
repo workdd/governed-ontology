@@ -285,6 +285,36 @@ Each term's expression ran without error as each reader role, and the roles got 
 
 **Who sees what.** Meaning is part of the label, so a role gets a label's description only when it can read the label. A term is listed only to roles that can read every label in its `labels`. Both are filtered by functions in the database, as label shapes are. A term whose key or text names a label it does not list would show that name to roles that cannot read it, so the spec refuses it: add the label to `labels`. A label's meaning may name only the label itself and, for an edge, its two ends; `--llm-describe` leaves a drafted sentence out when it names any other label. Label names match in their exact case, table names in any case. `diff` marks a term whose `labels` shrink as widening access, because more roles will see it; renaming one of its labels or reordering them is not a change.
 
+### Rules and metrics
+
+Terms are prose for agents to adapt. When teams must agree on exactly what counts, define it as a rule and a metric: the server checks them before approval, versions them with the spec, and computes them as the caller.
+
+```yaml
+rules:
+  paid:
+    label: Invoices
+    field: status
+    operator: eq          # eq ne lt le gt ge in not_in is_null not_null
+    value: paid
+  paid_large:
+    label: Invoices
+    all: [paid, large]    # every listed rule must hold; cycles are refused
+metrics:
+  paid_revenue:
+    label: Invoices
+    aggregate: sum        # count count_distinct sum avg min max
+    field: amount
+    filter_rule: paid
+    group_by: [currency]
+    unit_field: currency  # must be in group_by: amounts in different currencies are never added
+    time_field: paid_at   # since and until filter on it
+```
+
+- **Checked before approval**: labels and properties exist, operators and values fit (`in` takes a non-empty list, `is_null` no value), a rule's `all` and a metric's `filter_rule` stay on the same label, no cycles, `sum`/`avg`/`min`/`max` name a field, and `unit_field` is grouped. A description may not name another label.
+- **Versioned**: `diff` lists added, removed and changed rules and metrics; they are part of the spec digest that approvers approve, so rollback restores them too. `impact` follows a column into the rules and metrics that read it.
+- **Who sees what**: the MCP tool `definitions` lists a rule or metric only to roles that can read its label, through a database function as `terms` is.
+- **Computed as the caller**: the MCP tool `metric` runs the aggregate as Cypher on AGE and SQL on the plain store, as the caller's role, at `as_of`, within `since`/`until` on `time_field` (ISO text, compared as text). Each group returns `value`, `rows`, and `null_rows`: rows without the field, which the aggregate leaves out. A group with no value returns `null`, not 0. `sum`, `avg`, `min` and `max` read numbers.
+
 ## Without AGE (plain PostgreSQL)
 
 The graph can live in plain PostgreSQL tables, with no extension: for managed services where AGE cannot be installed, or when you would rather not run one. Every command works the same way. Only the query language changes: read-only SQL instead of Cypher.
