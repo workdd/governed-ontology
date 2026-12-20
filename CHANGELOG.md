@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-20)
 
 - **load checks the source schema first**: when a table or column the applied spec reads was dropped or renamed, `load` writes nothing and lists what is gone, with the re-draft steps, instead of a database traceback. Tables and columns no label reads and `exclude` does not name are reported as notes.
 
