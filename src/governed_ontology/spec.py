@@ -155,6 +155,7 @@ class Term:
 
 OPERATORS = ("eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "is_null", "not_null")
 AGGREGATES = ("count", "count_distinct", "sum", "avg", "min", "max")
+TIME_GRAINS = ("day", "week", "month", "quarter", "year")
 
 
 @dataclass
@@ -208,12 +209,13 @@ class Metric:
     filter_rule: str | None = None
     group_by: list[str] = dataclasses.field(default_factory=list)
     time_field: str | None = None  # since and until filter on it
+    time_grain: str | None = None  # one group per period of time_field: day, week (from Monday), month, ...
     unit_field: str | None = None  # such as currency: values in different units are never combined
     description: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"label": self.label, "aggregate": self.aggregate}
-        for k in ("field", "filter_rule", "time_field", "unit_field", "description"):
+        for k in ("field", "filter_rule", "time_field", "time_grain", "unit_field", "description"):
             if getattr(self, k):
                 d[k] = getattr(self, k)
         if self.group_by:
@@ -225,8 +227,8 @@ class Metric:
         where = f"metric {key}"
         if not isinstance(d, dict):
             raise SpecError(f"{where} must be a mapping")
-        extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "time_field", "unit_field",
-                          "description"}
+        extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "time_field", "time_grain",
+                          "unit_field", "description"}
         if extra:
             raise SpecError(f"{where}: unknown keys {sorted(extra)}")
         group = d.get("group_by") or []
@@ -234,7 +236,7 @@ class Metric:
             raise SpecError(f"{where}.group_by must be a list of properties")
         return cls(key=key, label=str(d.get("label") or ""), aggregate=str(d.get("aggregate") or ""),
                    field=d.get("field"), filter_rule=d.get("filter_rule"), group_by=list(group),
-                   time_field=d.get("time_field"), unit_field=d.get("unit_field"),
+                   time_field=d.get("time_field"), time_grain=d.get("time_grain"), unit_field=d.get("unit_field"),
                    description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
 
 
@@ -592,6 +594,14 @@ class Spec:
                 prop(where, "group_by", l, g)
             prop(where, "time_field", l, m.time_field)
             prop(where, "unit_field", l, m.unit_field)
+            if m.time_grain is not None:
+                if m.time_grain not in TIME_GRAINS:
+                    raise SpecError(f"{where}: time_grain {m.time_grain} is not one of {', '.join(TIME_GRAINS)}")
+                if m.time_field is None:
+                    raise SpecError(f"{where}: time_grain needs a time_field")
+                if "period" in m.group_by:
+                    raise SpecError(f"{where}: with time_grain, the group key period is taken; "
+                                    "group by another property")
             if m.unit_field and m.aggregate in ("sum", "avg", "min", "max") and m.unit_field not in m.group_by:
                 raise SpecError(f"{where}: unit_field {m.unit_field} must be in group_by, so values in "
                                 "different units are never combined")

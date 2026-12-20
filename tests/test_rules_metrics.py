@@ -32,6 +32,11 @@ BASE = {
                          "group_by": ["currency"], "unit_field": "currency", "time_field": "paid_at",
                          "description": "What paid invoices bring in, per currency."},
         "invoice_count": {"label": "Invoices", "aggregate": "count"},
+        "monthly_paid": {"label": "Invoices", "aggregate": "sum", "field": "amount", "filter_rule": "paid",
+                         "group_by": ["currency"], "unit_field": "currency", "time_field": "paid_at",
+                         "time_grain": "month"},
+        "weekly_invoices": {"label": "Invoices", "aggregate": "count", "time_field": "paid_at",
+                            "time_grain": "week"},
     },
 }
 
@@ -71,6 +76,8 @@ def test_rules_and_metrics_round_trip():
     ({"metrics__paid_revenue__group_by": []}, "unit_field currency must be in group_by"),
     ({"metrics__paid_revenue__filter_rule": "nope"}, "unknown rule nope"),
     ({"metrics__paid_revenue__time_field": "when"}, "time_field when"),
+    ({"metrics__monthly_paid__time_grain": "fortnight"}, "time_grain fortnight"),
+    ({"metrics__monthly_paid__time_field": None}, "time_grain needs a time_field"),
     ({"metrics__invoice_count__description": "Counts Payments too."}, None),
 ])
 def test_definitions_are_validated(change, message):
@@ -162,8 +169,8 @@ def as_role(dsn, role):
 
 def test_definitions_follow_label_grants(billed):
     ann = as_role(billed, "ann").definitions()
-    assert set(ann["rules"]) == {"paid", "large", "paid_large"} and set(ann["metrics"]) == {"paid_revenue",
-                                                                                          "invoice_count"}
+    assert set(ann["rules"]) == {"paid", "large", "paid_large"} and set(ann["metrics"]) == {
+        "paid_revenue", "invoice_count", "monthly_paid", "weekly_invoices"}
     assert ann["metrics"]["paid_revenue"]["filter_rule"] == "paid"
     assert as_role(billed, "outsider").definitions() == {"rules": {}, "metrics": {}}
 
@@ -247,3 +254,35 @@ def test_metric_is_the_same_over_mcp_cli_and_rest(billed):
         assert status == 400 and "unknown fields" in body["error"]
     finally:
         server.shutdown()
+
+
+GRAIN_SQL = """
+SELECT date_trunc(%s, paid_at)::date::text, {group} {agg}, count(*), count({field})
+FROM billing.invoices WHERE region = 'north' {where} GROUP BY 1 {groupby}"""
+
+
+def test_time_grain_matches_date_trunc(billed):
+    ann = as_role(billed, "ann")
+    got = ann.metric("monthly_paid")
+    rows = {(r["group"]["period"], r["group"]["currency"]): (r["value"], r["rows"], r["null_rows"])
+            for r in got["rows"]}
+    assert rows == {("2026-01-01", "EUR"): (120.5, 1, 0), ("2026-01-01", "USD"): (80.0, 1, 0),
+                    ("2026-02-01", "EUR"): (10.0, 2, 1)}
+    assert got["time_grain"] == "month" and got["no_time_rows"] == 0
+    assert [r["group"]["period"] for r in got["rows"]] == sorted(r["group"]["period"] for r in got["rows"])
+    with psycopg.connect(billed) as c:
+        sql = {(p, cur): (float(v), n, n - nn) for p, cur, v, n, nn in c.execute(GRAIN_SQL.format(
+            group="currency,", agg="sum(amount)", field="amount", where="AND status = 'paid' AND paid_at IS NOT NULL",
+            groupby=", 2"), ("month",))}
+    assert rows == sql
+
+    weekly = ann.metric("weekly_invoices")
+    weeks = {r["group"]["period"]: r["value"] for r in weekly["rows"]}
+    with psycopg.connect(billed) as c:
+        sql = {p: n for p, n, _, _ in c.execute(GRAIN_SQL.format(
+            group="", agg="count(*)", field="id", where="AND paid_at IS NOT NULL", groupby=""), ("week",))}
+    assert weeks == sql and set(weeks) == {"2026-01-05", "2026-01-19", "2026-02-02", "2026-02-09"}
+    assert weekly["no_time_rows"] == 1  # invoice 3 has no paid_at: left out of every week, and counted
+    jan = ann.metric("weekly_invoices", since="2026-01-01", until="2026-02-01")
+    assert {r["group"]["period"] for r in jan["rows"]} == {"2026-01-05", "2026-01-19"}
+    assert ann.metric("paid_revenue")["no_time_rows"] is None  # no grain: nothing is left out for time
