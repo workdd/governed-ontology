@@ -5,11 +5,15 @@
 Writes site/blog/<slug>/index.html for each post and site/blog/index.html listing them, and adds a
 Blog link to the navigation of site/index.html (the dashboard copy) when that file exists.
 A post starts with front matter holding `title:` and `date:` (YYYY-MM-DD), then Markdown.
+
+The comparison pages docs/comparison-*.md (no front matter) become site/<name>.html, with a link
+to the Auto Ontology comparison in every page's header and in the dashboard's navigation.
 """
 
 from __future__ import annotations
 
 import html
+import re
 import sys
 from pathlib import Path
 
@@ -18,9 +22,12 @@ from markdown_it import MarkdownIt
 HERE = Path(__file__).resolve().parent
 NAV_ANCHOR = '<a href="#query">Query</a>'
 NAV_LINK = '<a href="blog/">Blog</a>'
+COMPARE_LINK = '<a href="comparison-auto-ontology.html">vs Auto Ontology</a>'
+# links from one comparison page to another stay on the site
+DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
 
 PAGE = """<!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -48,7 +55,8 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<header><b>governed-ontology</b><a href="{root}">Live demo</a><a href="{root}blog/">Blog</a><a href="https://github.com/workdd/governed-ontology">GitHub</a></header>
+<header><b>governed-ontology</b><a href="{root}">Live demo</a><a href="{root}blog/">Blog</a>
+<a href="{root}comparison-auto-ontology.html">vs Auto Ontology</a><a href="https://github.com/workdd/governed-ontology">GitHub</a></header>
 <main>
 {body}
 </main>
@@ -77,9 +85,27 @@ def render(md: str) -> str:
     return MarkdownIt("commonmark", {"html": False}).enable("table").render(md)
 
 
-def build(site: Path, posts_dir: Path = HERE) -> list[str]:
-    """Write the blog into SITE and return the files written, relative to SITE."""
+def build_docs(site: Path, docs_dir: Path = HERE.parent) -> list[str]:
+    """Write each docs/comparison-*.md into SITE as <name>.html and return the files written."""
     written = []
+    for path in sorted(docs_dir.glob("comparison-*.md")):
+        text = path.read_text(encoding="utf-8")
+        title = re.search(r"^# (.+)$", text, re.M)
+        if not title:
+            raise ValueError(f"{path.name}: a page starts with a # title")
+        body_html = DOC_LINK.sub(r'href="\1.html"', render(text))
+        lang = "ko" if path.stem.endswith(".ko") else "en"
+        site.mkdir(parents=True, exist_ok=True)
+        (site / f"{path.stem}.html").write_text(
+            PAGE.format(title=html.escape(title.group(1)), root="", body=body_html, lang=lang), encoding="utf-8"
+        )
+        written.append(f"{path.stem}.html")
+    return written
+
+
+def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> list[str]:
+    """Write the blog and the comparison pages into SITE and return the files written, relative to SITE."""
+    written = build_docs(site, docs_dir)
     posts = []
     for path in sorted(posts_dir.glob("*.md")):
         meta, body = read_post(path)
@@ -90,7 +116,7 @@ def build(site: Path, posts_dir: Path = HERE) -> list[str]:
         body_html = body_html[: h1_end + 5] + date + body_html[h1_end + 5 :] if h1_end >= 0 else date + body_html
         out = site / "blog" / path.stem / "index.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(PAGE.format(title=html.escape(meta["title"]), root="../../", body=body_html), encoding="utf-8")
+        out.write_text(PAGE.format(title=html.escape(meta["title"]), root="../../", body=body_html, lang="en"), encoding="utf-8")
         written.append(f"blog/{path.stem}/index.html")
         posts.append((meta["date"], meta["title"], path.stem))
     items = "\n".join(
@@ -99,7 +125,7 @@ def build(site: Path, posts_dir: Path = HERE) -> list[str]:
     )
     (site / "blog").mkdir(parents=True, exist_ok=True)
     (site / "blog" / "index.html").write_text(
-        PAGE.format(title="governed-ontology blog", root="../", body=f"<h1>Blog</h1>\n<ul>\n{items}\n</ul>"),
+        PAGE.format(title="governed-ontology blog", root="../", body=f"<h1>Blog</h1>\n<ul>\n{items}\n</ul>", lang="en"),
         encoding="utf-8",
     )
     written.append("blog/index.html")
@@ -109,7 +135,8 @@ def build(site: Path, posts_dir: Path = HERE) -> list[str]:
         if NAV_LINK not in page:
             if NAV_ANCHOR not in page:
                 raise ValueError("site/index.html has no Query link in its navigation to put the Blog link after")
-            index.write_text(page.replace(NAV_ANCHOR, NAV_ANCHOR + "\n  " + NAV_LINK, 1), encoding="utf-8")
+            page = page.replace(NAV_ANCHOR, NAV_ANCHOR + "\n  " + NAV_LINK + "\n  " + COMPARE_LINK, 1)
+            index.write_text(page, encoding="utf-8")
             written.append("index.html")
     return written
 

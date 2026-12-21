@@ -101,6 +101,8 @@ governed-ontology audit --graph shopgraph                                       
 
 ## 与 NVIDIA Auto Ontology 的对比
 
+完整对比（英文）：**[docs/comparison-auto-ontology.md](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)**。
+
 两个工具都能发现模式中未声明的关系，因此我们在这一点上进行了测量：70 个公开的 [BIRD](https://bird-bench.github.io/) 数据库（dev 10 个，train 60 个），删除其外键并作为标准答案（637 个列对），所有 LLM 调用都使用同一个 Claude 模型。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="70 个 BIRD 数据库中的 637 个声明键：governed-ontology 找到 418 个，Auto Ontology 找到 303 个；LLM 调用 70 次对 2,770 次" width="100%"></p>

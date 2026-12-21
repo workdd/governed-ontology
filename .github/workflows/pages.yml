@@ -1,12 +1,12 @@
 # Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard,
-# with the posts in docs/blog. Pull requests that touch these build the site without deploying it.
+# with the posts in docs/blog and the comparison pages in docs. Pull requests that touch these build the site without deploying it.
 name: demo-pages
 on:
   push:
     branches: [main]
-    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", "docs/comparison-*.md", ".github/workflows/pages.yml"]
   pull_request:
-    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", "docs/comparison-*.md", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
