@@ -346,13 +346,17 @@ def test_init_llm_describe(database, tmp_path, monkeypatch):
         {"labels": [{"label": "Customers", "description": "people who buy", "synonyms": ["clients"],
                      "properties": [{"property": "name", "description": "full name"}]}]},
         {"terms": [{"key": "order_count", "name": "Order count", "definition": "number of Orders",
-                    "expr": "count(*)", "labels": ["Orders"], "synonyms": []}]})
+                    "expr": "count(*)", "labels": ["Orders"], "synonyms": []}]},
+        {"rules": [], "derived": [], "metrics": [
+            {"key": "orders_total", "label": "Orders", "aggregate": "count", "field": "", "filter_rules": [],
+             "via": [], "group_by": [], "time_field": "", "time_grain": "", "unit_field": "", "description": ""}]})
     monkeypatch.setattr(judge, "ready_client", lambda backend: client)
     out_file = tmp_path / "o.yaml"
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file))
     d = yaml.safe_load(out_file.read_text(encoding="utf-8"))
     assert d["labels"]["Customers"]["meaning"]["description"] == "people who buy"
     assert d["terms"]["order_count"]["labels"] == ["Orders"]
+    assert d["metrics"]["orders_total"] == {"label": "Orders", "aggregate": "count", "by": "llm:claude-x"}
     assert "label(s) described, 1 term(s) added" in out.output
     assert "Example values" not in client.calls[0]["messages"][0]["content"]
 
@@ -423,7 +427,7 @@ def test_quickstart_passes_the_llm_backend_and_model_to_init(database, tmp_path,
 
     import governed_ontology.judge as judge
     seen = []
-    client = Scripted({"labels": []}, {"terms": []})
+    client = Scripted({"labels": []}, {"terms": []}, {"rules": [], "metrics": [], "derived": []})
 
     def ready(backend):
         seen.append(backend)

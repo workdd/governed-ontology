@@ -171,6 +171,7 @@ class Rule:
     value: Any = None
     all: list[str] = dataclasses.field(default_factory=list)
     description: str | None = None
+    by: str | None = None  # who wrote it: human, llm:<model>; nothing reads it to decide anything
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {"label": self.label}
@@ -182,6 +183,8 @@ class Rule:
             d["all"] = list(self.all)
         if self.description:
             d["description"] = self.description
+        if self.by:
+            d["by"] = self.by
         return d
 
     @classmethod
@@ -189,7 +192,7 @@ class Rule:
         where = f"rule {key}"
         if not isinstance(d, dict):
             raise SpecError(f"{where} must be a mapping")
-        extra = set(d) - {"label", "field", "operator", "value", "all", "description"}
+        extra = set(d) - {"label", "field", "operator", "value", "all", "description", "by"}
         if extra:
             raise SpecError(f"{where}: unknown keys {sorted(extra)}")
         rules = d.get("all") or []
@@ -197,7 +200,8 @@ class Rule:
             raise SpecError(f"{where}.all must be a list of rule keys")
         return cls(key=key, label=str(d.get("label") or ""), field=d.get("field"), operator=d.get("operator"),
                    value=d.get("value"), all=list(rules),
-                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
+                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION),
+                   by=_text(f"{where}.by", d.get("by"), 200))
 
 
 @dataclass
@@ -220,13 +224,14 @@ class Metric:
     unit_field: str | None = None  # such as currency: values in different units are never combined
     description: str | None = None
     derived: dict[str, Any] | None = None  # {"op": ratio | difference | change | growth, "of": [metric, ...]}
+    by: str | None = None  # who wrote it: human, llm:<model>; nothing reads it to decide anything
 
     def to_dict(self) -> dict[str, Any]:
         if self.derived is not None:
             return {"derived": {"op": self.derived.get("op"), "of": list(self.derived.get("of") or [])}} | (
-                {"description": self.description} if self.description else {})
+                {"description": self.description} if self.description else {}) | ({"by": self.by} if self.by else {})
         d: dict[str, Any] = {"label": self.label, "aggregate": self.aggregate}
-        for k in ("field", "filter_rule", "time_field", "time_grain", "unit_field", "description"):
+        for k in ("field", "filter_rule", "time_field", "time_grain", "unit_field", "description", "by"):
             if getattr(self, k):
                 d[k] = getattr(self, k)
         if self.group_by:
@@ -247,17 +252,18 @@ class Metric:
         if not isinstance(d, dict):
             raise SpecError(f"{where} must be a mapping")
         if "derived" in d:
-            if set(d) - {"derived", "description"}:
+            if set(d) - {"derived", "description", "by"}:
                 raise SpecError(f"{where}: a derived metric takes only derived and description, "
-                                f"not {sorted(set(d) - {'derived', 'description'})}")
+                                f"not {sorted(set(d) - {'derived', 'description', 'by'})}")
             der = d["derived"]
             if not isinstance(der, dict) or set(der) - {"op", "of"} or not isinstance(der.get("of"), list) \
                     or any(not isinstance(x, str) for x in der["of"]):
                 raise SpecError(f"{where}.derived must be {{op: ..., of: [metric, ...]}}")
             return cls(key=key, label="", aggregate="derived", derived={"op": der.get("op"), "of": list(der["of"])},
-                       description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
+                       description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION),
+                       by=_text(f"{where}.by", d.get("by"), 200))
         extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "via", "time_field",
-                          "time_grain", "unit_field", "description"}
+                          "time_grain", "unit_field", "description", "by"}
         if extra:
             raise SpecError(f"{where}: unknown keys {sorted(extra)}")
         group = d.get("group_by") or []
@@ -273,7 +279,8 @@ class Metric:
         return cls(key=key, label=str(d.get("label") or ""), aggregate=str(d.get("aggregate") or ""),
                    field=d.get("field"), filter_rule=fr, group_by=list(group), via=list(via),
                    time_field=d.get("time_field"), time_grain=d.get("time_grain"), unit_field=d.get("unit_field"),
-                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
+                   description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION),
+                   by=_text(f"{where}.by", d.get("by"), 200))
 
 
 def _scalar(v: Any) -> bool:
@@ -903,7 +910,7 @@ def diff(old: Spec, new: Spec) -> list[Change]:
                 out.append(Change("removed", where, f"on {a_d.label}"))
             else:
                 da, db_ = a_d.to_dict(), b_d.to_dict()
-                fields = sorted(k for k in set(da) | set(db_) if da.get(k) != db_.get(k))
+                fields = sorted(k for k in set(da) | set(db_) if k != "by" and da.get(k) != db_.get(k))
                 if fields:
                     # shown to readers of its label: another label can mean other readers
                     out.append(Change("changed", where, ", ".join(fields), moved.get(a_d.label, a_d.label) != b_d.label))

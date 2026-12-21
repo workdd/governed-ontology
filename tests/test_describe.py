@@ -209,3 +209,83 @@ def test_terms_prompt_asks_for_cypher_or_sql_by_store():
     assert "openCypher" in terms_prompt(_spec(), [], None)
     s = _spec(store="postgres")
     assert "SQL" in terms_prompt(s, [], None) and "openCypher" not in terms_prompt(s, [], None)
+
+
+class DraftingDescriber(FakeDescriber):
+    def __init__(self, drafts):
+        super().__init__()
+        self._drafts, self.definition_calls = drafts, []
+
+    def definitions(self, spec, existing, labels=None):
+        self.definition_calls.append((list(existing), labels))
+        return self._drafts
+
+
+def test_drafted_rules_and_metrics_are_validated_one_by_one():
+    drafts = {
+        "rules": [
+            {"key": "named", "label": "T0", "field": "name", "operator": "not_null", "value_kind": "none",
+             "value": "", "all": [], "description": "Has a name."},
+            {"key": "bad_field", "label": "T0", "field": "colour", "operator": "eq", "value_kind": "text",
+             "value": "red", "all": [], "description": ""},
+            {"key": "ids", "label": "T1", "field": "id", "operator": "in", "value_kind": "number_list",
+             "value": "1, 2", "all": [], "description": ""},
+        ],
+        "metrics": [
+            {"key": "named_t0", "label": "T0", "aggregate": "count", "field": "", "filter_rules": ["named"],
+             "via": [], "group_by": [], "time_field": "", "time_grain": "", "unit_field": "", "description": ""},
+            {"key": "uses_bad", "label": "T0", "aggregate": "count", "field": "", "filter_rules": ["bad_field"],
+             "via": [], "group_by": [], "time_field": "", "time_grain": "", "unit_field": "", "description": ""},
+            {"key": "t0_by_t1", "label": "T0", "aggregate": "count_distinct", "field": "id", "filter_rules": ["ids"],
+             "via": ["T0_T1"], "group_by": ["T1.name"], "time_field": "", "time_grain": "", "unit_field": "",
+             "description": ""},
+            {"key": "all_t0", "label": "T0", "aggregate": "count", "field": "", "filter_rules": [], "via": [],
+             "group_by": [], "time_field": "", "time_grain": "", "unit_field": "", "description": ""},
+        ],
+        "derived": [
+            {"key": "named_share", "op": "ratio", "of": ["named_t0", "all_t0"], "description": ""},
+            {"key": "broken_share", "op": "ratio", "of": ["uses_bad", "all_t0"], "description": ""},
+        ],
+    }
+    spec, d = _spec(), DraftingDescriber(drafts)
+    notes = fill_meaning(spec, _tables(), d)
+    assert set(spec.rules) == {"named", "ids"} and spec.rules["ids"].value == [1, 2]
+    assert spec.rules["named"].value is None and spec.rules["named"].by == "llm:fake"
+    assert set(spec.metrics) == {"named_t0", "t0_by_t1", "all_t0", "named_share"}
+    assert spec.metrics["named_t0"].filter_rule == "named" and spec.metrics["t0_by_t1"].via == ["T0_T1"]
+    assert spec.metrics["named_share"].by == "llm:fake"
+    dropped = "\n".join(notes)
+    for key in ("bad_field", "uses_bad", "broken_share"):
+        assert f"describe: {key}" in dropped
+    Spec.from_yaml(spec.to_yaml())  # what is written validates as a whole
+
+
+def test_reviewed_definitions_are_kept_and_not_asked_again():
+    spec = _spec(rules={"named": {"label": "T0", "field": "name", "operator": "not_null", "by": "human"}})
+    d = DraftingDescriber({"rules": [{"key": "named", "label": "T0", "field": "id", "operator": "not_null",
+                                      "value_kind": "none", "value": "", "all": [], "description": ""}],
+                           "metrics": [], "derived": []})
+    notes = fill_meaning(spec, _tables(), d)
+    assert spec.rules["named"].field == "name" and spec.rules["named"].by == "human"
+    assert "named" in d.definition_calls[0][0][0] and any("repeats" in n for n in notes)
+
+
+def test_a_describer_without_definitions_still_fills_meaning():
+    spec = _spec()
+    fill_meaning(spec, _tables(), FakeDescriber())
+    assert spec.rules == {} and spec.metrics == {}
+
+
+def test_claude_describer_drafts_definitions_with_a_schema():
+    answer = {"rules": [], "metrics": [{"key": "n", "label": "T0", "aggregate": "count", "field": "",
+                                        "filter_rules": [], "via": [], "group_by": [], "time_field": "",
+                                        "time_grain": "", "unit_field": "", "description": ""}], "derived": []}
+    client = Scripted(answer)
+    d = ClaudeDescriber(model="claude-opus-5-5", client=client)
+    assert d.definitions(_spec(), ["old"]) == answer
+    sent = client.calls[0]
+    assert "old" in sent["messages"][0]["content"] and "T0_T1 (edge T0 -> T1" in sent["messages"][0]["content"]
+    schema = sent["output_config"]["format"]["schema"]
+    assert set(schema["required"]) == {"rules", "metrics", "derived"}
+    metric = schema["properties"]["metrics"]["items"]["properties"]
+    assert metric["label"]["enum"] == ["T0", "T1"] and metric["via"]["items"]["enum"] == ["T0_T1"]
