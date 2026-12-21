@@ -278,15 +278,24 @@ BEGIN
     'rules', coalesce((SELECT jsonb_object_agg(d.key, d.value) FROM jsonb_each(coalesce(s->'rules', '{}'::jsonb)) d
       WHERE to_regclass(format('%I.%I', g, d.value->>'label')) IS NOT NULL
         AND has_table_privilege(who, to_regclass(format('%I.%I', g, d.value->>'label')), 'SELECT')), '{}'::jsonb),
-    -- a metric along edges needs every edge it follows and every label they reach
-    'metrics', coalesce((SELECT jsonb_object_agg(d.key, d.value) FROM jsonb_each(coalesce(s->'metrics', '{}'::jsonb)) d
-      WHERE NOT EXISTS (
+    -- a metric along edges needs every edge it follows and every label they reach;
+    -- a derived metric needs every metric it is derived from
+    'metrics', (WITH base AS (
+      SELECT d.key, d.value FROM jsonb_each(coalesce(s->'metrics', '{}'::jsonb)) d
+      WHERE NOT d.value ? 'derived' AND NOT EXISTS (
         SELECT 1 FROM (SELECT d.value->>'label' AS l
                        UNION ALL SELECT x FROM jsonb_array_elements_text(coalesce(d.value->'via', '[]'::jsonb)) v(e),
                          LATERAL (VALUES (v.e), (s->'labels'->v.e->'source'->>'from'),
                                          (s->'labels'->v.e->'source'->>'to')) y(x)) need
-        WHERE need.l IS NULL OR to_regclass(format('%I.%I', g, need.l)) IS NULL
-           OR NOT has_table_privilege(who, to_regclass(format('%I.%I', g, need.l)), 'SELECT'))), '{}'::jsonb));
+        WHERE CASE WHEN need.l IS NULL THEN true WHEN to_regclass(format('%I.%I', g, need.l)) IS NULL THEN true
+                   ELSE NOT has_table_privilege(who, to_regclass(format('%I.%I', g, need.l)), 'SELECT') END))
+    SELECT coalesce(jsonb_object_agg(m.key, m.value), '{}'::jsonb) FROM (
+      SELECT key, value FROM base
+      UNION ALL
+      SELECT d.key, d.value FROM jsonb_each(coalesce(s->'metrics', '{}'::jsonb)) d
+      WHERE d.value ? 'derived' AND NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(coalesce(d.value->'derived'->'of', '[]'::jsonb)) i(k)
+        WHERE i.k NOT IN (SELECT key FROM base))) m));
 END $f$;
 CREATE OR REPLACE FUNCTION governed_ontology.definitions(g text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$

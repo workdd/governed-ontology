@@ -52,6 +52,14 @@ BASE = {
                       "via": ["BILLED_TO"], "group_by": ["currency"], "unit_field": "currency"},
         "accounts_with_paid": {"label": "Accounts", "aggregate": "count", "filter_rule": "paid",
                                "via": ["BILLED_TO"]},
+        "revenue_all": {"label": "Invoices", "aggregate": "sum", "field": "amount", "group_by": ["currency"],
+                        "unit_field": "currency"},
+        "amounts": {"label": "Invoices", "aggregate": "sum", "field": "amount", "group_by": ["currency"]},
+        "paid_share": {"derived": {"op": "ratio", "of": ["paid_revenue", "revenue_all"]},
+                       "description": "Share of the amount that is paid."},
+        "gold_share": {"derived": {"op": "ratio", "of": ["gold_paid", "paid_revenue"]}},
+        "paid_change": {"derived": {"op": "change", "of": ["monthly_paid"]}},
+        "paid_growth": {"derived": {"op": "growth", "of": ["monthly_paid"]}},
         "weekly_invoices": {"label": "Invoices", "aggregate": "count", "time_field": "paid_at",
                             "time_grain": "week"},
     },
@@ -102,6 +110,16 @@ def test_rules_and_metrics_round_trip():
     ({"metrics__paid_by_tier__group_by": ["currency", "Accounts.colour"]}, "colour is not a property of Accounts"),
     ({"metrics__gold_paid__via": None}, "rule gold is on Accounts, which is not on the path"),
     ({"metrics__gold_paid__description": "Paid invoices of gold Accounts."}, None),
+    ({"metrics__paid_share__derived": {"op": "ratio", "of": ["paid_revenue", "nope"]}}, "unknown metric nope"),
+    ({"metrics__paid_share__derived": {"op": "ratio", "of": ["paid_revenue"]}}, "ratio takes two metrics"),
+    ({"metrics__paid_share__derived": {"op": "median", "of": ["paid_revenue"]}}, "op median"),
+    ({"metrics__paid_share__derived": {"op": "ratio", "of": ["paid_revenue", "gold_share"]}}, "is derived itself"),
+    ({"metrics__paid_share__derived": {"op": "difference", "of": ["paid_revenue", "invoice_count"]}},
+     "group the same way"),
+    ({"metrics__paid_share__derived": {"op": "difference", "of": ["paid_revenue", "amounts"]}}, "unit_field"),
+    ({"metrics__paid_change__derived": {"op": "change", "of": ["paid_revenue"]}}, "change needs a metric with "
+                                                                                 "time_grain"),
+    ({"metrics__paid_share__label": "Invoices"}, "derived metric takes only derived and description"),
     ({"metrics__invoice_count__description": "Counts Payments too."}, None),
 ])
 def test_definitions_are_validated(change, message):
@@ -135,6 +153,8 @@ def test_impact_follows_rules_into_metrics():
     targets = {(d["target"], d["kind"]) for d in r["dependencies"]}
     assert ("paid", "rule") in targets and ("paid_revenue", "metric") in targets
     assert ("paid_large", "rule") in targets
+    via = {d["target"]: d["via"] for d in r["dependencies"]}
+    assert via["paid_share"] == "paid_revenue" and via["paid_change"] == "monthly_paid"
     via = {d["target"]: d["via"] for d in r["dependencies"]}
     assert via["paid_revenue"] == "paid"
     assert ("paid_revenue", "metric") in {(d["target"], d["kind"]) for d in impact(Spec.from_dict(BASE),
@@ -200,10 +220,12 @@ def test_definitions_follow_label_grants(billed):
     ann = as_role(billed, "ann").definitions()
     along = {"paid_by_tier", "gold_paid", "accounts_with_paid"}
     assert set(ann["rules"]) == {"paid", "large", "paid_large", "gold"} and set(ann["metrics"]) == {
-        "paid_revenue", "invoice_count", "monthly_paid", "weekly_invoices"} | along
+        "paid_revenue", "invoice_count", "monthly_paid", "weekly_invoices", "revenue_all", "amounts",
+        "paid_share", "gold_share", "paid_change", "paid_growth"} | along
     auditor = as_role(billed, "auditor").definitions()  # reads Invoices, not Accounts or BILLED_TO
     assert "gold" not in auditor["rules"] and "paid_revenue" in auditor["metrics"]
     assert not along & set(auditor["metrics"])
+    assert "paid_share" in auditor["metrics"] and "gold_share" not in auditor["metrics"]  # needs gold_paid
     assert ann["metrics"]["paid_revenue"]["filter_rule"] == "paid"
     assert as_role(billed, "outsider").definitions() == {"rules": {}, "metrics": {}}
 
@@ -261,6 +283,9 @@ def test_metric_is_the_same_over_mcp_cli_and_rest(billed):
     assert listed.exit_code == 0 and "paid_revenue" in listed.output and "invoice_count" in listed.output
     text = CliRunner().invoke(main, ["metric", "paid_revenue", "--dsn", ann_dsn, "--graph", "billgraph"])
     assert text.exit_code == 0 and "currency=EUR" in text.output and "null_rows" in text.output
+    derived = CliRunner().invoke(main, ["metric", "paid_share", "--dsn", ann_dsn, "--graph", "billgraph"])
+    assert derived.exit_code == 0 and "ratio of paid_revenue, revenue_all" in derived.output, derived.output
+    assert "paid_share  ratio of paid_revenue, revenue_all" in listed.output
     out = CliRunner().invoke(main, ["metric", "paid_revenue", "--dsn", _with_role(billed, "outsider"),
                                     "--graph", "billgraph"])
     assert out.exit_code == 1 and "no metric paid_revenue" in out.output
@@ -354,3 +379,28 @@ def test_impact_follows_a_column_into_metrics_along_edges():
     rep = impact(Spec.from_dict(BASE), "accounts.tier")
     found = {(d["target"], d["kind"]) for d in rep["dependencies"]}
     assert {("gold", "rule"), ("paid_by_tier", "metric"), ("gold_paid", "metric")} <= found
+
+
+def test_derived_metrics_combine_their_inputs_per_group(billed):
+    ann = as_role(billed, "ann")
+    share = {r["group"]["currency"]: r for r in ann.metric("paid_share")["rows"]}
+    assert share["USD"]["value"] == 1.0
+    assert share["EUR"]["inputs"] == {"paid_revenue": 130.5, "revenue_all": 430.5}
+    assert share["EUR"]["value"] == pytest.approx(130.5 / 430.5)
+
+    change = {(r["group"]["period"], r["group"]["currency"]): r["value"] for r in ann.metric("paid_change")["rows"]}
+    assert change == {("2026-01-01", "EUR"): None, ("2026-01-01", "USD"): None,
+                      ("2026-02-01", "EUR"): pytest.approx(10 - 120.5)}
+    growth = {(r["group"]["period"], r["group"]["currency"]): r for r in ann.metric("paid_growth")["rows"]}
+    feb = growth[("2026-02-01", "EUR")]
+    assert feb["value"] == pytest.approx((10 - 120.5) / 120.5)
+    assert feb["inputs"] == {"monthly_paid": 10.0, "previous": 120.5}
+    # a window still reads the period before it, so February keeps its comparison
+    feb_only = ann.metric("paid_change", since="2026-02-01", until="2026-03-01")["rows"]
+    assert [(r["group"]["period"], r["value"]) for r in feb_only] == [("2026-02-01", pytest.approx(-110.5))]
+
+    sol = {r["group"]["currency"]: r["value"] for r in as_role(billed, "sol").metric("paid_share")["rows"]}
+    assert sol == {"EUR": 1.0}
+    from governed_ontology.mcp_server import ToolError
+    with pytest.raises(ToolError, match="no metric gold_share"):
+        as_role(billed, "auditor").metric("gold_share")

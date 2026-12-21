@@ -140,6 +140,12 @@ def impact(spec: Spec, change: str, tables: dict[str, Table] | None = None) -> d
         for r in m.filter_rules:
             if r in hit_rules:
                 dep(k, "metric", f"metric {k} is filtered by rule {r}", via=r)
+    hit_metrics = {d["target"] for d in deps if d["kind"] == "metric"}
+    for k, m in spec.metrics.items():
+        if m.derived is not None:
+            for i in m.derived["of"]:
+                if i in hit_metrics:
+                    dep(k, "metric", f"metric {k} is derived from metric {i}", via=i)
     excluded = [x for x in spec.exclude if x == t or (x.partition(":")[0] == t and c in x.partition(":")[2].split(","))]
     if excluded:
         report["excluded"] = excluded

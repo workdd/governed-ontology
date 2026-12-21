@@ -325,6 +325,10 @@ metrics:
     via: [BILLED_TO]                 # edges to follow from Invoices, at most 3
     group_by: [currency, Accounts.tier]
     unit_field: currency
+  paid_share:
+    derived: {op: ratio, of: [paid_revenue, revenue_all]}   # ratio, difference: two metrics
+  paid_growth:
+    derived: {op: growth, of: [monthly_paid]}               # change, growth: one metric with time_grain
 ```
 
 - **Checked before approval**: labels and properties exist, operators and values fit (`in` takes a non-empty list, `is_null` no value), a rule's `all` and a metric's `filter_rule` stay on the same label, no cycles, `sum`/`avg`/`min`/`max` name a field, and `unit_field` is grouped. A description may not name another label.
@@ -332,6 +336,7 @@ metrics:
 - **Who sees what**: the MCP tool `definitions` lists a rule or metric only to roles that can read its label, through a database function as `terms` is.
 - **Computed as the caller**: the MCP tool `metric` runs the aggregate as Cypher on AGE and SQL on the plain store, as the caller's role, at `as_of`, within `since`/`until` on `time_field` (ISO text, compared as text). Each group returns `value`, `rows`, and `null_rows`: rows without the field, which the aggregate leaves out. A group with no value returns `null`, not 0. `sum`, `avg`, `min` and `max` read numbers.
 - **Along edges**: `via` follows edges from the metric's label, in either direction, visiting each label once. Rules and `Label.property` groups may then use the labels it reaches. A row counts only when the caller can see its whole path (each edge and each label reached), so a role never groups by a value it cannot read; this can make the total smaller than the same metric without `via`. Each row of the metric's label counts once per group, however many paths reach it. The metric is listed only to roles that can read every label and edge on its path.
+- **Derived metrics**: `ratio` and `difference` combine two metrics per group; both must group the same way (`group_by`, `time_grain`) and share `unit_field`. `change` (this period minus the one before) and `growth` (that change over the one before) compare each period of one metric with the period before it, in the same group. Each row carries the `inputs` it was computed from. A group with no rows in an input counts as 0 for `count` and `count_distinct`, and as no value otherwise; dividing by 0 or a missing value gives `null`. `change` and `growth` read whole periods, so `since` and `until` widen to period boundaries, and the period just before the window is read to compare its first period. A derived metric is listed only to roles that may see every metric it is derived from, and derives only from metrics with a label.
 - **Periods**: with `time_grain`, each row's group gets `period`, the first day of its period as `YYYY-MM-DD` (weeks start on Monday), and rows come in period order. Dates are cut as written in the graph, in the time zone the loader wrote them in. Rows without a readable date are left out of every period and counted in `no_time_rows`.
 - **Three ways in, one answer**: MCP `metric`, REST `POST /v1/metric` and the CLI return the same result for the same role.
 

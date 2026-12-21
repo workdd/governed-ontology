@@ -14,6 +14,7 @@ max read numbers. Dates are cut as written in the graph, in the time zone the lo
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -114,6 +115,100 @@ def evaluate(conn: psycopg.Connection, graph: str, key: str, *, as_of: str | Non
         raise MetricError(f"no metric {key} on a label this role may read")
     m = Metric.from_dict(key, defs["metrics"][key])
     rules = {k: Rule.from_dict(k, d) for k, d in defs["rules"].items()}
+    if m.derived is None:
+        return _evaluate(conn, graph, m, rules, as_of, known_at, since, until)
+    inputs = [Metric.from_dict(k, defs["metrics"][k]) for k in m.derived["of"]]
+    return _derive(conn, graph, m, inputs, rules, as_of, known_at, since, until)
+
+
+def _empty(m: Metric) -> Any:
+    """The value of a group with no rows: a count is 0, any other aggregate has no value."""
+    return 0 if m.aggregate in ("count", "count_distinct") else None
+
+
+def _shift(day: date, grain: str, n: int) -> date:
+    if grain == "day":
+        return day + timedelta(days=n)
+    if grain == "week":
+        return day + timedelta(weeks=n)
+    months = {"month": 1, "quarter": 3, "year": 12}[grain] * n
+    y, mo = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return date(y, mo + 1, 1)
+
+
+def _start(day: date, grain: str) -> date:
+    if grain == "day":
+        return day
+    if grain == "week":
+        return day - timedelta(days=day.weekday())
+    if grain == "month":
+        return day.replace(day=1)
+    if grain == "quarter":
+        return date(day.year, (day.month - 1) // 3 * 3 + 1, 1)
+    return date(day.year, 1, 1)
+
+
+def _derive(conn: psycopg.Connection, graph: str, m: Metric, inputs: list[Metric], rules: dict[str, Rule],
+            as_of: str | None, known_at: str | None, since: str | None, until: str | None) -> dict[str, Any]:
+    op = m.derived["op"]
+    rows: list[dict[str, Any]] = []
+    if op in ("ratio", "difference"):
+        a, b = inputs
+        ra, rb = (_evaluate(conn, graph, x, rules, as_of, known_at, since, until)["rows"] for x in (a, b))
+        by_a = {tuple(r["group"].items()): r for r in ra}
+        by_b = {tuple(r["group"].items()): r for r in rb}
+        for k in sorted(set(by_a) | set(by_b), key=lambda k: [("" if v is None else str(v)) for _, v in k]):
+            va = by_a[k]["value"] if k in by_a else _empty(a)
+            vb = by_b[k]["value"] if k in by_b else _empty(b)
+            if va is None or vb is None:
+                value = None
+            elif op == "difference":
+                value = va - vb
+            else:
+                value = None if vb == 0 else va / vb
+            rows.append({"group": dict(k), "value": value, "inputs": {a.key: va, b.key: vb}})
+    else:  # change, growth: each period against the one before it, so the window is read in whole periods
+        (a,) = inputs
+        grain = a.time_grain
+        first = _start(_day(since), grain) if since else None
+        last = None
+        if until:
+            u = _day(until)
+            last = u if _start(u, grain) == u and len(until) <= 10 else _shift(_start(u, grain), grain, 1)
+        wide = _evaluate(conn, graph, a, rules, as_of, known_at,
+                         _shift(first, grain, -1).isoformat() if first else None,
+                         last.isoformat() if last else None)["rows"]
+        seen = {tuple(r["group"].items()): r["value"] for r in wide}
+        for r in wide:
+            if first and r["group"]["period"] < first.isoformat():
+                continue
+            prev_group = dict(r["group"], period=_shift(date.fromisoformat(r["group"]["period"]), grain, -1)
+                              .isoformat())
+            cur = r["value"]
+            prev = seen.get(tuple(prev_group.items()), _empty(a))
+            if cur is None or prev is None:
+                value = None
+            elif op == "change":
+                value = cur - prev
+            else:
+                value = None if prev == 0 else (cur - prev) / prev
+            rows.append({"group": r["group"], "value": value, "inputs": {a.key: cur, "previous": prev}})
+        since = first.isoformat() if first else None
+        until = last.isoformat() if last else None
+    return {"metric": m.key, "derived": dict(m.derived), "as_of": as_of or known_at or "now",
+            "since": since, "until": until, "rows": rows}
+
+
+def _day(text: str) -> date:
+    try:
+        return datetime.fromisoformat(text).date()
+    except ValueError as e:
+        raise MetricError(f"{text} is not an ISO 8601 date") from e
+
+
+def _evaluate(conn: psycopg.Connection, graph: str, m: Metric, rules: dict[str, Rule], as_of: str | None,
+              known_at: str | None, since: str | None, until: str | None) -> dict[str, Any]:
+    key = m.key
     if (since or until) and not m.time_field:
         raise MetricError(f"metric {key} has no time_field; since and until need one")
     b = backend.for_connection(conn, graph)

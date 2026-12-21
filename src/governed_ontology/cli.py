@@ -711,8 +711,11 @@ def metric(name: str | None, dsn: str, graph: str, list_only: bool, since: str |
                 return
             for kind in ("rules", "metrics"):
                 for k, d in sorted(defs[kind].items()):
-                    what = d.get("aggregate", d.get("operator") or "all")
-                    click.echo(f"{kind[:-1]:6} {k}  on {d['label']} ({what})"
+                    if "derived" in d:
+                        where = f"{d['derived']['op']} of {', '.join(d['derived']['of'])}"
+                    else:
+                        where = f"on {d['label']} ({d.get('aggregate', d.get('operator') or 'all')})"
+                    click.echo(f"{kind[:-1]:6} {k}  {where}"
                                + (f": {d['description']}" if d.get("description") else ""))
             return
         out = tools.metric(name, as_of, since, until, known_at)
@@ -723,10 +726,16 @@ def metric(name: str | None, dsn: str, graph: str, list_only: bool, since: str |
         click.echo(json.dumps(out, indent=2, default=str))
         return
     window = "".join(f" {k} {out[k]}" for k in ("since", "until") if out.get(k))
-    click.echo(f"{name}: {out['aggregate']}({out['field'] or '*'}) on {out['label']}, as of {out['as_of']}{window}")
+    what = (f"{out['derived']['op']} of {', '.join(out['derived']['of'])}" if "derived" in out
+            else f"{out['aggregate']}({out['field'] or '*'}) on {out['label']}")
+    click.echo(f"{name}: {what}, as of {out['as_of']}{window}")
     for r in out["rows"]:
         group = ", ".join(f"{k}={v}" for k, v in r["group"].items()) or "all"
-        click.echo(f"  {group}: {r['value']}  (rows {r['rows']}, null_rows {r['null_rows']})")
+        detail = (", ".join(f"{k} {v}" for k, v in r["inputs"].items()) if "inputs" in r
+                  else f"rows {r['rows']}, null_rows {r['null_rows']}")
+        click.echo(f"  {group}: {r['value']}  ({detail})")
+    if out.get("no_time_rows"):
+        click.echo(f"  rows without a date, in no period: {out['no_time_rows']}")
 
 
 def _with_role(dsn: str, role: str) -> str:
