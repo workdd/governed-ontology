@@ -10,9 +10,10 @@ that inherits a reader's privileges) ``apply`` compiles one Neo4j role and one u
 name, ``go_<graph>__<role>``:
 
 * a label the role reads: ``GRANT MATCH {*} ON GRAPH db NODES L``, or for a row ACL label
-  ``FOR (n:L) WHERE n._acl IN [roles it belongs to]`` (plus ``n._acl IS NULL`` with
-  ``if_missing: readers``). Neo4j evaluates one property per rule and only joins rules with OR,
-  so the membership is resolved in PostgreSQL when the privileges are written.
+  ``FOR (n:L) WHERE n._acl IN [roles it belongs to]`` and ``n._acl IS NULL`` (the loader leaves
+  ``_acl`` out only where the spec opens a row to every reader, as the row policies read it).
+  Neo4j evaluates one property per rule and only joins rules with OR, so the membership is
+  resolved in PostgreSQL when the privileges are written.
 * an edge label the role reads: ``GRANT MATCH {*} ON GRAPH db RELATIONSHIPS T``. Neo4j hides
   a relationship whose end the user may not see.
 * Only GRANT: a DENY with a property condition lets through a node that lacks the property
@@ -44,7 +45,7 @@ from . import audit as audit_mod
 from . import loader
 from .audit import NO_GRANT, ProbeResult
 from .backend import BackendError, PermissionDenied, QueryError
-from .policy import _ensure_role
+from .policy import _ensure_role, qi
 from .spec import IDENT, Label
 
 if TYPE_CHECKING:
@@ -166,8 +167,9 @@ def compile_role(spec: Spec, database: str, role: str, uses: set[str], member_of
             out.append(f"GRANT MATCH {{*}} ON GRAPH {db} NODES {bq(l.name)} TO {name}")
         else:
             out.append(f"GRANT MATCH {{*}} ON GRAPH {db} FOR (n:{bq(l.name)}) WHERE n._acl IN {acl} TO {name}")
-            if l.row_acl.if_missing == "readers":
-                out.append(f"GRANT MATCH {{*}} ON GRAPH {db} FOR (n:{bq(l.name)}) WHERE n._acl IS NULL TO {name}")
+            # as the row policies do: a row without _acl is open to the label's readers. The loader
+            # leaves it out only where the spec says so (if_missing: readers, here or on the parent)
+            out.append(f"GRANT MATCH {{*}} ON GRAPH {db} FOR (n:{bq(l.name)}) WHERE n._acl IS NULL TO {name}")
     return out
 
 
@@ -184,6 +186,7 @@ def _norm(cmd: str) -> str:
 
 def render(spec: Spec, database: str = "neo4j") -> str:
     """What apply runs, for each reader as if it belonged to no other role."""
+    spec._validate_neo4j()
     readers = sorted({r for l in spec.labels.values() for r in l.readers})
     out = [f"// governed_ontology privileges for graph {spec.graph}, ontology version {spec.version}",
            f"// Neo4j database {database}. apply resolves role membership in PostgreSQL: a role that",
@@ -274,8 +277,8 @@ class _Store:
             finally:
                 self.tx = None
 
-    def prepare(self, spec: Spec) -> None:
-        self.b._claim(self.tx, spec.graph)
+    def prepare(self, spec: Spec, as_of: datetime | None = None) -> None:
+        self.b._claim(self.tx, spec.graph, as_of)
 
     def open_versions(self, label: Label, ended: dict[str, datetime] | None = None):
         out = {}
@@ -291,9 +294,12 @@ class _Store:
         if ended is not None:
             c = bq(label.name + CLOSED)
             pattern = f"()-[x:{c}]->()" if label.is_edge else f"(x:{c})"
-            for rec in self.tx.run(f"MATCH {pattern} RETURN x._key AS k, max(x._valid_to) AS t"):
-                if rec["k"] is not None and rec["t"] is not None:
-                    ended[rec["k"]] = datetime.fromisoformat(rec["t"])
+            for rec in self.tx.run(f"MATCH {pattern} RETURN x._key AS k, x._valid_to AS t"):
+                if rec["k"] is None or rec["t"] is None:
+                    continue
+                t = datetime.fromisoformat(rec["t"])  # instants, not text: offsets may differ
+                if rec["k"] not in ended or t > ended[rec["k"]]:
+                    ended[rec["k"]] = t
         return out
 
     def writes(self, label: str, edge: bool) -> _Writes:
@@ -349,16 +355,37 @@ class Neo4jBackend:
         if self.edition() != "enterprise":
             raise BackendError(COMMUNITY)
 
+    @staticmethod
+    def _checked(spec: Spec) -> None:
+        """Only a spec that names the neo4j store was validated for it, and approved with it."""
+        if spec.store != "neo4j":
+            raise BackendError(f"graph {spec.graph} is in Neo4j: its spec must say store: neo4j")
+        spec._validate_neo4j()
+
     def holds(self, graph: str) -> bool:
         """Whether the Neo4j database holds graph."""
-        return bool(self._run(f"MATCH (m:{MARKER} {{graph: $g}}) RETURN 1 LIMIT 1", g=graph))
+        return bool(self._run(f"MATCH (m:{MARKER} {{slot: 'graph', graph: $g}}) RETURN 1 LIMIT 1", g=graph))
 
-    def _claim(self, tx: Any, graph: str) -> None:
-        other = [r["g"] for r in tx.run(f"MATCH (m:{MARKER}) WHERE m.graph <> $g RETURN m.graph AS g", g=graph)]
-        if other:
-            raise ValueError(f"Neo4j database {self.database} already holds graph {other[0]}; "
+    def _marker_constraint(self) -> None:
+        # one marker per database: concurrent first claims for two graphs conflict on it
+        self._run(f"CREATE CONSTRAINT go_marker_slot IF NOT EXISTS FOR (m:{MARKER}) REQUIRE m.slot IS UNIQUE")
+
+    def _claim(self, tx: Any, graph: str, as_of: datetime | None = None) -> None:
+        """Take the database for graph; with as_of, also move its load clock forward.
+
+        The last load's as_of is kept on the marker, in the same Neo4j transaction as the load: the
+        PostgreSQL load log commits after Neo4j, so after a failure in between it would be behind.
+        """
+        rec = tx.run(f"MERGE (m:{MARKER} {{slot: 'graph'}}) ON CREATE SET m.graph = $g "
+                     "RETURN m.graph AS g, m.last_as_of AS last", g=graph).single()
+        if rec["g"] != graph:
+            raise ValueError(f"Neo4j database {self.database} already holds graph {rec['g']}; "
                              f"set {ENV_DATABASE} to another database for {graph}")
-        tx.run(f"MERGE (:{MARKER} {{graph: $g}})", g=graph).consume()
+        if as_of is not None:
+            if rec["last"] is not None and as_of <= datetime.fromisoformat(rec["last"]):
+                raise ValueError(f"as_of {as_of.isoformat()} must be later than the last load {rec['last']} "
+                                 "(as recorded in Neo4j)")
+            tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t", t=as_of.isoformat()).consume()
 
     # -- who acts
 
@@ -371,6 +398,14 @@ class Neo4jBackend:
         name = role
         if name is None:
             name = self.conn.execute("SELECT current_user").fetchone()[0]
+        else:
+            # the session must be allowed to become role, as SET ROLE is checked in the other stores;
+            # rolled back at once, so the setting does not outlive the check
+            try:
+                with self.conn.transaction(force_rollback=True):
+                    self.conn.execute(f"SET LOCAL ROLE {qi(role)}")
+            except psycopg.Error as e:
+                raise PermissionDenied(f"cannot act as role {role}: {e.diag.message_primary or e}") from e
         row = self.conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", (name,)).fetchone()
         if row and row[0]:
             return None
@@ -396,7 +431,9 @@ class Neo4jBackend:
     # -- GraphBackend
 
     def apply(self, spec: Spec, indexes: bool = False) -> int:
+        self._checked(spec)
         self._enterprise()
+        self._marker_constraint()
         with self._session() as s:
             s.execute_write(lambda tx: self._claim(tx, spec.graph))
         for l in spec.labels.values():
@@ -410,6 +447,7 @@ class Neo4jBackend:
 
     def grant(self, spec: Spec) -> None:
         """Write every reader's Neo4j role from spec and PostgreSQL membership; drop the ones no longer needed."""
+        self._checked(spec)
         roles = self._roles(spec)
         prefix = principal(spec.graph, "")
         users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
@@ -455,6 +493,8 @@ class Neo4jBackend:
 
     def load(self, source: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
              ontology_version: int | None = None) -> LoadStats:
+        self._checked(spec)
+        self._marker_constraint()
         if as_of is not None:
             now = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
             if as_of > now:

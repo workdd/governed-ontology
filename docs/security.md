@@ -263,7 +263,7 @@ The database cannot tell which labels free text talks about, so the spec does: a
 
 ### The neo4j store
 
-Access is enforced by Neo4j Enterprise privileges written from the spec, not by row-level security; see the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise). Readers see the current graph only. Role membership is copied into the privileges when `apply` runs, so a membership change takes effect at the next `apply` (`audit` reports it as drift until then). The names of relationship types are visible to every reader, as label names are on AGE. Neo4j Community Edition is refused: it has no privileges.
+Access is enforced by Neo4j Enterprise privileges written from the spec, not by row-level security; see the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise). Readers see the current graph only. Role membership is copied into the privileges when `apply` runs, so a membership change takes effect at the next `apply`: until then a role that lost a membership keeps its Neo4j privileges, which `audit` reports as grant drift, and a role that gained one reads nothing new. A load commits in Neo4j before its PostgreSQL load log; the last load time is also kept in Neo4j, so a later load still cannot go back in time after a failure in between. The names of relationship types are visible to every reader, as label names are on AGE. Neo4j Community Edition is refused: it has no privileges.
 
 ### The plain PostgreSQL store
 

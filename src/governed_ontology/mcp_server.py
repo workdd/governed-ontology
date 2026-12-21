@@ -440,7 +440,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             "Rows the role may not see are filtered by the database, so an empty result can mean "
             "'not visible' as well as 'absent'. Start with labels to see what is readable and what it means, "
             "and terms for business terms and metrics defined on it. "
-            "Use as_of (ISO date) to read the graph as it was at that time."
+            + ("" if store == "neo4j" else "Use as_of (ISO date) to read the graph as it was at that time.")
         ),
     )
     read = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -504,6 +504,16 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             incomplete is true and some paths may be missing: set end_id or lower max_hops.
             """
             return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit, max_expanded)
+    elif store == "neo4j":
+        @tool()
+        def query(cypher: str, columns: list[str] | None = None, max_rows: int = 200) -> dict[str, Any]:
+            """Run a read-only Cypher query on the current graph, e.g. MATCH (c:Customers) RETURN c.name.
+
+            columns names each RETURN item in order (default one column, "result").
+            This graph is in Neo4j and holds the current graph only: there is no as_of or known_at.
+            Write clauses are refused and the session is read-only.
+            """
+            return t.query(cypher, columns, None, max_rows)
     else:
         @tool()
         def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,

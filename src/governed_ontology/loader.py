@@ -235,7 +235,7 @@ class _SqlStore:
     def transaction(self) -> Iterator[None]:
         yield  # the writes are part of the load's PostgreSQL transaction
 
-    def prepare(self, spec: Spec) -> None:
+    def prepare(self, spec: Spec, as_of: datetime | None = None) -> None:
         self.d.ensure_graph(self.conn, self.graph)
         for l in spec.labels.values():
             self.d.ensure_label(self.conn, self.graph, l.name, l.is_edge)
@@ -299,7 +299,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
 def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: LoadStats, as_of: datetime,
                 at: str, now: str) -> None:
     """Compare the source with the open versions in store and write the differences."""
-    store.prepare(spec)
+    store.prepare(spec, as_of)
 
     current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
     starts: dict[str, datetime] = {}  # open vertex id -> when its version started

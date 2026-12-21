@@ -403,7 +403,7 @@ The graph can live in a Neo4j database, with its access enforced by Neo4j's own 
 
 ```bash
 pip install 'governed-ontology[neo4j]'
-export GOVERNED_ONTOLOGY_NEO4J_URI=neo4j://graph.example:7687
+export GOVERNED_ONTOLOGY_NEO4J_URI=neo4j+s://graph.example:7687   # TLS; neo4j:// and bolt:// are plain text
 export GOVERNED_ONTOLOGY_NEO4J_USER=neo4j GOVERNED_ONTOLOGY_NEO4J_PASSWORD=...
 export GOVERNED_ONTOLOGY_NEO4J_DATABASE=neo4j   # one graph per Neo4j database
 ```
@@ -414,12 +414,14 @@ version: 1
 store: neo4j
 ```
 
-The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). A graph whose spec leaves `store` out is found in Neo4j when PostgreSQL has no graph of that name and the database holds it.
+The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__`, and `_json` is a reserved property name.
+
+`apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. If it stops part way, a role holds its old privileges, its new ones, or none, never more than one of the two specs allows; nothing is recorded, so run `apply` again.
 
 **How access is written.** For each PostgreSQL role that reads some label, directly or by inheriting a reader, `apply` writes one Neo4j role and one user, both named `go_<graph>__<role>`. Nobody logs in as that user: queries run in a read session that impersonates it.
 
 - A label the role reads: `GRANT MATCH {*} ON GRAPH db NODES Label`.
-- A label with a row ACL: `FOR (n:Label) WHERE n._acl IN [every role it belongs to]`, plus `n._acl IS NULL` with `if_missing: readers`. Neo4j checks one property per rule and joins rules only with OR, so membership is resolved in PostgreSQL when `apply` runs. After changing role membership, run `apply --reapply`; until then `audit` reports the difference as grant drift.
+- A label with a row ACL: `FOR (n:Label) WHERE n._acl IN [every role it belongs to]`, and `n._acl IS NULL`, as the row policies read a row without `_acl` (the loader leaves it out only where the spec opens a row to every reader, with `if_missing: readers` on the label or on its `row_acl.from` parent). Neo4j checks one property per rule and joins rules only with OR, so membership is resolved in PostgreSQL when `apply` runs. After changing role membership, run `apply --reapply`. Until then a role that gained a membership reads nothing new, and a role that lost one keeps its Neo4j privileges, which `audit` reports as grant drift.
 - An edge label the role reads: `GRANT MATCH {*} ON GRAPH db RELATIONSHIPS TYPE`. Neo4j hides a relationship whose other end the role may not see, on every path: labelled and unlabelled matches, variable-length paths and shortest paths.
 - Only GRANT. A DENY with a property condition does not apply to a node without that property, so it would let such nodes through; `audit` fails when one exists anywhere in the DBMS.
 - A role that is a PostgreSQL superuser or has `BYPASSRLS` reads as the Neo4j login itself, as it reads every row in the other stores.

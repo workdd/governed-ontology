@@ -214,6 +214,20 @@ CREATE POLICY approval_read ON governed_ontology.ontology_approval FOR SELECT
   USING (EXISTS (SELECT 1 FROM governed_ontology.ontology_version v
                  WHERE v.graph = ontology_approval.graph AND v.version = ontology_approval.version));
 
+-- whether who may read label l of graph g under spec s: its table's SELECT privilege in the
+-- PostgreSQL stores; in the neo4j store, which has no label tables, a reader of l whose privileges
+-- who uses, as apply writes them into Neo4j
+CREATE OR REPLACE FUNCTION governed_ontology.reads_label(g text, s jsonb, l text, who name) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT CASE
+    WHEN s->>'store' = 'neo4j' THEN EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(coalesce(s->'labels'->l->'readers', '[]'::jsonb)) r(name)
+      JOIN pg_roles pr ON pr.rolname = r.name WHERE pg_has_role(who, pr.oid, 'USAGE'))
+    WHEN to_regclass(format('%I.%I', g, l)) IS NULL THEN false
+    ELSE has_table_privilege(who, to_regclass(format('%I.%I', g, l)), 'SELECT')
+  END
+$f$;
+
 -- what a reader needs from the applied spec: the shape of the labels it may read,
 -- without readers lists or inference evidence. Callable for a role the session can act as.
 CREATE OR REPLACE FUNCTION governed_ontology.label_shapes_for(g text, who name) RETURNS jsonb
@@ -231,8 +245,7 @@ BEGIN
   RETURN coalesce((
     SELECT jsonb_object_agg(e.key, e.value - 'inferred' - 'readers')
     FROM jsonb_each(s->'labels') e
-    WHERE to_regclass(format('%I.%I', g, e.key)) IS NOT NULL
-      AND has_table_privilege(who, to_regclass(format('%I.%I', g, e.key)), 'SELECT')), '{}'::jsonb);
+    WHERE governed_ontology.reads_label(g, s, e.key, who)), '{}'::jsonb);
 END $f$;
 CREATE OR REPLACE FUNCTION governed_ontology.label_shapes(g text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
@@ -256,8 +269,7 @@ BEGIN
     WHERE jsonb_array_length(coalesce(t.value->'labels', '[]'::jsonb)) > 0
       AND NOT EXISTS (
         SELECT 1 FROM jsonb_array_elements_text(t.value->'labels') l(name)
-        WHERE to_regclass(format('%I.%I', g, l.name)) IS NULL
-           OR NOT has_table_privilege(who, to_regclass(format('%I.%I', g, l.name)), 'SELECT'))), '{}'::jsonb);
+        WHERE NOT governed_ontology.reads_label(g, s, l.name, who))), '{}'::jsonb);
 END $f$;
 CREATE OR REPLACE FUNCTION governed_ontology.terms(g text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
@@ -276,8 +288,7 @@ BEGIN
   IF s IS NULL THEN RETURN NULL; END IF;
   RETURN jsonb_build_object(
     'rules', coalesce((SELECT jsonb_object_agg(d.key, d.value) FROM jsonb_each(coalesce(s->'rules', '{}'::jsonb)) d
-      WHERE to_regclass(format('%I.%I', g, d.value->>'label')) IS NOT NULL
-        AND has_table_privilege(who, to_regclass(format('%I.%I', g, d.value->>'label')), 'SELECT')), '{}'::jsonb),
+      WHERE governed_ontology.reads_label(g, s, d.value->>'label', who)), '{}'::jsonb),
     -- a metric along edges needs every edge it follows and every label they reach;
     -- a derived metric needs every metric it is derived from
     'metrics', (WITH base AS (
@@ -287,8 +298,7 @@ BEGIN
                        UNION ALL SELECT x FROM jsonb_array_elements_text(coalesce(d.value->'via', '[]'::jsonb)) v(e),
                          LATERAL (VALUES (v.e), (s->'labels'->v.e->'source'->>'from'),
                                          (s->'labels'->v.e->'source'->>'to')) y(x)) need
-        WHERE CASE WHEN need.l IS NULL THEN true WHEN to_regclass(format('%I.%I', g, need.l)) IS NULL THEN true
-                   ELSE NOT has_table_privilege(who, to_regclass(format('%I.%I', g, need.l)), 'SELECT') END))
+        WHERE CASE WHEN need.l IS NULL THEN true ELSE NOT governed_ontology.reads_label(g, s, need.l, who) END))
     SELECT coalesce(jsonb_object_agg(m.key, m.value), '{}'::jsonb) FROM (
       SELECT key, value FROM base
       UNION ALL

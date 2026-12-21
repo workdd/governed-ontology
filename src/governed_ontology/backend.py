@@ -358,9 +358,11 @@ def for_connection(conn: psycopg.Connection, graph: str | None = None, store: st
         if graph is not None and (found := _in_postgres(conn, graph)):
             raise ValueError(f"graph {graph} already exists in the {found} store, not neo4j")
         return neo4j_backend.Neo4jBackend(conn)
-    if store is None and graph is not None and neo4j_backend.configured() and _in_postgres(conn, graph) is None:
+    if graph is not None and neo4j_backend.configured() and _in_postgres(conn, graph) is None:
         b = neo4j_backend.Neo4jBackend(conn)
         if b.holds(graph):
+            if store is not None:
+                raise ValueError(f"graph {graph} already exists in the neo4j store, not {store}")
             return b
     return BACKENDS[detect(conn, graph, store).name](conn)
 
