@@ -29,6 +29,7 @@ from typing import Any, Protocol
 
 import psycopg
 
+from . import mariadb, source
 from .introspect import ForeignKey, Table, edge_name, link_name
 from .policy import qi
 from .spec import Label, Spec
@@ -370,11 +371,11 @@ def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str,
     return out
 
 
-def _from(schema: str, tables: dict[str, Table] | None, name: str) -> str:
+def _from(schema: str, tables: dict[str, Table] | None, name: str, conn=None) -> str:
     """The SQL name of a table key: a table outside the default schema has its own."""
     t = (tables or {}).get(name)
     s, rel = t.source(schema) if t else (schema, name)
-    return f"{qi(s)}.{qi(rel)}"
+    return f"{source.qi(conn, s)}.{source.qi(conn, rel)}"
 
 
 def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
@@ -389,6 +390,17 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
     def padded(table: str, col: str) -> bool:
         t = (tables or {}).get(table)
         return bool(t) and is_padded(t.column_types.get(col, ("", ""))[0])
+
+    if source.is_mariadb(conn):
+        def string(table: str, col: str) -> bool:
+            t = (tables or {}).get(table)
+            return bool(t) and t.column_types.get(col, ("", ""))[1] == "S"
+        sql = mariadb.measure_sql(_from(schema, tables, c.child, conn), c.columns, _from(schema, tables, c.parent, conn),
+                                  c.parent_columns, [string(c.child, col) or string(c.parent, k)
+                                                     for col, k in zip(c.columns, c.parent_columns)])
+        row = conn.execute(sql, (sample,)).fetchone()
+        c.distinct, c.contained = int(row[0]), int(row[1] or 0)
+        return
 
     def match(i: int, col: str, k: str) -> str:
         if padded(c.parent, k):
@@ -416,12 +428,13 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
 
 
 def column_samples(conn: psycopg.Connection, schema: str, table: str, column: str, n: int = 5) -> list[str]:
+    sql = (mariadb.samples_sql(schema, table, column) if source.is_mariadb(conn) else
+           f"SELECT DISTINCT left({qi(column)}::text, 40) FROM {qi(schema)}.{qi(table)} "
+           f"WHERE {qi(column)} IS NOT NULL LIMIT %s")
     try:
         with conn.transaction():
-            rows = conn.execute(
-                f"SELECT DISTINCT left({qi(column)}::text, 40) FROM {qi(schema)}.{qi(table)} "
-                f"WHERE {qi(column)} IS NOT NULL LIMIT %s", (n,)).fetchall()
-    except psycopg.Error:
+            rows = conn.execute(sql, (n,)).fetchall()
+    except source.errors():
         return []
     return [r[0] for r in rows]
 
@@ -451,7 +464,7 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
         try:
             with conn.transaction():  # a savepoint: one failed query must not end the run
                 measure(conn, schema, c, opts.sample, tables)
-        except psycopg.Error as e:
+        except source.errors() as e:
             c.reason = f"could not compare: {type(e).__name__}"
             continue
         if c.distinct == 0:

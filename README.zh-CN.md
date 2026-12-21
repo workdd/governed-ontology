@@ -35,6 +35,15 @@
 
 Neo4j 和 Memgraph 支持以 Enterprise 为准：两者的 Community 版不提供读者之间的角色隔离。
 
+**源数据库。** `init`、`grants`、`load` 和 `simulate` 读取的关系型源可以是 PostgreSQL，也可以是 MariaDB/MySQL；图谱仍放在上面的某个存储中。
+
+| 源 | `--source` | 读者来自 | CI 测试 |
+| --- | --- | --- | --- |
+| PostgreSQL | `postgresql://...` | 表 ACL（`SELECT` 授权） | PostgreSQL 16 和 17 |
+| MariaDB、MySQL | `mysql://user:password@host:3306/database`，需要 `pip install 'governed-ontology[mariadb]'` | `mysql.tables_priv`、`mysql.db`、`mysql.columns_priv`：需授予登录账号对这些表的 `SELECT`，否则读者被报告为未确认，`load` 也不会据此撤销权限 | MariaDB 11.4；MySQL 使用相同的驱动和目录，CI 中未运行 |
+
+在 MariaDB 中，数据库相当于 schema（`--schema` 默认为 DSN 中的数据库），授权对象的主机部分会被去掉（`'alice'@'%'` 即角色 `alice`，图数据库中须有同名角色），关系候选按图键的方式做区分大小写的精确比较（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#mariadb-and-mysql-sources)）。
+
 ## 为什么需要
 
 只在 AGE 的标签表上开启行级安全是不够的。在 PostgreSQL 16 和 AGE 1.6.0 上实测，无权查看某行的角色仍可以通过以下路径访问到它：
@@ -79,7 +88,7 @@ governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgr
 ```bash
 pip install governed-ontology
 ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude
-export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读（MariaDB 用 mysql://...）
 export ONTOLOGY_DSN=postgresql://...          # 图谱所在的 PostgreSQL（有无 AGE 均可）
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 根据模式和授权生成草稿
 # 编辑 ontology.yaml：提出之前设置 governance.approvers（以及行 ACL）

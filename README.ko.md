@@ -35,6 +35,15 @@
 
 Neo4j 와 Memgraph 지원은 Enterprise 기준입니다. 두 제품의 Community 판은 역할 격리를 제공하지 않습니다.
 
+**원본.** `init`, `grants`, `load`, `simulate` 이 읽는 관계형 원본은 PostgreSQL 이나 MariaDB/MySQL 입니다. 그래프는 위 저장소 중 하나에 둡니다.
+
+| 원본 | `--source` | 읽기 권한(readers)을 가져오는 곳 | CI 시험 |
+| --- | --- | --- | --- |
+| PostgreSQL | `postgresql://...` | 테이블 ACL (`SELECT` 권한) | PostgreSQL 16, 17 |
+| MariaDB, MySQL | `mysql://user:password@host:3306/database`, `pip install 'governed-ontology[mariadb]'` 필요 | `mysql.tables_priv`, `mysql.db`, `mysql.columns_priv`. 접속 계정에 이 표의 `SELECT` 를 주지 않으면 readers 를 확인할 수 없다고 알리고, `load` 는 그 결과로 권한을 회수하지 않습니다 | MariaDB 11.4. MySQL 은 같은 드라이버와 카탈로그를 쓰지만 CI 에서 돌리지 않습니다 |
+
+MariaDB 에서는 데이터베이스가 스키마 역할을 합니다(`--schema` 기본값은 DSN 의 데이터베이스). 권한 대상의 호스트는 버립니다(`'alice'@'%'` 는 역할 `alice` 이고, 그래프 DB 에 같은 이름의 역할이 있어야 합니다). 관계 후보는 그래프 키처럼 대소문자를 구분해 정확히 비교합니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#mariadb-and-mysql-sources)).
+
 ## 필요한 이유
 
 AGE 라벨 테이블에 행 수준 보안을 켜는 것만으로는 부족합니다. PostgreSQL 16, AGE 1.6.0 에서 측정해 보면, 볼 권한이 없는 행에 다음 경로로 닿을 수 있습니다.
@@ -79,7 +88,7 @@ governed-ontology quickstart --dsn postgresql://... --schema shop --graph shopgr
 ```bash
 pip install governed-ontology
 ant auth login                                  # 또는 ANTHROPIC_API_KEY. init 이 Claude 를 호출합니다
-export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용 (MariaDB 는 mysql://...)
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 PostgreSQL (AGE 가 있어도, 없어도 됨)
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성
 # ontology.yaml 편집: 제안 전에 governance.approvers (와 행 ACL) 를 정한다

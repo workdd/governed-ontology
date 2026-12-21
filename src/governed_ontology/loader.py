@@ -22,11 +22,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
+from functools import partial
 from typing import Any
 
 import psycopg
 
-from . import db
+from . import db, source
 from .dialect import AGE, Dialect, detect
 from .policy import qi
 from .spec import Label, Spec
@@ -133,9 +134,10 @@ def _source_rows(src: psycopg.Connection, spec: Spec, label: Label, extra: set[s
         cols.add(label.valid_from)
     if label.row_acl and label.row_acl.column:
         cols.add(label.row_acl.column)
-    collist = ", ".join(qi(c) for c in sorted(cols))
+    q = partial(source.qi, src)
+    collist = ", ".join(q(c) for c in sorted(cols))
     schema, table = spec.source_of(label.table)
-    cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(table)}")
+    cur = src.execute(f"SELECT {collist} FROM {q(schema)}.{q(table)}")
     names = [d.name for d in cur.description]
     rows = [dict(zip(names, r)) for r in cur.fetchall()]
     # char(n) pads its values with spaces that are not part of the value ('A  '::char(3)::text is 'A'),

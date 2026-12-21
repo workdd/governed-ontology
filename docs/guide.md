@@ -372,6 +372,44 @@ governed-ontology metric --list --dsn "$READER_DSN" --graph billgraph
 governed-ontology metric paid_revenue --dsn "$READER_DSN" --graph billgraph --since 2026-01-01 --until 2026-02-01
 ```
 
+## MariaDB and MySQL sources
+
+The source can be MariaDB or MySQL; the graph and its governance stay in PostgreSQL (or Neo4j). Install the driver extra and give `--source` a `mysql://` (or `mariadb://`) DSN:
+
+```bash
+pip install 'governed-ontology[mariadb]'           # PyMySQL, pure Python
+export ONTOLOGY_SOURCE_DSN='mysql://loader:...@db:3306/shop'   # or MYSQL_PWD for the password
+governed-ontology init --graph shopgraph --no-llm-describe -o ontology.yaml   # --schema: the DSN's database
+governed-ontology init --schema shop --schema ref --graph shopgraph -o ontology.yaml   # several databases
+```
+
+DSN options: `ssl=true` (encrypted, server certificate not checked, as libpq's `sslmode=require`), `ssl_ca=/path` (checked against that CA), `ssl_cert`, `ssl_key`, `connect_timeout`, `unix_socket`.
+
+What changes from a PostgreSQL source:
+
+| | PostgreSQL | MariaDB, MySQL |
+| --- | --- | --- |
+| Schema | `--schema`, default `public` | a database; default the DSN's |
+| Keys | primary, foreign and unique keys from `pg_catalog` | the same from `information_schema` (`KEY_COLUMN_USAGE`, `STATISTICS`); prefix indexes are not keys |
+| Readers | every grantee of `SELECT` on the table, except its owner | users and roles with `SELECT` on the table or its whole database in `mysql.tables_priv` and `mysql.db`, without their host, except the login itself; global privileges are left out, as superusers are on PostgreSQL |
+| Column-only readers | warned, not mapped | the same, from `mysql.columns_priv` |
+| Types | as they are | stored under PostgreSQL names, so type families work the same: `varchar(n)` is `character varying(n)`, `char(n)` is `character(n)`, `tinyint(1)` is `boolean`, `datetime` and `timestamp` are `timestamp without time zone`, `bigint unsigned` is `numeric(20,0)`, binary types are not compared |
+| Relation checks | `=` | `=` plus `BINARY`: the default collations ignore case and trailing spaces, graph keys do not, so `ab` never counts as found in `AB` |
+| Time | as stored | the session runs in UTC, so `timestamp` columns read as UTC; `valid_from` reads `datetime` as UTC |
+
+**The login needs to read the grant tables.** MariaDB and MySQL show other logins' grants only in the `mysql` schema:
+
+```sql
+GRANT SELECT ON shop.* TO 'loader'@'%';
+GRANT SELECT ON mysql.tables_priv TO 'loader'@'%';
+GRANT SELECT ON mysql.db TO 'loader'@'%';
+GRANT SELECT ON mysql.columns_priv TO 'loader'@'%';
+```
+
+Without those three, `init` warns that readers are incomplete, `grants` reports the spec's readers as "not confirmed" instead of lost, and `load` does not revoke anything on the strength of grants it could not see.
+
+Readers are PostgreSQL roles in the graph database: create a role for each MariaDB user or role that should read the graph (`alice` for `'alice'@'%'`). `simulate` reads both specs from one `START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY`.
+
 ## Without AGE (plain PostgreSQL)
 
 The graph can live in plain PostgreSQL tables, with no extension: for managed services where AGE cannot be installed, or when you would rather not run one. Every command works the same way. Only the query language changes: read-only SQL instead of Cypher.
@@ -526,7 +564,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
 | `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
 
-Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`).
+Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`), a PostgreSQL or a [MariaDB/MySQL](#mariadb-and-mysql-sources) DSN.
 
 ### Loading on a schedule
 
