@@ -1,0 +1,47 @@
+# The memgraph-store demo with nothing installed but Docker:
+#
+#   docker compose -f demos/memgraph/compose.yaml up --abort-on-container-exit --exit-code-from demo
+#
+# It starts plain PostgreSQL 16 (spec, approval, load log, roles) and Memgraph 3.15 Community (the
+# graph, under the Business Source License), runs demos/memgraph/demo.sh and exits 0 when every answer
+# is the expected one. `docker compose -f demos/memgraph/compose.yaml down -v` removes it all.
+# Nothing is published on the host.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: demo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 60
+  memgraph:
+    image: memgraph/memgraph:3.15.0
+    healthcheck:
+      test: ["CMD-SHELL", "echo 'RETURN 1;' | mgconsole >/dev/null 2>&1 || echo 'RETURN 1;' | mgconsole --username admin --password demo-password >/dev/null"]
+      interval: 3s
+      retries: 60
+  demo:
+    image: python:3.12-slim
+    depends_on:
+      postgres:
+        condition: service_healthy
+      memgraph:
+        condition: service_healthy
+    volumes:
+      - ../..:/src:ro
+    environment:
+      ONTOLOGY_DSN: postgresql://postgres:demo@postgres:5432/postgres
+      GOVERNED_ONTOLOGY_MEMGRAPH_URI: bolt://memgraph:7687
+      GOVERNED_ONTOLOGY_MEMGRAPH_USER: admin
+      GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD: demo-password
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    command:
+      - bash
+      - -euc
+      - |
+        apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+        pip install -q "/src[memgraph]"
+        # the first user Memgraph gets is its superuser; from then on it asks for a login
+        python -c "import neo4j; neo4j.GraphDatabase.driver('bolt://memgraph:7687', auth=('', '')).execute_query(\"CREATE USER admin IDENTIFIED BY 'demo-password'\")"
+        /src/demos/memgraph/demo.sh

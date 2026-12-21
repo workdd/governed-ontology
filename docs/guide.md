@@ -458,6 +458,51 @@ The Neo4j login needs to manage roles and users and to impersonate them (the bui
 
 **Testing.** CI runs the Neo4j tests on Community: loading, history, read-only queries and the refusal to apply. The Enterprise tests run only where someone accepts Neo4j's licence for them: `GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE=neo4j:5.26-enterprise GOVERNED_ONTOLOGY_NEO4J_LICENSE=eval uv run pytest tests/test_neo4j.py`.
 
+## Memgraph Enterprise
+
+The graph can also live in Memgraph, with its access enforced by Memgraph's label privileges. It works like the [neo4j store](#neo4j-enterprise): the spec, its approval, the load log and role membership stay in PostgreSQL, a load moves closed versions to `Label__closed`, readers see the current graph only, and queries impersonate one user per reading PostgreSQL role.
+
+| Store | Queries | Access enforced by | Row ACL | `as_of`, `known_at` |
+| --- | --- | --- | --- | --- |
+| Memgraph Enterprise (3.15) | Cypher, no `CALL` | Memgraph label and edge type privileges. Not measured by this project; `apply` probes every reader before its privileges are used | No: refused in the spec | No: the current graph only |
+| Memgraph Community | Not supported | None: Community has users but no privileges and no impersonation. `apply` refuses it | | |
+
+**Memgraph support is Enterprise only, and its access control is not measured here.** Every privilege command, and impersonation, needs a Memgraph Enterprise licence key; on Community they fail with `requires an enterprise, ai_platform, or oem license` (measured on 3.15.0). This project has no licence key, and the Enterprise licence terms forbid publishing the results of evaluating it without Memgraph's written consent, so whether Memgraph hides a node on every path (unlabelled matches, edge ends, variable-length and BFS paths, indexes, MAGE procedures) was not measured, as it was for Neo4j. Instead `apply` measures it on your own instance each time: after writing the privileges it probes the graph as every reader and as a user with no grant (each label, `MATCH (n)`, every edge, `[*1..3]`, `[*BFS ..3]`) and compares what comes back with the spec. If a reader sees anything the spec does not give it, or a probe is refused, `apply` fails and readers stay refused, as after an apply that did not complete. Run `audit` after each load for the same probes on the data you loaded. The privilege commands themselves parse on Memgraph 3.15.
+
+**Setting it up.**
+
+```bash
+pip install 'governed-ontology[memgraph]'
+export GOVERNED_ONTOLOGY_MEMGRAPH_URI=bolt+s://graph.example:7687   # TLS; bolt:// is plain text
+export GOVERNED_ONTOLOGY_MEMGRAPH_USER=admin GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD=...
+export GOVERNED_ONTOLOGY_MEMGRAPH_DATABASE=memgraph   # one graph per Memgraph database
+```
+
+```yaml
+graph: shopgraph
+version: 1
+store: memgraph
+```
+
+The Memgraph login needs to manage users and privileges and to impersonate users (the first user, which Memgraph Enterprise gives the built-in `admin` role, can). The spec must say `store: memgraph`; the same names are reserved as in the neo4j store. A graph in neither PostgreSQL store is looked for in Neo4j, then in Memgraph, when their URIs are set.
+
+**How access is written.** For each PostgreSQL role that reads some label, directly or by inheriting a reader, `apply` drops and creates one Memgraph user `go_<graph>__<role>` with a random password and grants it, directly:
+
+- `GRANT DATABASE db` and `GRANT MATCH`: the only clause privilege, so no `CREATE`, `SET`, `DELETE` or `MERGE`.
+- A label the role reads: `GRANT READ ON NODES CONTAINING LABELS :Label MATCHING EXACTLY`, and `READ {*}` on its properties. `MATCHING EXACTLY` leaves out a node that has any other label too.
+- An edge label the role reads: `GRANT READ ON EDGES OF TYPE :TYPE`, and `READ {*}` on its properties.
+- Only GRANT, never a global `*` rule. A node or edge that no rule matches is hidden by Memgraph's default deny, which is what hides `Label__closed` versions and the marker node.
+
+The login is granted `IMPERSONATE_USER` on those users. Role membership is resolved in PostgreSQL when `apply` runs, so after changing it run `apply --reapply`; `audit` lists users the spec no longer needs, or readers without a user (it does not compare individual privileges, whose `SHOW PRIVILEGES` rows were not verified; its probes find a privilege added by hand that shows a reader too much). Memgraph applies changed privileges to a connection only after it reconnects, so each apply's privileges are read on new connections.
+
+**Row ACLs are refused.** Memgraph's privileges name labels, edge types and property names, never a property's value, so a spec with `row_acl` on any label is refused for this store. Put rows with different readers under different labels instead.
+
+**Reads.** Memgraph ran a `CREATE` sent in a read session when it was not inside an explicit transaction (measured on 3.15.0). So every query runs inside an explicit read transaction that is always rolled back, where Memgraph refuses writes (`Accessor type READ and query type WRITE are misaligned`), and `CALL` is refused: a procedure may act outside the transaction, and whether Memgraph applies label privileges inside MAGE procedures is not verified.
+
+**Not yet in this store.** The same as the neo4j store: `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from`, metrics, the `sql`, `neighbors` and `paths` tools; and row ACLs.
+
+**Testing.** CI runs the Memgraph tests and the [memgraph demo](https://github.com/workdd/governed-ontology/tree/main/demos/memgraph) on Community (`memgraph/memgraph:3.15.0`, Business Source License): loading, history, read-only queries, refused procedure calls and the refusal to apply. The Enterprise tests run only with a licence key of your own: `GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE=... GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION=... uv run pytest tests/test_memgraph.py`.
+
 ## Commands
 
 | Command | What it does |
@@ -466,7 +511,7 @@ The Neo4j login needs to manage roles and users and to impersonate them (the bui
 | `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
-| `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges |
+| `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges, `--store memgraph` for the Memgraph ones |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version |

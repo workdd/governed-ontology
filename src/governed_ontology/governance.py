@@ -215,12 +215,12 @@ CREATE POLICY approval_read ON governed_ontology.ontology_approval FOR SELECT
                  WHERE v.graph = ontology_approval.graph AND v.version = ontology_approval.version));
 
 -- whether who may read label l of graph g under spec s: its table's SELECT privilege in the
--- PostgreSQL stores; in the neo4j store, which has no label tables, a reader of l whose privileges
--- who uses, as apply writes them into Neo4j
+-- PostgreSQL stores; in the neo4j and memgraph stores, which have no label tables, a reader of l
+-- whose privileges who uses, as apply writes them into the store
 CREATE OR REPLACE FUNCTION governed_ontology.reads_label(g text, s jsonb, l text, who name) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
   SELECT CASE
-    WHEN s->>'store' = 'neo4j' THEN EXISTS (
+    WHEN s->>'store' IN ('neo4j', 'memgraph') THEN EXISTS (
       SELECT 1 FROM jsonb_array_elements_text(coalesce(s->'labels'->l->'readers', '[]'::jsonb)) r(name)
       JOIN pg_roles pr ON pr.rolname = r.name WHERE pg_has_role(who, pr.oid, 'USAGE'))
     WHEN to_regclass(format('%I.%I', g, l)) IS NULL THEN false

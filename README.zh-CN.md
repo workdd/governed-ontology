@@ -21,7 +21,7 @@
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。在这一映射之上，它还保存标签的含义以及基于标签定义的业务术语：由 LLM 起草，与规格的其他部分一起审批；每个角色只能拿到自己可读标签的含义。类层次、公理等本体约束不在建模范围内。
 
-**图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。图谱也可以放在 Neo4j Enterprise 中：访问由 Neo4j 自身的权限强制执行，审批、加载记录和角色成员关系仍留在 PostgreSQL（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)）。Memgraph 在[路线图](https://github.com/workdd/governed-ontology/issues/61)中。
+**图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。图谱也可以放在 Neo4j Enterprise 中：访问由 Neo4j 自身的权限强制执行，审批、加载记录和角色成员关系仍留在 PostgreSQL（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)）。图谱也可以同样放在 Memgraph Enterprise 中，访问控制只到标签级别（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#memgraph-enterprise)）。
 
 | 存储 | 查询 | 访问由谁强制 | `as_of`、`known_at` |
 | --- | --- | --- | --- |
@@ -29,9 +29,11 @@
 | 普通 PostgreSQL | 只读 SQL、邻居、路径 | PostgreSQL 行级安全 | 支持 |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j 标签与属性权限 | 不支持：仅当前图谱 |
 | Neo4j Community | 不支持 | 无：Community 没有角色，无法隔离读者，`apply` 会拒绝 | |
+| Memgraph Enterprise 3.15 | Cypher，不含 `CALL` | Memgraph 标签与边类型权限，无行 ACL。本项目未实测（许可证）；`apply` 在使用前于你的实例上探测每个读者 | 不支持：仅当前图谱 |
+| Memgraph Community | 不支持 | 无：没有许可证密钥就没有权限和模拟用户，`apply` 会拒绝 | |
 | SQL Server 2022 图表 | 不支持 | 有行级安全，但读者可以通过自己 `WHERE` 子句中的错误读出被隐藏行的值（[调查结果](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)） | |
 
-Neo4j 支持以 Enterprise 为准：Neo4j Community Edition 不提供读者之间的角色隔离。
+Neo4j 和 Memgraph 支持以 Enterprise 为准：两者的 Community 版不提供读者之间的角色隔离。
 
 ## 为什么需要
 
@@ -98,7 +100,7 @@ governed-ontology audit --graph shopgraph                                       
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
 
-更多演示，均使用合成数据、一条 Docker 命令即可运行：普通 PostgreSQL 和 Neo4j Enterprise 上的商店，以及继承文档权限的分块。**[全部演示及运行方法](https://github.com/workdd/governed-ontology/tree/main/demos)**
+更多演示，均使用合成数据、一条 Docker 命令即可运行：普通 PostgreSQL、Neo4j Enterprise 和 Memgraph 上的商店，以及继承文档权限的分块。**[全部演示及运行方法](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## 与 NVIDIA Auto Ontology 的对比
 

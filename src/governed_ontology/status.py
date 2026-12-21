@@ -73,7 +73,7 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
     if pruned is not None:
         st.notes.append(f"versions that ended before {pruned.isoformat()} were pruned; earlier as_of queries miss them")
     if (row[4] or {}).get("recovered"):
-        st.notes.append("the last load was recorded afterwards from the neo4j store: it committed there "
+        st.notes.append("the last load was recorded afterwards from the graph store (neo4j or memgraph): it committed there "
                         "but not in the load log, so its counts are unknown")
     fallback = (row[4] or {}).get("valid_from_fallback")
     if fallback:

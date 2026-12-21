@@ -188,7 +188,7 @@ class Tools:
             raise ToolError("set_config and U& escapes are refused on a shared server: they could switch role")
 
     def store(self, connect_timeout: int | None = None) -> str:
-        """The store the graph lives in: age (Cypher), postgres (SQL) or neo4j. Unreachable without a database."""
+        """The store the graph lives in: age (Cypher), postgres (SQL), neo4j or memgraph. Unreachable without a database."""
         if self._store is None:
             with self._connect(connect_timeout=connect_timeout) as conn:
                 self._store = backend.for_connection(conn, self.graph).name
@@ -452,13 +452,16 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         intro = (f"Read the graph '{graph}', kept in plain PostgreSQL tables, as the database role this server "
                  "logs in with. Each label is a table in the graph's schema with id and properties (jsonb); "
                  "edge tables add start_id and end_id. _vertex and _edge hold every vertex and edge. ")
-    elif store == "neo4j":
-        intro = (f"Read the Neo4j graph '{graph}' as the database role this server logs in with. It holds the "
+    elif store in ("neo4j", "memgraph"):
+        product = {"neo4j": "Neo4j", "memgraph": "Memgraph"}[store]
+        intro = (f"Read the {product} graph '{graph}' as the database role this server logs in with. It holds the "
                  "current graph only: as_of and known_at are refused. ")
+        if store == "memgraph":
+            intro += "Procedure calls (CALL) are refused. "
     elif store is None:
         intro = (f"Read the graph '{graph}' as the database role this server logs in with. The database did not "
                  "answer when this server started, so the tools of every store are listed: query takes Cypher "
-                 "(Apache AGE, Neo4j), sql, neighbors and paths take the plain PostgreSQL store. A tool that does "
+                 "(Apache AGE, Neo4j, Memgraph), sql, neighbors and paths take the plain PostgreSQL store. A tool that does "
                  "not fit the graph's store says so. ")
     else:
         intro = f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
@@ -471,7 +474,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             "Rows the role may not see are filtered by the database, so an empty result can mean "
             "'not visible' as well as 'absent'. Start with labels to see what is readable and what it means, "
             "and terms for business terms and metrics defined on it. "
-            + ("" if store == "neo4j" else "Use as_of (ISO date) to read the graph as it was at that time.")
+            + ("" if store in ("neo4j", "memgraph") else "Use as_of (ISO date) to read the graph as it was at that time.")
         ),
     )
     read = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -535,14 +538,14 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             incomplete is true and some paths may be missing: set end_id or lower max_hops.
             """
             return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit, max_expanded)
-    if store == "neo4j":
+    if store in ("neo4j", "memgraph"):
         @tool()
         def query(cypher: str, columns: list[str] | None = None, max_rows: int = 200) -> dict[str, Any]:
             """Run a read-only Cypher query on the current graph, e.g. MATCH (c:Customers) RETURN c.name.
 
             columns names each RETURN item in order (default one column, "result").
-            This graph is in Neo4j and holds the current graph only: there is no as_of or known_at.
-            Write clauses are refused and the session is read-only.
+            This graph is in Neo4j or Memgraph and holds the current graph only: there is no as_of or known_at.
+            Write clauses are refused and the session is read-only. On Memgraph, CALL is refused.
             """
             return t.query(cypher, columns, None, max_rows)
     elif store != "postgres":  # age, or not known yet

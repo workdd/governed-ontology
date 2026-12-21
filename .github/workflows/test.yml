@@ -15,6 +15,7 @@ jobs:
       - run: docker pull apache/age:release_PG16_1.6.0
       - run: docker pull postgres:17-alpine  # the plain PostgreSQL store
       - run: docker pull neo4j:5.26-community  # the neo4j store; Enterprise is not run in CI (licence)
+      - run: docker pull memgraph/memgraph:3.15.0  # the memgraph store, Community; Enterprise needs a licence key
       - run: uv sync --all-extras
       - run: uv run pytest --cov=governed_ontology --cov-fail-under=80
   windows:
@@ -72,6 +73,10 @@ jobs:
         run: docker compose -f demos/postgres/compose.yaml up --abort-on-container-exit --exit-code-from demo
       - if: always()
         run: docker compose -f demos/postgres/compose.yaml down --volumes
+      - name: The memgraph-store demo passes in Docker (Community)
+        run: docker compose -f demos/memgraph/compose.yaml up --abort-on-container-exit --exit-code-from demo
+      - if: always()
+        run: docker compose -f demos/memgraph/compose.yaml down --volumes
   image:
     runs-on: ubuntu-latest
     services:

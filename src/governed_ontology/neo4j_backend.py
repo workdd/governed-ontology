@@ -78,20 +78,22 @@ def configured() -> bool:
 _drivers: dict[tuple[str, str], Any] = {}
 
 
-def _driver() -> Any:
-    uri = os.environ.get(ENV_URI)
+def _driver(store: str = "neo4j", env_uri: str = ENV_URI, env_user: str = ENV_USER,
+            env_password: str = ENV_PASSWORD, default_user: str = "neo4j") -> Any:
+    """A Bolt driver from the store's settings, one per URI and login."""
+    uri = os.environ.get(env_uri)
     if not uri:
-        raise BackendError(f"the neo4j store needs {ENV_URI} (and {ENV_USER}, {ENV_PASSWORD})")
+        raise BackendError(f"the {store} store needs {env_uri} (and {env_user}, {env_password})")
     try:
         import neo4j
     except ImportError as e:  # pragma: no cover - the extra is part of the dev install
-        raise BackendError("the neo4j store needs the neo4j driver: pip install 'governed-ontology[neo4j]'") from e
-    user = os.environ.get(ENV_USER, "neo4j")
+        raise BackendError(f"the {store} store needs the neo4j driver: pip install 'governed-ontology[neo4j]'") from e
+    user = os.environ.get(env_user, default_user)
     key = (uri, user)
     if key not in _drivers:
         # no server notifications: a load asks for every __closed label, which may not exist yet,
         # and each such warning would be logged
-        _drivers[key] = neo4j.GraphDatabase.driver(uri, auth=(user, os.environ.get(ENV_PASSWORD, "")),
+        _drivers[key] = neo4j.GraphDatabase.driver(uri, auth=(user, os.environ.get(env_password, "")),
                                                    notifications_min_severity="OFF")
     return _drivers[key]
 
@@ -194,7 +196,7 @@ def _norm(cmd: str) -> str:
 
 def render(spec: Spec, database: str = "neo4j") -> str:
     """What apply runs, for each reader as if it belonged to no other role."""
-    spec._validate_neo4j()
+    spec._validate_bolt()
     readers = sorted({r for l in spec.labels.values() for r in l.readers})
     out = [f"// governed_ontology privileges for graph {spec.graph}, ontology version {spec.version}",
            f"// Neo4j database {database}. apply resolves role membership in PostgreSQL: a role that",
@@ -314,10 +316,8 @@ class _Store:
         return _Writes(self, label, edge)
 
     def labels(self) -> list[tuple[str, bool]]:
-        names = [(r["label"], False) for r in self.tx.run("CALL db.labels() YIELD label RETURN label")]
-        names += [(r["t"], True) for r in self.tx.run(
-            "CALL db.relationshipTypes() YIELD relationshipType AS t RETURN t")]
-        return sorted((n, e) for n, e in names if not n.startswith("_") and not n.endswith(CLOSED))
+        return sorted((n, e) for n, e in self.b._label_names(self.tx).items()
+                      if not n.startswith("_") and not n.endswith(CLOSED))
 
 
 # ---------------------------------------------------------------- the backend
@@ -327,24 +327,33 @@ class Neo4jBackend:
     """Graph in Neo4j Enterprise, enforced by Neo4j privileges; governance in PostgreSQL (conn)."""
 
     name = "neo4j"
+    product = "Neo4j"
+    env_database = ENV_DATABASE
+    default_database = "neo4j"
+    system_database = "system"  # where users, roles and privileges are managed
+    community = COMMUNITY
 
     def __init__(self, conn: psycopg.Connection, driver: Any = None, database: str | None = None):
         self.conn = conn
         self._drv = driver
-        self.database = database or os.environ.get(ENV_DATABASE, "neo4j")
+        self.database = database or os.environ.get(self.env_database, self.default_database)
 
     # -- connections
 
     @property
     def driver(self) -> Any:
         if self._drv is None:
-            self._drv = _driver()
+            self._drv = self._new_driver()
         return self._drv
+
+    @staticmethod
+    def _new_driver() -> Any:
+        return _driver()
 
     @contextmanager
     def _session(self, *, user: str | None = None, read: bool = False, system: bool = False):
         import neo4j
-        cfg: dict[str, Any] = {"database": "system" if system else self.database}
+        cfg: dict[str, Any] = {"database": self.system_database if system else self.database}
         if read:
             cfg["default_access_mode"] = neo4j.READ_ACCESS
         if user is not None:
@@ -361,14 +370,29 @@ class Neo4jBackend:
 
     def _enterprise(self) -> None:
         if self.edition() != "enterprise":
-            raise BackendError(COMMUNITY)
+            raise BackendError(self.community)
 
-    @staticmethod
-    def _checked(spec: Spec) -> None:
-        """Only a spec that names the neo4j store was validated for it, and approved with it."""
-        if spec.store != "neo4j":
-            raise BackendError(f"graph {spec.graph} is in Neo4j: its spec must say store: neo4j")
-        spec._validate_neo4j()
+    def _checked(self, spec: Spec) -> None:
+        """Only a spec that names this store was validated for it, and approved with it."""
+        if spec.store != self.name:
+            raise BackendError(f"graph {spec.graph} is in {self.product}: its spec must say store: {self.name}")
+        spec._validate_bolt()
+
+    def _label_names(self, tx: Any) -> dict[str, bool]:
+        """Every node label (False) and relationship type (True) in the database."""
+        names = {r["label"]: False for r in tx.run("CALL db.labels() YIELD label RETURN label")}
+        names |= {r["t"]: True for r in tx.run("CALL db.relationshipTypes() YIELD relationshipType AS t RETURN t")}
+        return names
+
+    def _users(self) -> set[str]:
+        return {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
+
+    def _create_user(self, s: Any, name: str) -> None:
+        """A user nobody logs in as (random password): the service impersonates it."""
+        s.run(f"CREATE USER {bq(name)} SET PASSWORD $p CHANGE NOT REQUIRED", p=secrets.token_urlsafe(32)).consume()
+
+    def _drop_user(self, s: Any, name: str) -> None:
+        s.run(f"DROP USER {bq(name)} IF EXISTS").consume()
 
     def holds(self, graph: str) -> bool:
         """Whether the Neo4j database holds graph."""
@@ -387,12 +411,12 @@ class Neo4jBackend:
         rec = tx.run(f"MERGE (m:{MARKER} {{slot: 'graph'}}) ON CREATE SET m.graph = $g "
                      "RETURN m.graph AS g, m.last_as_of AS last", g=graph).single()
         if rec["g"] != graph:
-            raise ValueError(f"Neo4j database {self.database} already holds graph {rec['g']}; "
-                             f"set {ENV_DATABASE} to another database for {graph}")
+            raise ValueError(f"{self.product} database {self.database} already holds graph {rec['g']}; "
+                             f"set {self.env_database} to another database for {graph}")
         if as_of is not None:
             if rec["last"] is not None and as_of <= datetime.fromisoformat(rec["last"]):
                 raise ValueError(f"as_of {as_of.isoformat()} must be later than the last load {rec['last']} "
-                                 "(as recorded in Neo4j)")
+                                 f"(as recorded in {self.product})")
             tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t, m.last_version = $v",
                    t=as_of.isoformat(), v=version).consume()
 
@@ -416,7 +440,7 @@ class Neo4jBackend:
                 self.conn.execute(
                     "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) "
                     "VALUES (%s, %s, %s, %s::jsonb)",
-                    (graph, last, rec[0]["v"], json.dumps({"recovered": "committed in Neo4j but not recorded "
+                    (graph, last, rec[0]["v"], json.dumps({"recovered": f"committed in {self.product} but not recorded "
                                                            "in PostgreSQL; its counts are unknown"})))
 
     # -- who acts
@@ -442,7 +466,7 @@ class Neo4jBackend:
         if row and row[0]:
             return None
         if not IDENT.match(name):
-            raise PermissionDenied(f"role {name} reads nothing in the neo4j store")
+            raise PermissionDenied(f"role {name} reads nothing in the {self.name} store")
         return name
 
     def _roles(self, spec: Spec) -> dict[str, tuple[set[str], set[str]]]:
@@ -489,10 +513,6 @@ class Neo4jBackend:
 
     def _grant(self, spec: Spec) -> None:
         roles = self._roles(spec)
-        prefix = principal(spec.graph, "")
-        users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
-        existing = {r["role"] for r in self._run("SHOW ROLES YIELD role RETURN role", system=True)}
-        wanted = {principal(spec.graph, r) for r in roles}
         # Neo4j cannot replace several roles in one transaction. A new token goes on the marker first
         # and into PostgreSQL last, in the caller's transaction (apply's, with its apply_log row):
         # readers are refused until both agree, so a stopped or rolled-back apply leaves no mix of
@@ -501,6 +521,19 @@ class Neo4jBackend:
         with self._session() as s:
             s.execute_write(lambda tx: self._claim(tx, spec.graph))
         self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.grants = $t", g=spec.graph, t=token)
+        self._write_privileges(spec, roles)
+        self._verify_grants(spec, roles)
+        with self.conn.transaction():
+            self.conn.execute(GRANTS_TABLE)
+            self.conn.execute("INSERT INTO governed_ontology.neo4j_grants (graph, token) VALUES (%s, %s) "
+                              "ON CONFLICT (graph) DO UPDATE SET token = excluded.token", (spec.graph, token))
+
+    def _write_privileges(self, spec: Spec, roles: dict[str, tuple[set[str], set[str]]]) -> None:
+        """One Neo4j role and user per reader, from compile_role; drop the graph's others."""
+        prefix = principal(spec.graph, "")
+        users = self._users()
+        existing = {r["role"] for r in self._run("SHOW ROLES YIELD role RETURN role", system=True)}
+        wanted = {principal(spec.graph, r) for r in roles}
         with self._session(system=True) as s:
             for stale in sorted(u for u in users if u.startswith(prefix) and u not in wanted):
                 s.run(f"DROP USER {bq(stale)}").consume()
@@ -509,18 +542,15 @@ class Neo4jBackend:
             for role, (uses, member) in sorted(roles.items()):
                 n = bq(principal(spec.graph, role))
                 if principal(spec.graph, role) not in users:
-                    # nobody logs in as it: the service impersonates it
-                    s.run(f"CREATE USER {n} SET PASSWORD $p CHANGE NOT REQUIRED",
-                          p=secrets.token_urlsafe(32)).consume()
+                    self._create_user(s, principal(spec.graph, role))
                 s.run(f"DROP ROLE {n} IF EXISTS").consume()
                 s.run(f"CREATE ROLE {n}").consume()
                 s.run(f"GRANT ROLE {n} TO {n}").consume()
                 for cmd in compile_role(spec, self.database, role, uses, member):
                     s.run(cmd).consume()
-        with self.conn.transaction():
-            self.conn.execute(GRANTS_TABLE)
-            self.conn.execute("INSERT INTO governed_ontology.neo4j_grants (graph, token) VALUES (%s, %s) "
-                              "ON CONFLICT (graph) DO UPDATE SET token = excluded.token", (spec.graph, token))
+
+    def _verify_grants(self, spec: Spec, roles: dict[str, tuple[set[str], set[str]]]) -> None:
+        """Check the privileges just written before readers may use them; Neo4j's were measured (#162)."""
 
     def _unfinished_apply(self, graph: str) -> bool:
         """Whether the privileges in Neo4j are not the ones a committed grant wrote."""
@@ -567,7 +597,7 @@ class Neo4jBackend:
         if as_of is not None:
             now = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
             if as_of > now:
-                raise ValueError("the neo4j store shows the current graph only: as_of must not be in the future")
+                raise ValueError(f"the {self.name} store shows the current graph only: as_of must not be in the future")
         self._record_lost_load(spec.graph)
         return loader.load(self.conn, source, spec, as_of, ontology_version=ontology_version,
                            store=_Store(self, spec.graph, ontology_version))
@@ -581,7 +611,7 @@ class Neo4jBackend:
     def _records(self, cypher: str, columns: list[str] | None, *, role: str | None, as_of: str | None = None,
                  known_at: str | None = None, user: str | None = None, graph: str | None = None) -> list[tuple]:
         if as_of is not None or known_at is not None:
-            raise QueryError("as_of and known_at are not available on the neo4j store: it shows the current graph")
+            raise QueryError(f"as_of and known_at are not available on the {self.name} store: it shows the current graph")
         gate = None
         if user is None:
             acting = self._acting(role)
@@ -620,7 +650,7 @@ class Neo4jBackend:
         if self._graph_name is None:
             rows = self._run(f"MATCH (m:{MARKER}) RETURN m.graph AS g")
             if not rows:
-                raise BackendError(f"Neo4j database {self.database} holds no graph")
+                raise BackendError(f"{self.product} database {self.database} holds no graph")
             self._graph_name = rows[0]["g"]
         return self._graph_name
 
@@ -661,7 +691,7 @@ class Neo4jBackend:
         return out
 
     def snapshot(self, spec: Spec, at: datetime, target: str) -> Spec:
-        raise BackendError("snapshot is not available on the neo4j store yet")
+        raise BackendError(f"snapshot is not available on the {self.name} store yet")
 
     # -- audit
 
@@ -677,11 +707,14 @@ class Neo4jBackend:
                 yield r["id"], r["s"], r["e"], _decode(r["p"])
         return vertex_rows, edge_rows
 
+    # more probes that must reach exactly what var_length does: ends of visible paths of 1 to 3 hops
+    _paths_probes: dict[str, str] = {}
+
     def _probe_user(self, spec: Spec, label_role: str, user: str, vertices: dict[str, set], edges: set,
                     edge_list: list[tuple[str, str, str]]) -> list[ProbeResult]:
         queries = {f"label:{l.name}": f"MATCH (n:{bq(l.name)}) RETURN elementId(n)" for l in spec.vertices()}
         queries |= {"any_vertex": "MATCH (n) RETURN elementId(n)", "any_edge": "MATCH ()-[e]->() RETURN elementId(e)",
-                    "var_length": "MATCH ()-[*1..3]->(m) RETURN DISTINCT elementId(m)"}
+                    "var_length": "MATCH ()-[*1..3]->(m) RETURN DISTINCT elementId(m)"} | self._paths_probes
         all_v = set().union(*vertices.values()) if vertices else set()
         adj: dict[str, set[str]] = {}
         for gid, s, e in edge_list:
@@ -693,7 +726,8 @@ class Neo4jBackend:
             frontier = {n for v in frontier for n in adj.get(v, ())}
             reach |= frontier
         want = {f"label:{n}": ids for n, ids in vertices.items()} | {
-            "any_vertex": all_v, "any_edge": edges, "var_length": reach & all_v}
+            "any_vertex": all_v, "any_edge": edges, "var_length": reach & all_v} | {
+            p: reach & all_v for p in self._paths_probes}
         out = []
         for probe, q in queries.items():
             res = ProbeResult(label_role, probe)
@@ -719,12 +753,12 @@ class Neo4jBackend:
 
     def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
         if as_of is not None:
-            raise BackendError("audit --as-of is not available on the neo4j store: it shows the current graph")
+            raise BackendError(f"audit --as-of is not available on the {self.name} store: it shows the current graph")
         self._enterprise()
         at = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
         vertex_rows, edge_rows = self._rows(spec)
         edge_list = [(gid, s, e) for l in spec.edges() for gid, s, e, _ in edge_rows(l.name)]
-        users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
+        users = self._users()
         results: list[ProbeResult] = []
         for role in roles:
             if self.conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (role,)).fetchone() is None:
@@ -736,7 +770,7 @@ class Neo4jBackend:
                                                       vertex_rows, edge_rows, unknown)
             if user not in users:
                 results.append(ProbeResult(role, "all", denied=True,
-                                           note="no Neo4j user for this role: it reads nothing (apply again?)"))
+                                           note=f"no {self.product} user for this role: it reads nothing (apply again?)"))
                 continue
             for res in self._probe_user(spec, role, user, vertices, edges, edge_list):
                 res.unverifiable = len(res.leaked & unknown)
@@ -750,16 +784,17 @@ class Neo4jBackend:
 
     def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
         if as_of is not None:
-            raise BackendError("audit --as-of is not available on the neo4j store: it shows the current graph")
+            raise BackendError(f"audit --as-of is not available on the {self.name} store: it shows the current graph")
         self._enterprise()
         user = principal(spec.graph, f"audit_{uuid.uuid4().hex[:8]}")
-        self._run(f"CREATE USER {bq(user)} SET PASSWORD $p CHANGE NOT REQUIRED", system=True,
-                  p=secrets.token_urlsafe(32))
+        with self._session(system=True) as s:
+            self._create_user(s, user)
         try:
             empty = {l.name: set() for l in spec.vertices()}
             results = self._probe_user(spec, NO_GRANT, user, empty, set(), [])
         finally:
-            self._run(f"DROP USER {bq(user)} IF EXISTS", system=True)
+            with self._session(system=True) as s:
+                self._drop_user(s, user)
         for r in results:
             if r.denied:  # PUBLIC without ACCESS on the database: it sees nothing, which is right
                 r.denied, r.note = False, ""

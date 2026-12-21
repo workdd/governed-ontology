@@ -1,7 +1,7 @@
 # Demos
 
 Each demo starts from an empty database, loads a small synthetic dataset, and shows what each role
-can read. All data is made up. The postgres and neo4j demos check every answer themselves, so a run
+can read. All data is made up. The postgres, neo4j and memgraph demos check every answer themselves, so a run
 that finishes is one where every role saw exactly what the spec allows. The shop and notes demos write
 their scenarios for the dashboard; their answers are checked by `check_demo.py`, which CI runs
 (`uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json`).
@@ -12,17 +12,18 @@ their scenarios for the dashboard; their answers are checked by `check_demo.py`,
 | [notes](notes) | Retrieval chunks take the access of the document they came from (`row_acl: {from: EDGE}`): once a document is shared, its chunks follow from that time on | Apache AGE | `demos/notes/demo.sh`: needs PostgreSQL with AGE, `psql`, and `governed-ontology` or `uv` on your machine (see below) | yes |
 | [postgres](postgres) | The same shop on plain PostgreSQL, no extension: the graph is ordinary tables under row-level security, and readers ask in SQL, now and in the past | PostgreSQL | `docker compose -f demos/postgres/compose.yaml up --abort-on-container-exit` | yes |
 | [neo4j](neo4j) | The same shop in Neo4j Enterprise: `apply` writes Neo4j roles and privileges, each role gets only its rows, history and writes stay out of reach, and `audit` finds no leak | Neo4j 5.26 Enterprise | `NEO4J_ACCEPT_LICENSE_AGREEMENT=eval docker compose -f demos/neo4j/compose.yaml up --abort-on-container-exit` | no (licence) |
+| [memgraph](memgraph) | The same shop in Memgraph Community: history moved aside, writes and procedure calls refused, `apply` refused for lack of privileges, and the privileges it would write on Enterprise | Memgraph 3.15 Community | `docker compose -f demos/memgraph/compose.yaml up --abort-on-container-exit --exit-code-from demo` | yes |
 
 ## The shop
 
-The shop, postgres and neo4j demos use [shop/source.sql](shop/source.sql) and [shop/ontology.yaml](shop/ontology.yaml):
+The shop, postgres, neo4j and memgraph demos use [shop/source.sql](shop/source.sql) and [shop/ontology.yaml](shop/ontology.yaml):
 three customers in two regions, three orders, two payments, products and reviews, and the roles
 `sales`, `finance`, `support`, `region_north` and `region_south`. `sales_north` and `sales_south`
 are sales people of one region each. A customer is visible only to the region it is in, Payments
 only to finance, Orders to sales and finance.
 
-The postgres and neo4j demos use the same spec with `store:` set and `policy.vle_roles` (AGE only)
-removed: [shop/for_store.py](shop/for_store.py) prints it.
+The postgres, neo4j and memgraph demos use the same spec with `store:` set and `policy.vle_roles` (AGE only)
+removed (memgraph also drops the row ACL, which Memgraph's privileges cannot express): [shop/for_store.py](shop/for_store.py) prints it.
 
 ## Running a demo on your own servers
 

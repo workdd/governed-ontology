@@ -212,8 +212,8 @@ def _evaluate(conn: psycopg.Connection, graph: str, m: Metric, rules: dict[str, 
     if (since or until) and not m.time_field:
         raise MetricError(f"metric {key} has no time_field; since and until need one")
     b = backend.for_connection(conn, graph)
-    if b.name == "neo4j":
-        raise MetricError("metrics are not available on the neo4j store yet")
+    if b.name in ("neo4j", "memgraph"):
+        raise MetricError(f"metrics are not available on the {b.name} store yet")
     g = qi(graph)
     # the metric's label is n; each label reached along via is v1, v2, ... through edges e1, e2, ...
     alias, joins, here = {m.label: "n"}, [], "n"

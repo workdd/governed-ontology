@@ -407,7 +407,7 @@ def policy_cmd() -> None:
 
 @policy_cmd.command()
 @click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
-@click.option("--store", type=click.Choice(["age", "postgres", "neo4j"]),
+@click.option("--store", type=click.Choice(["age", "postgres", "neo4j", "memgraph"]),
               help="Graph store to render for. Default: the spec's store, else age.")
 def render(spec_file: str, store: str | None) -> None:
     """Print the policy SQL for a spec without applying it."""
@@ -445,8 +445,9 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
 
 
 def _not_on_neo4j(conn, graph: str, what: str) -> None:
-    if backend.for_connection(conn, graph).name == "neo4j":
-        raise click.ClickException(f"{what} is not available on the neo4j store yet")
+    name = backend.for_connection(conn, graph).name
+    if name in ("neo4j", "memgraph"):
+        raise click.ClickException(f"{what} is not available on the {name} store yet")
 
 
 def _check_source_schema(spec: Spec, tables) -> None:
@@ -469,7 +470,8 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
     """
     from .sqltext import qi
     lost, gained = introspect.source_access_changes(spec, tables)
-    if lost and backend.for_spec(conn, spec).name == "neo4j":
+    store = backend.for_spec(conn, spec) if lost else None
+    if store is not None and store.name in ("neo4j", "memgraph"):
         with conn.transaction():
             # under apply's lock, from the applied spec as it is now, not the one this load read
             # (or a --spec file): the privileges in Neo4j are written from the applied version only
@@ -486,7 +488,7 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
                     narrowed.labels[name].readers = [r for r in narrowed.labels[name].readers if r not in roles]
                 backend.for_spec(conn, applied).grant(narrowed)
         for name, roles in sorted(lost.items()):  # labels of the applied spec, which --spec may lack
-            click.echo(f"revoked {name} from {sorted(roles)} in Neo4j: they lost SELECT on "
+            click.echo(f"revoked {name} from {sorted(roles)} in {store.product}: they lost SELECT on "
                        f"{applied.qualified(applied.labels[name].table)} in the source. Propose a version without them "
                        "to record it.", err=True)
         lost = {}
@@ -700,8 +702,8 @@ def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str
     proposed = Spec.load(spec_file)
     if proposed.graph != graph:
         raise click.UsageError(f"{spec_file} is for graph {proposed.graph}, not {graph}")
-    if proposed.store == "neo4j":
-        raise click.ClickException("simulate is not available on the neo4j store yet")
+    if proposed.store in ("neo4j", "memgraph"):
+        raise click.ClickException(f"simulate is not available on the {proposed.store} store yet")
     with db.connect(dsn) as conn, db.connect(source) as src:
         try:
             approved = governance.applied_spec(conn, graph)

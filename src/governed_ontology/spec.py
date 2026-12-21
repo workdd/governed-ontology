@@ -385,7 +385,7 @@ class Spec:
     vle_roles: list[str] = field(default_factory=list)
     naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
     exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
-    store: str | None = None  # "age", "postgres" or "neo4j"; None: the graph's own, else AGE when installed
+    store: str | None = None  # "age", "postgres", "neo4j" or "memgraph"; None: the graph's own, else AGE when installed
     terms: dict[str, Term] = field(default_factory=dict)
     rules: dict[str, Rule] = field(default_factory=dict)
     metrics: dict[str, Metric] = field(default_factory=dict)
@@ -502,29 +502,35 @@ class Spec:
             roles |= set(l.readers)
         return roles
 
-    def _validate_neo4j(self) -> None:
-        """What the neo4j store cannot enforce or would confuse with its own names."""
+    def _validate_bolt(self) -> None:
+        """What the neo4j and memgraph stores cannot enforce or would confuse with their own names."""
+        store = self.store or "neo4j"
+        product = {"neo4j": "Neo4j", "memgraph": "Memgraph"}[store]
         if self.vle_roles:
-            raise SpecError("policy.vle_roles applies to Apache AGE only: Neo4j enforces its privileges on "
+            raise SpecError(f"policy.vle_roles applies to Apache AGE only: {product} enforces its privileges on "
                             "variable-length paths too; remove it")
         if "__" in self.graph or self.graph.endswith("_"):
             # go_<graph>__ must be a prefix of no other graph's names: shop_ with role sales and shop with
             # role _sales would both be go_shop___sales
-            raise SpecError(f"graph name {self.graph!r}: the neo4j store names its roles go_<graph>__<role>, "
+            raise SpecError(f"graph name {self.graph!r}: the {store} store names its roles go_<graph>__<role>, "
                             "so a graph name may not contain __ or end in _")
         for name, l in self.labels.items():
             if "_json" in l.properties:
-                raise SpecError(f"label {name}: the property name _json is reserved in the neo4j store")
+                raise SpecError(f"label {name}: the property name _json is reserved in the {store} store")
             if name.startswith("_") or name.endswith("__closed"):
                 raise SpecError(f"label {name}: names starting with _ or ending in __closed are reserved "
-                                "in the neo4j store")
+                                f"in the {store} store")
+            if store == "memgraph" and l.row_acl:
+                # Memgraph's privileges name labels, edge types and properties, never a property's value
+                raise SpecError(f"label {name}: a row ACL needs privileges on a property's value, which Memgraph "
+                                "does not have; split the rows into labels with their own readers")
             if l.is_edge and l.row_acl:
                 raise SpecError(f"edge {name}: a row ACL on an edge needs relationship property privileges, "
                                 "which Neo4j 5.26 does not have; edges already hide with either end")
             if l.renamed_from:
-                # a rename commits in Neo4j before apply_log does: a stopped apply would leave rows moved
-                # under the old version's privileges and loads
-                raise SpecError(f"label {name}: renamed_from is not available on the neo4j store yet; "
+                # a rename commits in the graph store before apply_log does: a stopped apply would leave
+                # rows moved under the old version's privileges and loads
+                raise SpecError(f"label {name}: renamed_from is not available on the {store} store yet; "
                                 "add the label under its new name instead")
 
     def validate(self) -> None:
@@ -533,10 +539,10 @@ class Spec:
             raise SpecError(f"graph name {self.graph!r} must be an identifier of 3+ characters")
         if self.min_approvals < 1:
             raise SpecError("governance.min_approvals must be >= 1")
-        if self.store not in (None, "age", "postgres", "neo4j"):
-            raise SpecError(f"store must be age, postgres or neo4j, not {self.store!r}")
-        if self.store == "neo4j":
-            self._validate_neo4j()
+        if self.store not in (None, "age", "postgres", "neo4j", "memgraph"):
+            raise SpecError(f"store must be age, postgres, neo4j or memgraph, not {self.store!r}")
+        if self.store in ("neo4j", "memgraph"):
+            self._validate_bolt()
         if self.store == "postgres":
             if self.vle_roles:
                 raise SpecError("policy.vle_roles applies to Apache AGE only: the postgres store has no "
