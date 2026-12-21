@@ -11,12 +11,28 @@ from __future__ import annotations
 
 import copy
 import json
-from typing import Protocol
+import re
+from typing import Any, Protocol
 
 from .infer import column_samples
 from .introspect import Table
 from .judge import DEFAULT_MODEL, NAMING_MAX_TABLES, NO_CREDENTIALS, LLMCallError, _sdk, catalog_entry
-from .spec import IDENT, Label, Meaning, Spec, SpecError, Term, meaning_may_name, mentioned_labels
+from .spec import (
+    AGGREGATES,
+    DERIVED_OPS,
+    IDENT,
+    OPERATORS,
+    TIME_GRAINS,
+    Label,
+    Meaning,
+    Metric,
+    Rule,
+    Spec,
+    SpecError,
+    Term,
+    meaning_may_name,
+    mentioned_labels,
+)
 
 BATCH_TABLES = 30
 TERMS_MAX_LABELS = NAMING_MAX_TABLES
@@ -30,6 +46,9 @@ class Describer(Protocol):
                samples: dict[str, dict[str, list[str]]] | None) -> dict[str, dict]: ...
 
     def terms(self, spec: Spec, existing: list[str], labels: list[str] | None = None) -> list[dict]: ...
+
+    # optional: def definitions(self, spec, existing, labels=None) -> {"rules": [...], "metrics": [...],
+    #                                                                 "derived": [...]}, as DEFINITIONS_SCHEMA
 
 
 # ---- filling a spec ---------------------------------------------------
@@ -165,9 +184,85 @@ def fill_meaning(spec: Spec, tables: dict[str, Table], describer: Describer, con
         if more:
             notes.append(f"describe: term {key} also needs {more}: its text names them")
 
+    # 4. rules and metrics, each kept only when the spec still validates with it
+    if hasattr(describer, "definitions"):
+        _draft_definitions(work, describer, groups, notes)
+
     work.validate()
-    spec.labels, spec.terms = work.labels, work.terms
+    spec.labels, spec.terms, spec.rules, spec.metrics = work.labels, work.terms, work.rules, work.metrics
     return notes
+
+
+def _value(kind: str, text: str) -> Any:
+    """A drafted rule value, typed by its kind."""
+    def number(t: str) -> int | float:
+        t = t.strip()
+        return int(t) if re.fullmatch(r"-?\d+", t) else float(t)
+    if kind == "none":
+        return None
+    if kind == "number":
+        return number(text)
+    if kind == "boolean":
+        return text.strip().lower() == "true"
+    if kind in ("text_list", "number_list"):
+        items = [x.strip() for x in text.split(",") if x.strip()]
+        return [number(x) for x in items] if kind == "number_list" else items
+    return text
+
+
+def _draft_rule(d: dict) -> dict:
+    out = {"label": d.get("label")}
+    if d.get("field"):
+        out |= {"field": d["field"], "operator": d.get("operator")}
+        value = _value(str(d.get("value_kind") or "text"), str(d.get("value") or ""))
+        if value is not None:
+            out["value"] = value
+    if d.get("all"):
+        out["all"] = list(d["all"])
+    if d.get("description"):
+        out["description"] = d["description"]
+    return out
+
+
+def _draft_metric(d: dict) -> dict:
+    out = {k: d[k] for k in ("label", "aggregate", "field", "time_field", "time_grain", "unit_field", "description")
+           if d.get(k)}
+    for k in ("via", "group_by"):
+        if d.get(k):
+            out[k] = list(d[k])
+    rules = list(d.get("filter_rules") or [])
+    if rules:
+        out["filter_rule"] = rules[0] if len(rules) == 1 else rules
+    return out
+
+
+def _draft_definitions(work: Spec, describer, groups: list, notes: list[str]) -> None:
+    existing = sorted(work.rules) + sorted(work.metrics)
+    drafts: dict[str, list[dict]] = {"rules": [], "metrics": [], "derived": []}
+    for g in groups:
+        got = describer.definitions(work, existing, g)
+        for k in drafts:
+            drafts[k] += list(got.get(k) or [])
+    plan = [("rules", Rule, _draft_rule, work.rules), ("metrics", Metric, _draft_metric, work.metrics),
+            ("derived", Metric, lambda d: {"derived": {"op": d.get("op"), "of": list(d.get("of") or [])}}
+             | ({"description": d["description"]} if d.get("description") else {}), work.metrics)]
+    for kind, cls_, shape, into in plan:
+        for d in drafts[kind]:
+            key = str(d.get("key") or "")
+            if not IDENT.match(key):
+                notes.append(f"describe: {kind[:-1]} {key!r} is not an identifier, ignored")
+                continue
+            if key in work.rules or key in work.metrics:
+                notes.append(f"describe: {key} repeats an existing rule or metric, ignored")
+                continue
+            try:
+                item = cls_.from_dict(key, shape(d))
+                item.by = describer.name
+                into[key] = item
+                work._validate_definitions()
+            except (SpecError, ValueError) as e:
+                into.pop(key, None)
+                notes.append(f"describe: {key} left out: {e}")
 
 
 # ---- the LLM ----------------------------------------------------------
@@ -221,6 +316,69 @@ TERMS_SYSTEM = (
     "label named is added to labels, and the term is then shown only to roles that can read all of them. "
     "Propose only terms the labels support; do not repeat the existing terms. Return an empty list if none fit."
 )
+
+DEFINITIONS_SYSTEM = (
+    "You propose governed business rules and metrics for a graph, so that agents compute numbers the same "
+    "agreed way. Write label and via with the label names exactly as listed (such as Orders), never a display name. "
+    "A rule is one condition on one label: a property, an operator and a value, or all of other "
+    "rules on the same label. A metric is one aggregate over one label (count needs no field; count_distinct, "
+    "sum, avg, min and max name a numeric property), optionally filtered by rules, grouped by properties, cut "
+    "into periods of a date property (time_field with time_grain), and joined along edges listed in via (at "
+    "most 3, starting at the metric's label) so that rules and group_by entries written Label.property can use "
+    "the labels reached. When a property holds a unit such as a currency, set unit_field to it and put it in "
+    "group_by. A derived metric is the ratio or difference of two metrics that group the same way, or the "
+    "change or growth of one metric with a time_grain from one period to the next. Use only properties and "
+    "edges listed; keep descriptions to the labels used. Propose a few that matter most to the business; do "
+    "not repeat existing keys. Return empty lists if none fit."
+)
+
+_STR = {"type": "string"}
+_LIST = {"type": "array", "items": {"type": "string"}}
+
+
+def definitions_schema(spec: Spec, labels: list[str] | None = None) -> dict:
+    """The answer's shape, with label and edge names limited to the labels shown."""
+    shown = labels or list(spec.labels)
+    vertices = [n for n in shown if not spec.labels[n].is_edge] or [n for n in shown]
+    edges = [n for n in shown if spec.labels[n].is_edge]
+    label = {"enum": vertices, "description": "the name of the graph label it is on, exactly as listed"}
+    prop = {"type": "string", "description": "a property name of that label exactly as listed, or empty"}
+    via = {"type": "array", "items": {"enum": edges} if edges else _STR,
+           "description": "edge label names to follow from the label, in order; empty for none"}
+    group = {"type": "array", "items": _STR,
+             "description": "property names of the label, or Label.property for a label reached through via"}
+    key = {"type": "string", "description": "a new lowercase identifier such as paid_orders"}
+    return {
+        "type": "object",
+        "properties": {
+            "rules": {"type": "array", "items": {"type": "object", "properties": {
+                "key": key, "label": label, "field": prop,
+                "operator": {"enum": ["", *OPERATORS], "description": "empty only when all is used"},
+                "value_kind": {"enum": ["none", "text", "number", "boolean", "text_list", "number_list"],
+                               "description": "none for is_null and not_null; a list kind for in and not_in"},
+                "value": {"type": "string", "description": "the value; list items separated by commas"},
+                "all": {"type": "array", "items": _STR, "description": "keys of other rules on the same label"},
+                "description": _STR},
+                "required": ["key", "label", "field", "operator", "value_kind", "value", "all", "description"],
+                "additionalProperties": False}},
+            "metrics": {"type": "array", "items": {"type": "object", "properties": {
+                "key": key, "label": label, "aggregate": {"enum": list(AGGREGATES)}, "field": prop,
+                "filter_rules": {"type": "array", "items": _STR, "description": "keys of rules to apply"},
+                "via": via, "group_by": group, "time_field": prop,
+                "time_grain": {"enum": ["", *TIME_GRAINS]}, "unit_field": prop, "description": _STR},
+                "required": ["key", "label", "aggregate", "field", "filter_rules", "via", "group_by",
+                             "time_field", "time_grain", "unit_field", "description"],
+                "additionalProperties": False}},
+            "derived": {"type": "array", "items": {"type": "object", "properties": {
+                "key": key, "op": {"enum": list(DERIVED_OPS)},
+                "of": {"type": "array", "items": _STR, "description": "keys of the metrics it combines"},
+                "description": _STR},
+                "required": ["key", "op", "of", "description"], "additionalProperties": False}},
+        },
+        "required": ["rules", "metrics", "derived"],
+        "additionalProperties": False,
+    }
+
 
 TERMS_SCHEMA = {
     "type": "object",
@@ -301,6 +459,14 @@ def terms_prompt(spec: Spec, existing: list[str], labels: list[str] | None) -> s
     return "\n\n".join(parts)
 
 
+def definitions_prompt(spec: Spec, existing: list[str], labels: list[str] | None) -> str:
+    chosen = [spec.labels[n] for n in labels] if labels else list(spec.labels.values())
+    parts = ["Labels:\n" + "\n".join(_label_line(l) for l in chosen)]
+    if existing:
+        parts.append("Existing rules and metrics (do not repeat):\n" + "\n".join(f"- {e}" for e in existing))
+    return "\n\n".join(parts)
+
+
 class ClaudeDescriber:
     """Describe labels and propose terms with Claude. A failed call raises."""
 
@@ -353,6 +519,13 @@ class ClaudeDescriber:
                     for a in data["labels"]}
         except (KeyError, TypeError) as e:
             raise RuntimeError("unreadable answer") from e
+
+    def definitions(self, spec: Spec, existing: list[str], labels: list[str] | None = None) -> dict[str, list]:
+        data = self._ask(DEFINITIONS_SYSTEM, definitions_prompt(spec, existing, labels),
+                         definitions_schema(spec, labels))
+        if not isinstance(data, dict) or any(not isinstance(data.get(k), list) for k in ("rules", "metrics", "derived")):
+            raise RuntimeError("unreadable answer")
+        return data
 
     def terms(self, spec: Spec, existing: list[str], labels: list[str] | None = None) -> list[dict]:
         data = self._ask(TERMS_SYSTEM, terms_prompt(spec, existing, labels), TERMS_SCHEMA)

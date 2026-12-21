@@ -331,6 +331,7 @@ metrics:
     derived: {op: growth, of: [monthly_paid]}               # change, growth: one metric with time_grain
 ```
 
+- **Drafted by `init`**: with Claude (the default), `init` and `quickstart` also draft rules, metrics and derived metrics after the terms. Each draft is kept only when the spec still validates with it, and every one left out is named in a note with the reason. Kept drafts carry `by: llm:<model>` and go through review and approval like any other change; with `--from-spec`, existing rules and metrics are kept and not drafted again. On the shop example with `claude-sonnet-5-5`, one run drafted 2 rules and 10 metrics (one along an edge, three derived), all of which validated, and each of the 18 metric and role pairs computed without error: finance saw 6 metrics, sales 8, support 4.
 - **Checked before approval**: labels and properties exist, operators and values fit (`in` takes a non-empty list, `is_null` no value), a rule's `all` and a metric's `filter_rule` stay on the same label, no cycles, `sum`/`avg`/`min`/`max` name a field, and `unit_field` is grouped. A description may not name another label.
 - **Versioned**: `diff` lists added, removed and changed rules and metrics; they are part of the spec digest that approvers approve, so rollback restores them too. `impact` follows a column into the rules and metrics that read it.
 - **Who sees what**: the MCP tool `definitions` lists a rule or metric only to roles that can read its label, through a database function as `terms` is.
