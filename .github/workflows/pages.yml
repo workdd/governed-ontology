@@ -1,16 +1,19 @@
-# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard.
+# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard,
+# with the posts in docs/blog. Pull requests that touch these build the site without deploying it.
 name: demo-pages
 on:
   push:
     branches: [main]
-    paths: ["src/governed_ontology/**", "demos/shop/**", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", ".github/workflows/pages.yml"]
+  pull_request:
+    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}  # a pull request's build never cancels a deploy from main
   cancel-in-progress: true
 jobs:
   build:
@@ -33,11 +36,13 @@ jobs:
       - run: sleep 3 && demos/shop/demo.sh
       - run: uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
       - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site
+      - run: uv run python docs/blog/build.py site
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
   deploy:
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
