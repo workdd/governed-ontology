@@ -426,12 +426,13 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
     notnull = " AND ".join(f"{qi(col)} IS NOT NULL" + (f" AND {qi(col)}::text ~ '[^[:space:]]'"
                                                         if string(c.child, col) else "") for col in c.columns)
     cond = " AND ".join(match(i, col, k) for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
+    # EXISTS in a WHERE clause is a semi-join, which the planner can hash when the key has no index (a key found
+    # in the data); inside count(*) FILTER it ran once per value, scanning the parent table each time
     row = conn.execute(
         f"""
-        WITH s AS (SELECT DISTINCT {sel} FROM {_from(schema, tables, c.child)} WHERE {notnull} LIMIT %s)
-        SELECT count(*),
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {_from(schema, tables, c.parent)} p WHERE {cond}))
-        FROM s
+        WITH s AS MATERIALIZED (SELECT DISTINCT {sel} FROM {_from(schema, tables, c.child)} WHERE {notnull} LIMIT %s)
+        SELECT (SELECT count(*) FROM s),
+               (SELECT count(*) FROM s WHERE EXISTS (SELECT 1 FROM {_from(schema, tables, c.parent)} p WHERE {cond}))
         """,
         (sample,),
     ).fetchone()
@@ -457,6 +458,7 @@ def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5,
     return column_samples(conn, s, rel, c.column, n)
 
 
+NOT_CHECKED = "needs a judge (--llm); values not checked"
 SAME_ROW_MAX = 0.5  # a self-reference that equals its own row's key at least this often is a copy of the key
 
 
@@ -503,6 +505,11 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
         parent = tables.get(c.parent)
         c.target_key_from_data = bool(parent) and bool(set(c.parent_columns) & parent.data_key_columns)
         if c.reason.startswith("proposal rejected"):
+            continue
+        if c.method == "value_only" and opts.judge is None:
+            # only a judge can accept it, so its values are not read: on keyless or large tables this check was
+            # most of the run, for candidates that were all rejected
+            c.reason = NOT_CHECKED
             continue
         try:
             with conn.transaction():  # a savepoint: one failed query must not end the run

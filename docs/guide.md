@@ -38,8 +38,7 @@ governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.
 ```
 infer: naming (llm:claude-opus-5-5): patterns=['{table}_{key}'] prefixes=[] aliases=2
 infer: reviews.product_id -> products.id [name_rule, inclusion 100% of 2] accepted
-infer: reviews.written_by -> customers.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
-infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] rejected (needs a judge (--llm))
+infer: 19 name-less candidate(s) not checked: only a judge (--llm) can accept them
 infer: 1 relation(s) added: REVIEWS_PRODUCT
 ```
 
@@ -208,7 +207,7 @@ Start with `--llm-naming`. Add `--llm-propose` when the schema has references th
 - **Measured:** on the BIRD dev databases, naming through Claude Code found 68 relations against 69 through the proxy, and all 68 are among the proxy's. The judge found the same 69 as the proxy, and all 369 calls succeeded ([benchmark](../bench/README.md)).
 - **Scope:** it is meant for your own local work and evaluation. For anything shared or automated, use the SDK with an API key.
 
-`--infer` alone has no naming and no judge, so it adds nothing; it reports the name-less candidates it would have to judge.
+`--infer` alone has no naming and no judge, so it adds nothing. Without a judge, name-less candidates are counted but their values are not read, since nothing could accept them: on sources with many columns or with keys that have no index, that check used to take most of the run.
 
 Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.
 
