@@ -23,6 +23,12 @@ if ! command -v governed-ontology >/dev/null; then
   py=(uv run --project "$here/../.." python)
 fi
 sql() { psql -qAtX -v ON_ERROR_STOP=1 "$ONTOLOGY_DSN" "$@"; }
+# the same DSN as the reviewer role, for a URI with or without parameters, or a key=value string
+case "$ONTOLOGY_DSN" in
+  postgres://*|postgresql://*) case "$ONTOLOGY_DSN" in *\?*) sep='&' ;; *) sep='?' ;; esac
+                               as_reviewer="$ONTOLOGY_DSN${sep}options=-c%20role%3Dreviewer" ;;
+  *) as_reviewer="$ONTOLOGY_DSN options='-c role=reviewer'" ;;
+esac
 
 # ask ROLE AS_OF KNOWN_AT SELECT: the rows ROLE gets, one per line, columns joined by |
 # ('' for AS_OF or KNOWN_AT means now). A refused read prints "denied".
@@ -64,7 +70,7 @@ trap 'rm -f "$spec"' EXIT
 echo "== propose the shop with store: postgres, approve as reviewer, apply"
 "${go[@]}" ontology install
 "${go[@]}" ontology propose "$spec"
-"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
+"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$as_reviewer"
 "${go[@]}" apply --graph shopgraph --indexes
 
 echo "== load 2026-01-01; Cyd moves north -> south, load 2026-02-01; order 101 cancelled, load 2026-03-01"

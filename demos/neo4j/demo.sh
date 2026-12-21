@@ -29,6 +29,12 @@ if ! command -v governed-ontology >/dev/null; then
   py=(uv run --project "$here/../.." --extra neo4j python)
 fi
 sql() { psql -qAtX -v ON_ERROR_STOP=1 "$ONTOLOGY_DSN" "$@"; }
+# the same DSN as the reviewer role, for a URI with or without parameters, or a key=value string
+case "$ONTOLOGY_DSN" in
+  postgres://*|postgresql://*) case "$ONTOLOGY_DSN" in *\?*) sep='&' ;; *) sep='?' ;; esac
+                               as_reviewer="$ONTOLOGY_DSN${sep}options=-c%20role%3Dreviewer" ;;
+  *) as_reviewer="$ONTOLOGY_DSN options='-c role=reviewer'" ;;
+esac
 # show TITLE ROLE CYPHER EXPECTED [ask.py options]: print the answer and stop if it is not EXPECTED
 show() {
   local title=$1 role=$2 cypher=$3 want=$4 got
@@ -61,7 +67,7 @@ trap 'rm -f "$spec"' EXIT
 echo "== propose the shop with store: neo4j, approve as reviewer, apply (writes Neo4j roles and privileges)"
 "${go[@]}" ontology install
 "${go[@]}" ontology propose "$spec"
-"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
+"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$as_reviewer"
 "${go[@]}" apply --graph shopgraph --indexes
 
 echo "== load 2026-01-01; Cyd moves north -> south, load 2026-02-01"
