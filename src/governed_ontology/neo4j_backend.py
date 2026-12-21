@@ -1070,19 +1070,31 @@ class Neo4jBackend:
             raise ValueError(f"graph {target} already exists")
         if self._run("SHOW DATABASES YIELD name WHERE name = $n RETURN name", system=True, n=target):
             raise ValueError(f"Neo4j database {target} already exists")
-        with self._settled(None, spec.graph), self.conn.transaction():
-            self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtext('governed_ontology.load.' || %s))",
-                              (spec.graph,))
-            self._run(f"CREATE DATABASE {bq(target)} WAIT", system=True)
-            copy = Neo4jBackend(self.conn, self.driver, target)
-            copy._marker_constraint()
-            with copy._session() as s:
-                s.execute_write(lambda tx: copy._claim(tx, target))
-            self._copy(target, at, None, frozen=True)
-        for role in sorted(target_spec.all_roles()):
-            self.conn.execute(_ensure_role(role))
-        copy.grant(target_spec)
-        copy.ensure_indexes(target_spec)
+        copy = Neo4jBackend(self.conn, self.driver, target)
+        self._run(f"CREATE DATABASE {bq(target)} WAIT", system=True)
+        try:
+            with self._settled(None, spec.graph), self.conn.transaction():
+                self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtext('governed_ontology.load.' || %s))",
+                                  (spec.graph,))
+                copy._marker_constraint()
+                with copy._session() as s:
+                    s.execute_write(lambda tx: copy._claim(tx, target))
+                self._copy(target, at, None, frozen=True)
+            for role in sorted(target_spec.all_roles()):
+                self.conn.execute(_ensure_role(role))
+            copy.grant(target_spec)
+            copy.ensure_indexes(target_spec)
+        except BaseException:
+            # nothing half made stays behind: the database, and any of its roles grant wrote
+            self._run(f"DROP DATABASE {bq(target)} IF EXISTS", system=True)
+            prefix = principal(target, "")
+            for r in self._run("SHOW USERS YIELD user RETURN user", system=True):
+                if r["user"].startswith(prefix):
+                    self._run(f"DROP USER {bq(r['user'])}", system=True)
+            for r in self._run("SHOW ROLES YIELD role RETURN role", system=True):
+                if r["role"].startswith(prefix):
+                    self._run(f"DROP ROLE {bq(r['role'])}", system=True)
+            raise
         return target_spec
 
     def prune(self, graph: str, before: datetime, apply: bool = False) -> dict[str, int]:

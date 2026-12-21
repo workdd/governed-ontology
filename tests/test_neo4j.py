@@ -831,6 +831,14 @@ def test_enterprise_snapshot_is_a_database_with_the_same_privileges(enterprise, 
         b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shopjan")
     with pytest.raises(ValueError, match="lower case"):
         b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shop_jan")
+
+    def lost(*a, **kw):
+        raise RuntimeError("connection lost")
+    with monkeypatch.context() as m:
+        m.setattr(neo4j_backend.Neo4jBackend, "_copy", lost)
+        with pytest.raises(RuntimeError):
+            b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shopfeb")
+    assert not b._run("SHOW DATABASES YIELD name WHERE name = 'shopfeb' RETURN name", system=True)
     monkeypatch.setenv(neo4j_backend.ENV_DATABASE, "shopjan")
     snap = neo4j_backend.Neo4jBackend(conn)
     rows = snap.query("MATCH (c:Customers) RETURN c.name, c._snapshot_of, c._valid_from", ["n", "s", "v"],
