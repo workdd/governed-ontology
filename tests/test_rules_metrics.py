@@ -18,7 +18,17 @@ BASE = {
         "Invoices": {
             "kind": "vertex", "source": {"table": "invoices", "key": ["id"]},
             "properties": ["id", "region", "status", "amount", "currency", "paid_at"],
+            "readers": ["biller", "auditor"], "row_acl": {"column": "region", "role": "bill_{value}"},
+        },
+        "Accounts": {
+            "kind": "vertex", "source": {"table": "accounts", "key": ["id"]},
+            "properties": ["id", "region", "tier"],
             "readers": ["biller"], "row_acl": {"column": "region", "role": "bill_{value}"},
+        },
+        "BILLED_TO": {
+            "kind": "edge", "source": {"table": "invoices", "from": "Invoices", "to": "Accounts",
+                                       "from_columns": ["id"], "to_columns": ["account_id"]},
+            "readers": ["biller"],
         },
     },
     "rules": {
@@ -26,6 +36,7 @@ BASE = {
                  "description": "Settled invoices."},
         "large": {"label": "Invoices", "field": "amount", "operator": "ge", "value": 100},
         "paid_large": {"label": "Invoices", "all": ["paid", "large"]},
+        "gold": {"label": "Accounts", "field": "tier", "operator": "eq", "value": "gold"},
     },
     "metrics": {
         "paid_revenue": {"label": "Invoices", "aggregate": "sum", "field": "amount", "filter_rule": "paid",
@@ -35,6 +46,12 @@ BASE = {
         "monthly_paid": {"label": "Invoices", "aggregate": "sum", "field": "amount", "filter_rule": "paid",
                          "group_by": ["currency"], "unit_field": "currency", "time_field": "paid_at",
                          "time_grain": "month"},
+        "paid_by_tier": {"label": "Invoices", "aggregate": "sum", "field": "amount", "filter_rule": "paid",
+                         "via": ["BILLED_TO"], "group_by": ["currency", "Accounts.tier"], "unit_field": "currency"},
+        "gold_paid": {"label": "Invoices", "aggregate": "sum", "field": "amount", "filter_rule": ["paid", "gold"],
+                      "via": ["BILLED_TO"], "group_by": ["currency"], "unit_field": "currency"},
+        "accounts_with_paid": {"label": "Accounts", "aggregate": "count", "filter_rule": "paid",
+                               "via": ["BILLED_TO"]},
         "weekly_invoices": {"label": "Invoices", "aggregate": "count", "time_field": "paid_at",
                             "time_grain": "week"},
     },
@@ -78,6 +95,13 @@ def test_rules_and_metrics_round_trip():
     ({"metrics__paid_revenue__time_field": "when"}, "time_field when"),
     ({"metrics__monthly_paid__time_grain": "fortnight"}, "time_grain fortnight"),
     ({"metrics__monthly_paid__time_field": None}, "time_grain needs a time_field"),
+    ({"metrics__gold_paid__via": ["NOPE"]}, "via NOPE is not an edge"),
+    ({"metrics__gold_paid__via": ["BILLED_TO", "BILLED_TO"]}, "reaches Invoices twice"),
+    ({"metrics__gold_paid__via": ["BILLED_TO"] * 4}, "at most 3"),
+    ({"metrics__paid_by_tier__group_by": ["currency", "Nope.tier"]}, "Nope is not on its path"),
+    ({"metrics__paid_by_tier__group_by": ["currency", "Accounts.colour"]}, "colour is not a property of Accounts"),
+    ({"metrics__gold_paid__via": None}, "rule gold is on Accounts, which is not on the path"),
+    ({"metrics__gold_paid__description": "Paid invoices of gold Accounts."}, None),
     ({"metrics__invoice_count__description": "Counts Payments too."}, None),
 ])
 def test_definitions_are_validated(change, message):
@@ -94,7 +118,7 @@ def test_rule_on_another_label_cannot_filter_a_metric():
         "readers": ["biller"]}}}
     d["rules"] = {**BASE["rules"], "open_note": {"label": "Notes", "field": "status", "operator": "eq", "value": "o"}}
     d["metrics"] = {"x": {"label": "Invoices", "aggregate": "count", "filter_rule": "open_note"}}
-    with pytest.raises(SpecError, match="on Notes, not Invoices"):
+    with pytest.raises(SpecError, match="on Notes, which is not on the path"):
         Spec.from_dict(d)
 
 
@@ -121,15 +145,17 @@ def test_impact_follows_rules_into_metrics():
 
 SOURCE = """
 CREATE SCHEMA billing;
+CREATE TABLE billing.accounts (id int PRIMARY KEY, region text, tier text);
+INSERT INTO billing.accounts VALUES (10, 'north', 'gold'), (11, 'north', 'basic'), (12, 'south', 'gold');
 CREATE TABLE billing.invoices (id int PRIMARY KEY, region text, status text, amount numeric,
-                               currency text, paid_at timestamptz);
+                               currency text, paid_at timestamptz, account_id int);
 INSERT INTO billing.invoices VALUES
-  (1, 'north', 'paid',   120.50, 'EUR', '2026-01-05Z'),
-  (2, 'north', 'paid',    80.00, 'USD', '2026-01-20Z'),
-  (3, 'north', 'unpaid', 300.00, 'EUR', NULL),
-  (4, 'south', 'paid',   999.00, 'EUR', '2026-01-07Z'),
-  (5, 'north', 'paid',     NULL, 'EUR', '2026-02-02Z'),
-  (6, 'north', 'paid',    10.00, 'EUR', '2026-02-10Z');
+  (1, 'north', 'paid',   120.50, 'EUR', '2026-01-05Z', 10),
+  (2, 'north', 'paid',    80.00, 'USD', '2026-01-20Z', 11),
+  (3, 'north', 'unpaid', 300.00, 'EUR', NULL, 10),
+  (4, 'south', 'paid',   999.00, 'EUR', '2026-01-07Z', 12),
+  (5, 'north', 'paid',     NULL, 'EUR', '2026-02-02Z', 10),
+  (6, 'north', 'paid',    10.00, 'EUR', '2026-02-10Z', 12);
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'biller') THEN CREATE ROLE biller NOLOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'bill_north') THEN CREATE ROLE bill_north NOLOGIN; END IF;
@@ -137,10 +163,13 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ann') THEN CREATE ROLE ann IN ROLE biller, bill_north; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sol') THEN CREATE ROLE sol IN ROLE biller, bill_south; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'outsider') THEN CREATE ROLE outsider; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'auditor') THEN CREATE ROLE auditor IN ROLE bill_north; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN CREATE ROLE reviewer; END IF;
 END $$;
 GRANT USAGE ON SCHEMA billing TO biller;
-GRANT SELECT ON billing.invoices TO biller;
+GRANT SELECT ON billing.invoices, billing.accounts TO biller;
+GRANT USAGE ON SCHEMA billing TO auditor;
+GRANT SELECT ON billing.invoices TO auditor;
 """
 
 
@@ -169,8 +198,12 @@ def as_role(dsn, role):
 
 def test_definitions_follow_label_grants(billed):
     ann = as_role(billed, "ann").definitions()
-    assert set(ann["rules"]) == {"paid", "large", "paid_large"} and set(ann["metrics"]) == {
-        "paid_revenue", "invoice_count", "monthly_paid", "weekly_invoices"}
+    along = {"paid_by_tier", "gold_paid", "accounts_with_paid"}
+    assert set(ann["rules"]) == {"paid", "large", "paid_large", "gold"} and set(ann["metrics"]) == {
+        "paid_revenue", "invoice_count", "monthly_paid", "weekly_invoices"} | along
+    auditor = as_role(billed, "auditor").definitions()  # reads Invoices, not Accounts or BILLED_TO
+    assert "gold" not in auditor["rules"] and "paid_revenue" in auditor["metrics"]
+    assert not along & set(auditor["metrics"])
     assert ann["metrics"]["paid_revenue"]["filter_rule"] == "paid"
     assert as_role(billed, "outsider").definitions() == {"rules": {}, "metrics": {}}
 
@@ -286,3 +319,38 @@ def test_time_grain_matches_date_trunc(billed):
     jan = ann.metric("weekly_invoices", since="2026-01-01", until="2026-02-01")
     assert {r["group"]["period"] for r in jan["rows"]} == {"2026-01-05", "2026-01-19"}
     assert ann.metric("paid_revenue")["no_time_rows"] is None  # no grain: nothing is left out for time
+
+
+ALONG_SQL = """
+SELECT {select}, sum(i.amount), count(*), count(i.amount)
+FROM billing.invoices i JOIN billing.accounts a ON a.id = i.account_id
+WHERE i.region = %(r)s AND a.region = %(r)s AND i.status = 'paid' {where} GROUP BY {select}"""
+
+
+def test_metric_along_an_edge_matches_the_join_each_role_may_see(billed):
+    for role, region in (("ann", "north"), ("sol", "south")):
+        t = as_role(billed, role)
+        got = {(r["group"]["currency"], r["group"]["Accounts.tier"]): (r["value"], r["rows"], r["null_rows"])
+               for r in t.metric("paid_by_tier")["rows"]}
+        with psycopg.connect(billed) as c:
+            want = {(cur, tier): (float(v) if v is not None else None, n, n - nn) for cur, tier, v, n, nn in c.execute(
+                ALONG_SQL.format(select="i.currency, a.tier", where=""), {"r": region})}
+        assert got == want, role
+        gold = {r["group"]["currency"]: (r["value"], r["rows"]) for r in t.metric("gold_paid")["rows"]}
+        with psycopg.connect(billed) as c:
+            want = {cur: (float(v), n) for cur, v, n, _ in c.execute(
+                ALONG_SQL.format(select="i.currency", where="AND a.tier = 'gold'"), {"r": region})}
+        assert gold == want, role
+    # invoice 6 is north, its account south: ann sees the invoice but not where it is billed, so it is left out
+    ann = as_role(billed, "ann")
+    assert {(r["group"]["currency"], r["group"]["Accounts.tier"]): r["value"]
+            for r in ann.metric("paid_by_tier")["rows"]} == {("EUR", "gold"): 120.5, ("USD", "basic"): 80}
+    # an account with two paid invoices is one account
+    assert ann.metric("accounts_with_paid")["rows"][0]["value"] == 2
+    assert as_role(billed, "sol").metric("accounts_with_paid")["rows"][0]["value"] == 1
+
+
+def test_impact_follows_a_column_into_metrics_along_edges():
+    rep = impact(Spec.from_dict(BASE), "accounts.tier")
+    found = {(d["target"], d["kind"]) for d in rep["dependencies"]}
+    assert {("gold", "rule"), ("paid_by_tier", "metric"), ("gold_paid", "metric")} <= found

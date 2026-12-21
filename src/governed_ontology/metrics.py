@@ -1,7 +1,9 @@
 """Compute an approved metric as the caller: the database's grants, row-level security and as_of apply.
 
-A metric is one aggregate over one label, optionally filtered by a rule, grouped, and cut into periods
-of its time_field. Both stores keep each label in a table whose row-level security already applies the
+A metric is one aggregate over one label, optionally filtered by rules, grouped, and cut into periods
+of its time_field. With via it joins along edges, so rules and groups may read the labels they reach;
+a row whose path the caller cannot see in full is left out, and each row of the metric's label counts
+once per group however many paths reach it. Both stores keep each label in a table whose row-level security already applies the
 caller's role and as_of, so one SQL statement over that table serves AGE and plain PostgreSQL alike:
 properties are jsonb on the plain store and agtype, read as jsonb, on AGE.
 
@@ -18,7 +20,7 @@ from typing import Any
 import psycopg
 
 from . import backend, governance
-from .spec import Metric, Rule
+from .spec import Metric, Rule, SpecError
 from .sqltext import qi
 
 _OPS = {"eq": "=", "ne": "<>", "lt": "<", "le": "<=", "gt": ">", "ge": ">="}
@@ -36,8 +38,12 @@ def _ql(s: str) -> str:
 class _Sql:
     """SQL text for one label's properties, with parameters collected in order."""
 
-    def __init__(self, props: str):
-        self.props, self.params = props, []
+    def __init__(self, props: str, params: list[Any] | None = None):
+        self.props, self.params = props, ([] if params is None else params)
+
+    def on(self, props: str) -> _Sql:
+        """The same statement, for another label's properties."""
+        return _Sql(props, self.params)
 
     def text(self, field: str) -> str:
         return f"({self.props} ->> {_ql(field)})"
@@ -111,21 +117,49 @@ def evaluate(conn: psycopg.Connection, graph: str, key: str, *, as_of: str | Non
     if (since or until) and not m.time_field:
         raise MetricError(f"metric {key} has no time_field; since and until need one")
     b = backend.for_connection(conn, graph)
-    q = _Sql(_props(b.name, "n"))
+    g = qi(graph)
+    # the metric's label is n; each label reached along via is v1, v2, ... through edges e1, e2, ...
+    alias, joins, here = {m.label: "n"}, [], "n"
+    if m.via:
+        try:
+            path = governance.readable_spec(conn, graph).metric_path(m)
+        except SpecError as e:
+            raise MetricError(f"metric {key}: {e}") from e
+        for i, (e, _, reached, forward) in enumerate(path, 1):
+            near, far = ("start_id", "end_id") if forward else ("end_id", "start_id")
+            joins.append(f"JOIN {g}.{qi(e)} e{i} ON e{i}.{near} = {here}.id "
+                         f"JOIN {g}.{qi(reached)} v{i} ON v{i}.id = e{i}.{far}")
+            alias[reached], here = f"v{i}", f"v{i}"
+    base = _Sql(_props(b.name, "n"))
+
+    def on(label: str) -> _Sql:
+        return base.on(_props(b.name, alias[label]))
     keys = (["period"] if m.time_grain else []) + list(m.group_by)
-    cols = ([q.period(m.time_field, m.time_grain)] if m.time_grain else []) + [q.text(g) for g in m.group_by]
-    conds = q.rule(rules[m.filter_rule], rules) if m.filter_rule else []
+    cols = ([base.period(m.time_field, m.time_grain)] if m.time_grain else []) + [
+        on(x.partition(".")[0]).text(x.partition(".")[2]) if "." in x else base.text(x) for x in m.group_by]
+    conds: list[str] = []
+    for k in m.filter_rules:
+        conds += on(rules[k].label).rule(rules[k], rules)
     if since:
-        conds.append(f"{q.text(m.time_field)} >= {q.param(since)}")
+        conds.append(f"{base.text(m.time_field)} >= {base.param(since)}")
     if until:
-        conds.append(f"{q.text(m.time_field)} < {q.param(until)}")
-    agg, present = q.aggregate(m)
-    sql = (f"SELECT {', '.join([*cols, agg, 'count(*)', present])} FROM {qi(graph)}.{qi(m.label)} n"
-           + (f" WHERE {' AND '.join(conds)}" if conds else "")
-           + (f" GROUP BY {', '.join(str(i + 1) for i in range(len(cols)))}" if cols else ""))
+        conds.append(f"{base.text(m.time_field)} < {base.param(until)}")
+    where = f" WHERE {' AND '.join(conds)}" if conds else ""
+    group = f" GROUP BY {', '.join(str(i + 1) for i in range(len(cols)))}" if cols else ""
+    if m.via:  # one row per row of the metric's label and group, however many paths reach it
+        inner = ", ".join(["n.id AS _row", *(f"{c} AS g{i}" for i, c in enumerate(cols)), f"{base.props} AS p"])
+        q = _Sql("j.p", base.params)
+        agg, present = q.aggregate(m)
+        sql = (f"SELECT {', '.join([*(f'g{i}' for i in range(len(cols))), agg, 'count(*)', present])} FROM "
+               f"(SELECT DISTINCT {inner} FROM {g}.{qi(m.label)} n {' '.join(joins)}{where}) j{group}")
+        params = q.params
+    else:
+        agg, present = base.aggregate(m)
+        sql = f"SELECT {', '.join([*cols, agg, 'count(*)', present])} FROM {g}.{qi(m.label)} n{where}{group}"
+        params = base.params
     try:
         with b._reading(None, as_of, known_at) as c:
-            raw = c.execute(sql, q.params).fetchall()
+            raw = c.execute(sql, params).fetchall()
     except backend.PermissionDenied as e:
         raise MetricError(f"permission denied: {e}") from e
     except backend.QueryError as e:

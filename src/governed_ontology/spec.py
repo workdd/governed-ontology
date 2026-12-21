@@ -156,6 +156,7 @@ class Term:
 OPERATORS = ("eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "is_null", "not_null")
 AGGREGATES = ("count", "count_distinct", "sum", "avg", "min", "max")
 TIME_GRAINS = ("day", "week", "month", "quarter", "year")
+MAX_VIA = 3
 
 
 @dataclass
@@ -200,14 +201,19 @@ class Rule:
 
 @dataclass
 class Metric:
-    """An aggregate over one label, optionally filtered by a rule and grouped; computed as the caller."""
+    """An aggregate over one label, optionally filtered by rules and grouped; computed as the caller.
+
+    via names edges to follow from the label, so rules and group_by ("Label.property") may use the labels
+    they reach; each row of the label still counts once per group.
+    """
 
     key: str
     label: str
     aggregate: str
     field: str | None = None
-    filter_rule: str | None = None
+    filter_rule: str | list[str] | None = None  # one rule key, or several that must all hold
     group_by: list[str] = dataclasses.field(default_factory=list)
+    via: list[str] = dataclasses.field(default_factory=list)
     time_field: str | None = None  # since and until filter on it
     time_grain: str | None = None  # one group per period of time_field: day, week (from Monday), month, ...
     unit_field: str | None = None  # such as currency: values in different units are never combined
@@ -220,22 +226,37 @@ class Metric:
                 d[k] = getattr(self, k)
         if self.group_by:
             d["group_by"] = list(self.group_by)
+        if self.via:
+            d["via"] = list(self.via)
         return d
+
+    @property
+    def filter_rules(self) -> list[str]:
+        if self.filter_rule is None:
+            return []
+        return [self.filter_rule] if isinstance(self.filter_rule, str) else list(self.filter_rule)
 
     @classmethod
     def from_dict(cls, key: str, d: Any) -> Metric:
         where = f"metric {key}"
         if not isinstance(d, dict):
             raise SpecError(f"{where} must be a mapping")
-        extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "time_field", "time_grain",
-                          "unit_field", "description"}
+        extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "via", "time_field",
+                          "time_grain", "unit_field", "description"}
         if extra:
             raise SpecError(f"{where}: unknown keys {sorted(extra)}")
         group = d.get("group_by") or []
         if not isinstance(group, list) or any(not isinstance(x, str) for x in group):
             raise SpecError(f"{where}.group_by must be a list of properties")
+        via = d.get("via") or []
+        if not isinstance(via, list) or any(not isinstance(x, str) for x in via):
+            raise SpecError(f"{where}.via must be a list of edge labels")
+        fr = d.get("filter_rule")
+        if fr is not None and not isinstance(fr, str) and (not isinstance(fr, list) or not fr
+                                                           or any(not isinstance(x, str) for x in fr)):
+            raise SpecError(f"{where}.filter_rule must be a rule key or a list of rule keys")
         return cls(key=key, label=str(d.get("label") or ""), aggregate=str(d.get("aggregate") or ""),
-                   field=d.get("field"), filter_rule=d.get("filter_rule"), group_by=list(group),
+                   field=d.get("field"), filter_rule=fr, group_by=list(group), via=list(via),
                    time_field=d.get("time_field"), time_grain=d.get("time_grain"), unit_field=d.get("unit_field"),
                    description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
 
@@ -590,8 +611,16 @@ class Spec:
             if m.aggregate != "count" and m.field is None:
                 raise SpecError(f"{where}: {m.aggregate} needs a field")
             prop(where, "field", l, m.field)
+            path = self.metric_path(m)
+            on_path = {m.label} | {step[2] for step in path}
             for g in m.group_by:
-                prop(where, "group_by", l, g)
+                if "." in g:
+                    other, _, name = g.partition(".")
+                    if other not in on_path:
+                        raise SpecError(f"{where}: group_by {g}: {other} is not on its path")
+                    prop(where, "group_by", self.labels[other], name)
+                else:
+                    prop(where, "group_by", l, g)
             prop(where, "time_field", l, m.time_field)
             prop(where, "unit_field", l, m.unit_field)
             if m.time_grain is not None:
@@ -605,13 +634,37 @@ class Spec:
             if m.unit_field and m.aggregate in ("sum", "avg", "min", "max") and m.unit_field not in m.group_by:
                 raise SpecError(f"{where}: unit_field {m.unit_field} must be in group_by, so values in "
                                 "different units are never combined")
-            if m.filter_rule is not None:
-                if m.filter_rule not in self.rules:
-                    raise SpecError(f"{where}: unknown rule {m.filter_rule}")
-                if self.rules[m.filter_rule].label != m.label:
-                    raise SpecError(f"{where}: rule {m.filter_rule} is on {self.rules[m.filter_rule].label}, "
-                                    f"not {m.label}")
-            described(where, m.description, l)
+            for k in m.filter_rules:
+                if k not in self.rules:
+                    raise SpecError(f"{where}: unknown rule {k}")
+                if self.rules[k].label not in on_path:
+                    raise SpecError(f"{where}: rule {k} is on {self.rules[k].label}, which is not on the path "
+                                    f"of {m.label}; add the edges to reach it to via")
+            other = sorted(mentioned_labels(m.description or "", self) - on_path - set(m.via))
+            if other:  # shown to readers of every label on the path only
+                raise SpecError(f"{where}: description mentions {other}; describe it without naming other labels")
+
+    def metric_path(self, m: Metric) -> list[tuple[str, str, str, bool]]:
+        """(edge, from label, reached label, forward) for each edge in m.via, refusing what does not fit."""
+        where, here, seen, out = f"metric {m.key}", m.label, {m.label}, []
+        if len(m.via) > MAX_VIA:
+            raise SpecError(f"{where}: via follows at most {MAX_VIA} edges")
+        for e in m.via:
+            el = self.labels.get(e)
+            if el is None or not el.is_edge:
+                raise SpecError(f"{where}: via {e} is not an edge label")
+            if el.from_label == here:
+                step = (e, here, el.to_label, True)
+            elif el.to_label == here:
+                step = (e, here, el.from_label, False)
+            else:
+                raise SpecError(f"{where}: via {e} joins {el.from_label} and {el.to_label}, not {here}")
+            if step[2] in seen:
+                raise SpecError(f"{where}: via reaches {step[2]} twice; a path visits each label once")
+            seen.add(step[2])
+            out.append(step)
+            here = step[2]
+        return out
 
 
 def _label_from_dict(name: str, d: dict[str, Any]) -> Label:
