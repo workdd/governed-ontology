@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (2026-12-22)
 
 - **Memgraph store** (`store: memgraph`, #59): the graph lives in Memgraph Enterprise and its label privileges enforce access, while the spec, approval, the load log and role membership stay in PostgreSQL, as in the neo4j store. `apply` writes one Memgraph user per reading PostgreSQL role with `MATCH` and `READ` on the labels and edge types it reads (`MATCHING EXACTLY`), GRANT only, and grants the login `IMPERSONATE_USER` on them. Row ACLs are refused for this store: Memgraph's privileges cannot test a property's value. Memgraph Community has no privileges or impersonation, so `apply` refuses it. This project could not measure the Enterprise privileges (they need a licence key, and the Enterprise terms forbid publishing evaluation results), so `apply` probes the graph as every reader before its privileges are used and fails if any reader sees more than the spec gives it. Queries run in an explicit read transaction that is rolled back, since Memgraph ran writes sent in a read session outside one, and `CALL` is refused. A new demo, `demos/memgraph`, runs on Community in CI. Install with `governed-ontology[memgraph]`; tested on Memgraph 3.15.0 Community. Run `ontology install` again so the metadata tools know the store.
 
