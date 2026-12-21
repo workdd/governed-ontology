@@ -175,6 +175,10 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
             for c in cands:
                 if c.accepted or c.inclusion >= threshold:
                     click.echo(f"infer: {c}", err=True)
+            unchecked = sum(1 for c in cands if c.reason == infer_mod.NOT_CHECKED)
+            if unchecked:
+                click.echo(f"infer: {unchecked} name-less candidate(s) not checked: only a judge (--llm) can accept "
+                           "them", err=True)
             click.echo(f"infer: {len(added)} relation(s) added: {', '.join(added) or '-'}", err=True)
     if reviewed is not None:
         res = carry.carry_over(spec, reviewed, tables)

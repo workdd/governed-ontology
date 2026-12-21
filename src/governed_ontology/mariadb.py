@@ -346,9 +346,10 @@ def measure_sql(child_from: str, columns: list[str], parent_from: str, parent_co
         f"p.{qi(k)} = s.v{i}" + (f" AND BINARY p.{qi(k)} = BINARY s.v{i}" if string_cols[i] else "")
         for i, k in enumerate(parent_columns))
     group = ", ".join(f"BINARY {qi(c)}" if s else qi(c) for c, s in zip(columns, string_cols))
-    return (f"SELECT COUNT(*), COALESCE(SUM(CASE WHEN EXISTS (SELECT 1 FROM {parent_from} p WHERE {match}) "
-            f"THEN 1 ELSE 0 END), 0) FROM (SELECT {sel} FROM {child_from} WHERE {notnull} "
-            f"GROUP BY {group} LIMIT %s) s")
+    # EXISTS in a WHERE clause can run as a semi-join; inside SUM(CASE ...) it ran once per value
+    return (f"WITH s AS (SELECT {sel} FROM {child_from} WHERE {notnull} GROUP BY {group} LIMIT %s) "
+            f"SELECT (SELECT COUNT(*) FROM s), (SELECT COUNT(*) FROM s WHERE EXISTS (SELECT 1 FROM {parent_from} p "
+            f"WHERE {match}))")
 
 
 def samples_sql(schema: str, table: str, column: str) -> str:

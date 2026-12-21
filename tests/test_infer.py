@@ -100,11 +100,19 @@ def test_judge_words_stay_out_of_the_reason(database):
 
 @pytest.mark.integration
 def test_without_judge_value_only_is_left_out(database):
+    """Only a judge can accept a name-less candidate, so without one its values are not even read."""
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")
-        cands = infer.infer(conn, "shop", tables, Options())
+        calls = []
+        orig = infer.measure
+        infer.measure = lambda *a, **k: (calls.append(a[2]), orig(*a, **k))[1]
+        try:
+            cands = infer.infer(conn, "shop", tables, Options(naming=SHOP_NAMING))
+        finally:
+            infer.measure = orig
     ref = next(c for c in cands if (c.column, c.parent) == ("written_by", "customers"))
-    assert not ref.accepted and "needs a judge" in ref.reason
+    assert not ref.accepted and ref.reason == infer.NOT_CHECKED and ref.distinct == 0
+    assert calls and all(c.method == "name_rule" for c in calls)
 
 
 @pytest.mark.integration
