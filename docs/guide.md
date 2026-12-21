@@ -550,7 +550,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 
 **Reads.** Memgraph ran a `CREATE` sent in a read session when it was not inside an explicit transaction (measured on 3.15.0). So every query runs inside an explicit read transaction that is always rolled back, where Memgraph refuses writes (`Accessor type READ and query type WRITE are misaligned`), and `CALL` is refused: a procedure may act outside the transaction, and whether Memgraph applies label privileges inside MAGE procedures is not verified.
 
-**Not yet in this store.** The same as the neo4j store: `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from`, metrics, the `sql`, `neighbors` and `paths` tools; and row ACLs.
+**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from`, metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs. The neo4j store's time slices and snapshots are databases of their own with copied privileges, which could not be checked on Memgraph without an Enterprise licence.
 
 **Testing.** CI runs the Memgraph tests and the [memgraph demo](https://github.com/workdd/governed-ontology/tree/main/demos/memgraph) on Community (`memgraph/memgraph:3.15.0`, Business Source License): loading, history, read-only queries, refused procedure calls and the refusal to apply. The Enterprise tests run only with a licence key of your own: `GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE=... GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION=... uv run pytest tests/test_memgraph.py`.
 
