@@ -9,6 +9,7 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
+[![governed-ontology MCP server](https://glama.ai/mcp/servers/workdd/governed-ontology/badges/score.svg)](https://glama.ai/mcp/servers/workdd/governed-ontology)
 
 **Connect AI agents to your PostgreSQL through MCP, and they see only what their database role may read.** One command, `governed-ontology quickstart`, turns a schema into a graph with descriptions and business terms, approved and loaded, and prints the `claude mcp add` line.
 

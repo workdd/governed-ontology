@@ -7,6 +7,7 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
+[![governed-ontology MCP server](https://glama.ai/mcp/servers/workdd/governed-ontology/badges/score.svg)](https://glama.ai/mcp/servers/workdd/governed-ontology)
 
 **通过 MCP 把 AI 代理连接到 PostgreSQL，代理只能看到其数据库角色可读的内容。** 一条命令 `governed-ontology quickstart` 就把模式变成带有描述和业务术语、已审批并已加载的图，并输出 `claude mcp add` 命令。
 
