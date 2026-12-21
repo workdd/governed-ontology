@@ -4,21 +4,21 @@
 
 | | Version compared | Source |
 | --- | --- | --- |
-| governed-ontology | 0.10.0 (commit `5a221ad`) | [github.com/workdd/governed-ontology](https://github.com/workdd/governed-ontology) |
+| governed-ontology | 0.10.0 (commit `5a221ad`); the private datasets also with 0.11.0 | [github.com/workdd/governed-ontology](https://github.com/workdd/governed-ontology) |
 | NVIDIA Auto Ontology | v1.4.0 (commit [`f6a2110`](https://github.com/NVIDIA/auto-ontology/tree/f6a21107b6da9522f470114262e692e54c0c796a), 2026-12-09) | [github.com/NVIDIA/auto-ontology](https://github.com/NVIDIA/auto-ontology) |
 
 Written on 2026-12-21 by the maintainer of governed-ontology. Read it with that in mind: every claim below links to the code, the docs or a measurement, and claims we could not check are marked **unverified**. Corrections are welcome as issues.
 
 ## In one line
 
-They do different amounts of the job. **Auto Ontology generates** a semantic layer (terms, descriptions, joins, SQL attributes) from many kinds of database and answers questions over it with its own text-to-SQL agent. **governed-ontology governs** a graph built from one PostgreSQL schema: PostgreSQL enforces who may read each row, what the graph looked like on any date, and that someone other than the proposer approved each change. Auto Ontology drafts more; governed-ontology controls more of what happens to the draft afterwards.
+They do different amounts of the job. **Auto Ontology generates** a semantic layer (terms, descriptions, joins, SQL attributes) from many kinds of database and answers questions over it with its own text-to-SQL agent. **governed-ontology governs** a graph built from PostgreSQL schemas: PostgreSQL enforces who may read each row, what the graph looked like on any date, and that someone other than the proposer approved each change. Auto Ontology drafts more; governed-ontology controls more of what happens to the draft afterwards.
 
 ## At a glance
 
 | | governed-ontology 0.10.0 | Auto Ontology v1.4.0 |
 | --- | --- | --- |
 | **Purpose** | A governed graph projection of relational data: access, history and change approval for an ontology graph that agents query | Generate an ontology from enterprise metadata and answer analytics questions over it (text-to-SQL) |
-| **Input sources** | One PostgreSQL schema: tables, keys, `SELECT` grants, column comments | 11 engines (PostgreSQL, MySQL, Databricks, Snowflake, ClickHouse, Trino, BigQuery, Kyuubi, HeavyDB, DuckDB, SQLite), query history where the engine exposes it, saved SQL, Ossie YAML |
+| **Input sources** | PostgreSQL: one schema, or from 0.11.0 several schemas of one database; tables, keys, `SELECT` grants, column comments | 11 engines (PostgreSQL, MySQL, Databricks, Snowflake, ClickHouse, Trino, BigQuery, Kyuubi, HeavyDB, DuckDB, SQLite), query history where the engine exposes it, saved SQL, Ossie YAML |
 | **How undeclared relations are found** | Naming conventions (written by you, or read once per schema by Claude), optionally LLM proposals per table or an LLM judge; every candidate must have at least 95% of its distinct values in a primary or unique key of the target | Per table, an LLM proposes foreign key candidates; across tables, embedding search plus an LLM pick, confirmed by comparing distinct values and a join that returns a row |
 | **Run to run** | With `--naming FILE` and `--no-llm-describe`, `init` makes no LLM call, so the same schema and data give the same draft. With LLM options, drafts can differ (68 against 69 relations between two backends on BIRD dev). The applied graph changes only when a new spec version is approved | LLM calls in most compile steps, so a fresh run can give a different draft; how much it varies on public data is **unverified**. Every compilation re-selects which semantic foreign key each join uses |
 | **Evidence kept per relation** | In the spec: method, share of values contained, values checked, the judge model, confidence and reason; `diff` marks the edge `[INFERRED]` for the approver | v1.4.0 stores the link (`column__semantic_fk`: column, attribute, `use_in_join_paths`), not how it was found. A pull request to persist that ([#645](https://github.com/NVIDIA/auto-ontology/pull/645)) was closed without merging |
@@ -54,7 +54,7 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 - **More sources.** 11 database engines against PostgreSQL only.
 - **A fuller semantic layer from one run.** Terms with synonyms for every table, column descriptions, SQL attributes mined from query history, bridge tables, term families for copied schemas. governed-ontology drafts label meaning, terms, rules and metrics, but does not read query history.
 - **It answers questions.** A text-to-SQL agent with chat, `check_answerable` and `ask_question` returns the answer, its SQL and its steps. governed-ontology serves the graph and its definitions; the agent that writes the query is yours. Auto Ontology's README reports first place on the BIRD-Interact and BEAVER leaderboards (**unverified** by us).
-- **Several schemas and messy types.** It read all three schemas of the dataset in one run and did not trip on a `varchar` column that references a `char(n)` key. On a private legacy dataset that made the difference between 7 or 8 relations found and governed-ontology's 0 or 1 (see Private datasets below).
+- **No naming conventions needed.** On a private legacy dataset it found 7 or 8 of 10 relations with no help. governed-ontology 0.11.0 found 8 of 10 there only with naming conventions a person wrote after reading the column names, and 5 with a generic one (see Private datasets below).
 - **Keys that are not keys.** governed-ontology links only to a primary or unique key. On BIRD's hockey database, where the targets have no primary key or are part of a composite key, it found 0 of 40 keys and Auto Ontology found 7.
 - **Model choice.** Any OpenAI-compatible endpoint, including self-hosted NIM, so the whole pipeline can run on-premises with a local model. governed-ontology's LLM options speak to Claude only.
 - **Interchange.** Ossie YAML import and export; governed-ontology has its own spec format only.
@@ -73,7 +73,7 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 | What | Where it comes from | Result |
 | --- | --- | --- |
 | Relation discovery, both tools, same model | 70 public BIRD databases, this repository's [bench](https://github.com/workdd/governed-ontology/blob/main/bench/README.md), Auto Ontology commit `3997bd8` | Table above |
-| Relation discovery on a private legacy PostgreSQL dataset | governed-ontology 0.10.1, run for this page on 2026-12-22; Auto Ontology app 1.3.0 runs from 2026-11-23 and 24, reused | Private datasets, below |
+| Relation discovery on a private legacy PostgreSQL dataset | governed-ontology 0.10.1 and 0.11.0, run for this page on 2026-12-22; Auto Ontology app 1.3.0 runs from 2026-11-23 and 24, reused | Private datasets, below |
 | Relation discovery on a private MariaDB dataset | Auto Ontology runs from 2026-11, reused | Private datasets, below |
 
 The BIRD numbers come from public data. The private numbers are aggregates only; we cannot publish the data, so they cannot be reproduced from this repository. We did not run a new head-to-head on the `demos/shop` data for this page: the BIRD bench already compares both on public data, and shop's relations are all declared.
@@ -96,19 +96,19 @@ BIRD's names are cleaner than most legacy schemas, so we also compared the tools
 | 10 relations in the answer list | Found | Wrong | LLM calls | Time per run |
 | --- | --- | --- | --- | --- |
 | Auto Ontology app 1.3.0 (commit `fc43a826`), Claude through the `claude` CLI, 3 runs | 7, 8, 7 (9 in the union, 5 in all three) | 0 | 62, plus 67 embedding calls | About 3 min (compile) |
-| governed-ontology 0.10.1, schemas as they are, naming file A / B | 0 / 1 | 0 | 0 | About 3 s |
-| governed-ontology 0.10.1, the 11 tables copied into one schema, naming file A / B | 3 / 4 | 0 | 0 | About 3 s |
-| The same copy, with `char` treated like `varchar` (local patch, not released), naming file A / B | 5 / 8; with `--threshold 0.8`: 6 / 10 | 0 | 0 | About 3 s |
+| governed-ontology 0.10.1, one schema per spec, naming file A / B | 0 / 1 | 0 | 0 | About 3 s |
+| governed-ontology 0.11.0, the three schemas in one spec, naming file A / B | 5 / 8 | 0 | 0 | About 9 s |
+| The same, with `--threshold 0.8` instead of the default 0.95, naming file A / B | 6 / 10 | 0 | 0 | About 9 s |
 
 - **Naming file A** has one pattern, `{key}` (a reference has its key's name), written without reading the data. **File B** adds prefixes for the two self-references and one pattern and alias for the two code columns whose names differ from their key. The maintainer wrote B after reading the column names and knowing the answer list existed, so B is the upper end of what a person writes by hand.
 - The 8 run used Auto Ontology with an unmerged pull request ([#647](https://github.com/NVIDIA/auto-ontology/pull/647)) applied; the two 7 runs did not. The maintainer's notes record a fourth run with 5 of 10 whose result file was overwritten (**unverified**). Auto Ontology also proposed 2 relations outside the list whose values link 100%; they are not counted as wrong. Its LLM call count and time are from one run's log.
-- governed-ontology made no LLM call, so its result is the same every run. Its time is the whole `init`, including reading the schema over an SSH tunnel.
+- governed-ontology made no LLM call, so its result is the same every run. Its time is the whole `init`, including reading the schema over an SSH tunnel; 0.11.0 reads three schemas and measures more candidates, so it takes longer. 0.11.0 was installed from PyPI and read the source as it is, in a read-only session.
 
 What this shows:
 
-- **As released, governed-ontology finds much less here: 0 or 1 of 10, against 7 or 8.** Two limits explain most of the gap, not the matching itself. It reads one schema per spec, and 5 of the 10 relations cross schemas. And 0.10.1 puts `char(n)` and `varchar` in different type families, so a `varchar` column is never a candidate for a `char(n)` key; that drops 3 relations even with the right naming. This evaluation found the type gap; it is not fixed in 0.10.1.
-- **Without those two limits and with file B, it finds 8 of 10 at the default threshold and 10 of 10 at 0.8, with nothing wrong.** The two it drops at the default have 26 of 31 (84%) and 13 of 14 (93%) distinct values in their key. Auto Ontology's own value check rejected the first of them in at least one run.
-- **The weak spots are the naming file and thin evidence.** Auto Ontology needs no naming file; with file A alone governed-ontology finds at most 5 or 6. The two relations that point at one distinct value pass a name rule on 1 of 1 values, which is weak evidence for a reviewer.
+- **From 0.10.1 to 0.11.0, governed-ontology went from 0 or 1 of 10 to 5 or 8, with nothing wrong.** Two limits explained the gap, and 0.11.0 removes both. A spec now reads several schemas ([#173](https://github.com/workdd/governed-ontology/issues/173)), and 5 of the 10 relations cross schemas. A `varchar` column is now compared with a `char(n)` key without the padding ([#171](https://github.com/workdd/governed-ontology/issues/171)), which 3 of the 10 need.
+- **With file B, it finds 8 of 10 at the default threshold, against Auto Ontology's 7, 8 and 7.** The two it drops have 26 of 31 (84%) and 13 of 14 (93%) distinct values in their key. At `--threshold 0.8` it finds all 10 and nothing wrong here. The default stays 0.95: what 0.8 adds on other data is not measured, and Auto Ontology's own value check rejected the 84% relation in at least one run.
+- **The weak spots are the naming file and thin evidence.** Auto Ontology needs no naming file; with file A alone governed-ontology finds 5, or 6 at 0.8. The two relations that point at one distinct value pass a name rule on 1 of 1 values, which is weak evidence for a reviewer.
 
 ### Dataset B: MariaDB
 
@@ -134,6 +134,8 @@ Auto Ontology found between 9 and 15 of the same 21 relations from run to run on
 | Auditors ask who approved a change, or what the data said on a past date | governed-ontology |
 | Sources are Snowflake, BigQuery, Databricks and others, not PostgreSQL | Auto Ontology |
 | No external LLM is allowed | governed-ontology with `--naming FILE --no-llm-describe`, or Auto Ontology with a self-hosted model |
+| Legacy PostgreSQL with code keys, no foreign keys, and nobody to write naming conventions | Auto Ontology: on dataset A it found 7 or 8 of 10 with no help, governed-ontology 5 with a generic naming file |
+| The same, and someone can write the schema's naming conventions | Either: governed-ontology 0.11.0 found 8 of 10 on dataset A with no LLM call, and the result is the same every run |
 | Keys are composite or point at non-key columns | Auto Ontology finds more of them; governed-ontology `--llm-propose` handles composite keys (measured on BIRD dev only) |
 
 ### Using both

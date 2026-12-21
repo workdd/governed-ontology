@@ -4,21 +4,21 @@
 
 | | 비교한 버전 | 출처 |
 | --- | --- | --- |
-| governed-ontology | 0.10.0 (커밋 `5a221ad`) | [github.com/workdd/governed-ontology](https://github.com/workdd/governed-ontology) |
+| governed-ontology | 0.10.0 (커밋 `5a221ad`), 비공개 데이터셋은 0.11.0 도 | [github.com/workdd/governed-ontology](https://github.com/workdd/governed-ontology) |
 | NVIDIA Auto Ontology | v1.4.0 (커밋 [`f6a2110`](https://github.com/NVIDIA/auto-ontology/tree/f6a21107b6da9522f470114262e692e54c0c796a), 2026-12-09) | [github.com/NVIDIA/auto-ontology](https://github.com/NVIDIA/auto-ontology) |
 
 2026-12-21 에 governed-ontology 메인테이너가 썼습니다. 그 점을 감안해 읽어 주세요. 아래 주장은 모두 코드, 문서, 측정 결과에 링크했고, 직접 확인하지 못한 내용은 **미검증**으로 표시했습니다. 틀린 곳은 이슈로 알려 주세요.
 
 ## 한 줄 결론
 
-두 도구는 맡는 범위가 다릅니다. **Auto Ontology 는 만들어 냅니다.** 여러 종류의 데이터베이스에서 시맨틱 레이어(용어, 설명, 조인, SQL 속성)를 생성하고, 자체 text-to-SQL 에이전트로 그 위에서 질문에 답합니다. **governed-ontology 는 통제합니다.** PostgreSQL 스키마 하나로 만든 그래프에서 행마다 누가 읽을 수 있는지, 특정 날짜에 그래프가 어땠는지, 변경마다 제안자가 아닌 사람이 승인했는지를 PostgreSQL 이 강제합니다. 초안은 Auto Ontology 가 더 많이 만들고, 초안이 나온 뒤에 벌어지는 일은 governed-ontology 가 더 많이 통제합니다.
+두 도구는 맡는 범위가 다릅니다. **Auto Ontology 는 만들어 냅니다.** 여러 종류의 데이터베이스에서 시맨틱 레이어(용어, 설명, 조인, SQL 속성)를 생성하고, 자체 text-to-SQL 에이전트로 그 위에서 질문에 답합니다. **governed-ontology 는 통제합니다.** PostgreSQL 스키마로 만든 그래프에서 행마다 누가 읽을 수 있는지, 특정 날짜에 그래프가 어땠는지, 변경마다 제안자가 아닌 사람이 승인했는지를 PostgreSQL 이 강제합니다. 초안은 Auto Ontology 가 더 많이 만들고, 초안이 나온 뒤에 벌어지는 일은 governed-ontology 가 더 많이 통제합니다.
 
 ## 한눈에 보기
 
 | | governed-ontology 0.10.0 | Auto Ontology v1.4.0 |
 | --- | --- | --- |
 | **목적** | 관계형 데이터를 권한이 걸린 그래프로 옮김. 에이전트가 조회하는 온톨로지 그래프에 접근 권한, 이력, 변경 승인을 붙임 | 기업 메타데이터로 온톨로지를 생성하고 그 위에서 분석 질문에 답함 (text-to-SQL) |
-| **입력 원천** | PostgreSQL 스키마 하나: 테이블, 키, `SELECT` 권한, 컬럼 주석 | 엔진 11종(PostgreSQL, MySQL, Databricks, Snowflake, ClickHouse, Trino, BigQuery, Kyuubi, HeavyDB, DuckDB, SQLite), 엔진이 제공하면 쿼리 이력, 저장된 SQL, Ossie YAML |
+| **입력 원천** | PostgreSQL: 스키마 하나, 0.11.0 부터는 한 데이터베이스의 스키마 여러 개. 테이블, 키, `SELECT` 권한, 컬럼 주석 | 엔진 11종(PostgreSQL, MySQL, Databricks, Snowflake, ClickHouse, Trino, BigQuery, Kyuubi, HeavyDB, DuckDB, SQLite), 엔진이 제공하면 쿼리 이력, 저장된 SQL, Ossie YAML |
 | **선언 안 된 관계 찾는 방법** | 명명 규칙(직접 쓰거나 Claude 가 스키마당 한 번 읽어 작성), 선택적으로 테이블별 LLM 제안이나 LLM 판정. 모든 후보는 고유값의 95% 이상이 대상의 기본 키나 유니크 키에 있어야 채택 | 테이블마다 LLM 이 외래 키 후보를 제안하고, 테이블을 가로질러 임베딩 검색과 LLM 선택으로 고른 뒤 고유값 비교와 실제 조인 결과로 확인 |
 | **회차 간 재현성** | `--naming FILE` 과 `--no-llm-describe` 를 쓰면 `init` 이 LLM 을 부르지 않아 같은 스키마, 같은 데이터에서 같은 초안이 나옴. LLM 옵션을 쓰면 초안이 달라질 수 있음(BIRD dev 에서 백엔드 두 개가 68개와 69개). 적용된 그래프는 새 spec 버전이 승인될 때만 바뀜 | compile 대부분 단계에서 LLM 호출. 새로 돌리면 초안이 달라질 수 있고, 공개 데이터에서 얼마나 달라지는지는 **미검증**. compile 할 때마다 조인별 시맨틱 외래 키를 다시 고름 |
 | **관계마다 남는 근거** | spec 에 방법, 값 포함 비율, 확인한 값 수, 판정 모델, 신뢰도, 이유. `diff` 가 승인자에게 `[INFERRED]` 로 표시 | v1.4.0 은 연결 자체만 저장(`column__semantic_fk`: 컬럼, 속성, `use_in_join_paths`). 어떻게 찾았는지 저장하자는 PR([#645](https://github.com/NVIDIA/auto-ontology/pull/645))은 머지되지 않고 닫힘 |
@@ -54,7 +54,7 @@
 - **원천이 많습니다.** 데이터베이스 엔진 11종, governed-ontology 는 PostgreSQL 만.
 - **한 번 돌려 얻는 시맨틱 레이어가 풍부합니다.** 모든 테이블의 용어와 동의어, 컬럼 설명, 쿼리 이력에서 뽑은 SQL 속성, 브리지 테이블, 복사된 스키마를 묶는 용어 패밀리. governed-ontology 도 라벨 의미, 용어, 규칙, 지표 초안을 쓰지만 쿼리 이력은 읽지 않습니다.
 - **질문에 답합니다.** text-to-SQL 에이전트가 채팅, `check_answerable`, `ask_question` 으로 답과 SQL, 풀이 단계를 돌려줍니다. governed-ontology 는 그래프와 정의를 내줄 뿐이고 쿼리를 쓰는 에이전트는 사용자 몫입니다. Auto Ontology README 는 BIRD-Interact 와 BEAVER 리더보드 1위라고 밝힙니다(우리는 **미검증**).
-- **여러 스키마와 지저분한 타입.** 데이터셋의 스키마 3개를 한 번에 읽었고, `char(n)` 키를 가리키는 `varchar` 컬럼에서도 막히지 않았습니다. 비공개 레거시 데이터셋에서 이 차이로 7개나 8개 대 governed-ontology 의 0개나 1개가 갈렸습니다(아래 비공개 데이터셋 참고).
+- **naming 규칙이 필요 없습니다.** 비공개 레거시 데이터셋에서 아무 도움 없이 관계 10개 중 7개나 8개를 찾았습니다. governed-ontology 0.11.0 은 같은 데이터에서 사람이 컬럼 이름을 읽고 쓴 naming 규칙으로 8개, 일반적인 규칙으로 5개를 찾았습니다(아래 비공개 데이터셋 참고).
 - **키가 아닌 대상.** governed-ontology 는 기본 키나 유니크 키로만 잇습니다. 대상에 기본 키가 없거나 복합 키의 일부인 BIRD hockey DB 에서 governed-ontology 는 40개 중 0개, Auto Ontology 는 7개를 찾았습니다.
 - **모델 선택.** 자체 호스팅 NIM 을 포함해 OpenAI 호환 엔드포인트라면 무엇이든 쓸 수 있어 로컬 모델로 전 과정을 자체 인프라 안에서 돌릴 수 있습니다. governed-ontology 의 LLM 옵션은 Claude 만 지원합니다.
 - **교환 형식.** Ossie YAML 가져오기, 내보내기. governed-ontology 는 자체 spec 형식만 있습니다.
@@ -73,7 +73,7 @@
 | 무엇 | 출처 | 결과 |
 | --- | --- | --- |
 | 두 도구 관계 탐지, 같은 모델 | 공개 BIRD DB 70개, 이 레포의 [bench](https://github.com/workdd/governed-ontology/blob/main/bench/README.md), Auto Ontology 커밋 `3997bd8` | 위 표 |
-| 비공개 레거시 PostgreSQL 데이터셋 관계 탐지 | governed-ontology 0.10.1 을 2026-12-22 이 문서를 위해 실행, Auto Ontology 앱 1.3.0 의 2026-11-23, 24 실행 결과 재사용 | 아래 비공개 데이터셋 |
+| 비공개 레거시 PostgreSQL 데이터셋 관계 탐지 | governed-ontology 0.10.1 과 0.11.0 을 2026-12-22 이 문서를 위해 실행, Auto Ontology 앱 1.3.0 의 2026-11-23, 24 실행 결과 재사용 | 아래 비공개 데이터셋 |
 | 비공개 MariaDB 데이터셋 관계 탐지 | Auto Ontology 의 2026-11 실행 결과 재사용 | 아래 비공개 데이터셋 |
 
 BIRD 수치는 공개 데이터에서 왔습니다. 비공개 수치는 집계값뿐이고 데이터를 공개할 수 없어 이 레포로 재현할 수 없습니다. 이 문서를 위해 `demos/shop` 데이터로 새로 비교하지는 않았습니다. BIRD 벤치가 이미 공개 데이터로 둘을 비교하고 있고, shop 의 관계는 모두 선언돼 있기 때문입니다.
@@ -96,19 +96,19 @@ BIRD 의 이름은 대부분의 레거시 스키마보다 깔끔해서, 비공�
 | 정답 관계 10개 | 찾음 | 틀림 | LLM 호출 | 1회 시간 |
 | --- | --- | --- | --- | --- |
 | Auto Ontology 앱 1.3.0(커밋 `fc43a826`), `claude` CLI 로 Claude 호출, 3회 | 7, 8, 7(합집합 9, 세 회차 모두 5) | 0 | 62, 임베딩 호출 67 별도 | 약 3분(compile) |
-| governed-ontology 0.10.1, 스키마 그대로, naming 파일 A / B | 0 / 1 | 0 | 0 | 약 3초 |
-| governed-ontology 0.10.1, 표 11개를 한 스키마로 복사, naming 파일 A / B | 3 / 4 | 0 | 0 | 약 3초 |
-| 같은 사본, `char` 를 `varchar` 와 같은 타입으로 취급(로컬 패치, 미배포), naming 파일 A / B | 5 / 8, `--threshold 0.8` 에서 6 / 10 | 0 | 0 | 약 3초 |
+| governed-ontology 0.10.1, spec 하나에 스키마 하나, naming 파일 A / B | 0 / 1 | 0 | 0 | 약 3초 |
+| governed-ontology 0.11.0, 스키마 3개를 spec 하나로, naming 파일 A / B | 5 / 8 | 0 | 0 | 약 9초 |
+| 같은 조건에서 기본값 0.95 대신 `--threshold 0.8`, naming 파일 A / B | 6 / 10 | 0 | 0 | 약 9초 |
 
 - **naming 파일 A** 는 패턴 하나 `{key}`(참조 컬럼이 키와 이름이 같음)뿐이고, 데이터를 보지 않고 썼습니다. **파일 B** 는 자기 참조 2개를 위한 접두사와, 키와 이름이 다른 코드 컬럼 2개를 위한 패턴과 별칭을 더했습니다. 관리자가 컬럼 이름을 읽고 정답 목록이 있다는 것을 알면서 썼으므로, 사람이 손으로 쓰는 naming 의 상한으로 봐야 합니다.
 - 8개를 찾은 회차는 Auto Ontology 에 머지되지 않은 PR([#647](https://github.com/NVIDIA/auto-ontology/pull/647))을 적용했고, 7개인 두 회차는 적용하지 않았습니다. 관리자 기록에는 결과 파일이 덮어써진 네 번째 회차(10개 중 5개)가 있습니다(**미검증**). Auto Ontology 는 목록 밖 관계 2개도 제안했는데 값이 100% 이어져서 틀림으로 세지 않았습니다. LLM 호출 수와 시간은 한 회차 로그 기준입니다.
-- governed-ontology 는 LLM 을 부르지 않아 매번 같은 결과가 나옵니다. 시간은 SSH 터널로 스키마를 읽는 것까지 포함한 `init` 전체입니다.
+- governed-ontology 는 LLM 을 부르지 않아 매번 같은 결과가 나옵니다. 시간은 SSH 터널로 스키마를 읽는 것까지 포함한 `init` 전체이고, 0.11.0 은 스키마 3개를 읽고 후보를 더 많이 재므로 더 걸립니다. 0.11.0 은 PyPI 에서 설치했고, 원천을 복사하지 않고 읽기 전용 세션으로 그대로 읽었습니다.
 
 결과 해석:
 
-- **배포된 그대로의 governed-ontology 는 여기서 훨씬 적게 찾습니다. 10개 중 0개나 1개로, Auto Ontology 의 7개나 8개에 못 미칩니다.** 차이의 대부분은 매칭 자체가 아니라 두 가지 제약에서 옵니다. spec 하나가 스키마 하나만 읽는데 10개 중 5개가 스키마를 넘나듭니다. 그리고 0.10.1 은 `char(n)` 과 `varchar` 를 다른 타입 계열로 보아 `varchar` 컬럼을 `char(n)` 키의 후보로 만들지 않으므로, naming 이 맞아도 3개가 빠집니다. 이 타입 문제는 이번 평가에서 찾았고 0.10.1 에서는 고쳐지지 않았습니다.
-- **두 제약을 풀고 파일 B 를 쓰면 기본 임계값에서 8개, 0.8 에서 10개를 찾고 틀린 것은 없습니다.** 기본값에서 빠지는 두 개는 서로 다른 값 중 키에 있는 비율이 26/31(84%), 13/14(93%)입니다. Auto Ontology 의 값 확인도 앞의 것을 적어도 한 회차에서 버렸습니다.
-- **약한 점은 naming 파일과 얇은 근거입니다.** Auto Ontology 는 naming 파일이 필요 없고, governed-ontology 는 파일 A 만으로는 많아야 5개나 6개를 찾습니다. 서로 다른 값이 하나뿐인 두 관계는 이름 규칙으로 1/1 값에서 통과하므로 검토자에게 약한 근거입니다.
+- **0.10.1 에서 0.11.0 으로 오며 governed-ontology 는 10개 중 0개나 1개에서 5개나 8개로 늘었고, 틀린 것은 없습니다.** 차이를 만든 두 제약을 0.11.0 이 모두 풀었습니다. spec 하나가 스키마 여러 개를 읽고([#173](https://github.com/workdd/governed-ontology/issues/173)), 10개 중 5개가 스키마를 넘나듭니다. `varchar` 컬럼을 `char(n)` 키와 채움 공백 없이 비교하고([#171](https://github.com/workdd/governed-ontology/issues/171)), 10개 중 3개가 이것이 필요합니다.
+- **파일 B 로 기본 임계값에서 8개를 찾아 Auto Ontology 의 7, 8, 7개와 비슷합니다.** 빠지는 두 개는 서로 다른 값 중 키에 있는 비율이 26/31(84%), 13/14(93%)입니다. `--threshold 0.8` 에서는 10개를 모두 찾고 여기서는 틀린 것이 없습니다. 기본값은 0.95 로 둡니다. 다른 데이터에서 0.8 이 무엇을 더 받아들이는지는 측정하지 않았고, Auto Ontology 의 값 확인도 84% 인 관계를 적어도 한 회차에서 버렸습니다.
+- **약한 점은 naming 파일과 얇은 근거입니다.** Auto Ontology 는 naming 파일이 필요 없고, governed-ontology 는 파일 A 만으로는 5개, 0.8 에서 6개를 찾습니다. 서로 다른 값이 하나뿐인 두 관계는 이름 규칙으로 1/1 값에서 통과하므로 검토자에게 약한 근거입니다.
 
 ### 데이터셋 B: MariaDB
 
@@ -133,6 +133,8 @@ Auto Ontology 는 이 데이터셋에서 같은 21개 관계 중 회차마다 9~
 | 감사에서 누가 변경을 승인했는지, 과거 날짜에 데이터가 어땠는지 물음 | governed-ontology |
 | 원천이 PostgreSQL 이 아니라 Snowflake, BigQuery, Databricks 등 | Auto Ontology |
 | 외부 LLM 을 쓸 수 없음 | `--naming FILE --no-llm-describe` 로 governed-ontology, 또는 자체 호스팅 모델로 Auto Ontology |
+| 코드 키에 외래 키가 없는 레거시 PostgreSQL 이고, naming 규칙을 써 줄 사람이 없음 | Auto Ontology. 데이터셋 A 에서 도움 없이 10개 중 7개나 8개, governed-ontology 는 일반적인 naming 파일로 5개 |
+| 같은 데이터에 스키마의 naming 규칙을 써 줄 사람이 있음 | 둘 다. governed-ontology 0.11.0 은 데이터셋 A 에서 LLM 호출 없이 8개를 찾고, 매번 같은 결과가 나옴 |
 | 키가 복합 키이거나 키가 아닌 컬럼을 가리킴 | Auto Ontology 가 더 많이 찾음. governed-ontology 는 `--llm-propose` 로 복합 키를 다룸(BIRD dev 에서만 측정) |
 
 ### 같이 쓰는 방법
