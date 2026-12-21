@@ -131,15 +131,15 @@ def impact(spec: Spec, change: str, tables: dict[str, Table] | None = None) -> d
                 dep(k, "rule", f"rule {k} includes rule {parent}", via=parent)
                 grew = True
     for k, m in spec.metrics.items():
-        if m.label not in labels_here and m.filter_rule not in hit_rules:
-            continue
         uses = [w for w, f in (("field", m.field), ("time_field", m.time_field), ("unit_field", m.unit_field))
-                if f == c and m.label in labels_here] + (["group_by"] if c in m.group_by and m.label in labels_here
-                                                         else [])
+                if f == c and m.label in labels_here]
+        uses += ["group_by" for g in m.group_by
+                 if (g == c and m.label in labels_here) or g in {f"{x}.{c}" for x in labels_here}]
         if uses:
-            dep(k, "metric", f"metric {k} uses {m.label}.{c} as {', '.join(uses)}", via=f"{m.label}.{c}")
-        if m.filter_rule in hit_rules:
-            dep(k, "metric", f"metric {k} is filtered by rule {m.filter_rule}", via=m.filter_rule)
+            dep(k, "metric", f"metric {k} uses {c} as {', '.join(uses)}", via=f"{t}.{c}")
+        for r in m.filter_rules:
+            if r in hit_rules:
+                dep(k, "metric", f"metric {k} is filtered by rule {r}", via=r)
     excluded = [x for x in spec.exclude if x == t or (x.partition(":")[0] == t and c in x.partition(":")[2].split(","))]
     if excluded:
         report["excluded"] = excluded

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Metrics along edges**: `via: [EDGE, ...]` (up to 3) lets a metric filter and group by labels it reaches (`group_by: [Accounts.tier]`, `filter_rule: [paid, gold]`). Rows count only when the caller sees the whole path, and once per group; the metric is listed only to roles that can read every label and edge on it. Run `ontology install` again to update the database function.
 - **Metric periods**: `time_grain: day | week | month | quarter | year` groups a metric by period of its `time_field`, matching PostgreSQL `date_trunc`; rows without a date are reported in `no_time_rows`. Metrics now run as one SQL statement over the label table on both stores, under the same row-level security and `as_of` as before.
 - **Metrics outside MCP**: `governed-ontology metric NAME` (and `--list`) and REST `GET /v1/definitions`, `POST /v1/metric` return what the MCP tools return for the same role.
 - **Governed rules and metrics** (`rules:` and `metrics:` in the spec): a rule is a condition on one label, or a combination of rules; a metric is one aggregate over one label, optionally filtered by a rule and grouped, with `unit_field` forcing per-currency totals. Both are validated before approval, versioned and diffed with the spec, followed by `impact`, listed to roles that can read their label (MCP `definitions`), and computed as the caller with `as_of` and a `since`/`until` window (MCP `metric`), reporting rows left out for a missing field (#148). Run `ontology install` again to add the database function.

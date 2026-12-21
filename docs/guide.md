@@ -317,12 +317,21 @@ metrics:
     unit_field: currency
     time_field: paid_at
     time_grain: month     # day week month quarter year: one group per period
+  paid_by_tier:
+    label: Invoices
+    aggregate: sum
+    field: amount
+    filter_rule: [paid, gold]        # one rule or a list; each on a label of the path
+    via: [BILLED_TO]                 # edges to follow from Invoices, at most 3
+    group_by: [currency, Accounts.tier]
+    unit_field: currency
 ```
 
 - **Checked before approval**: labels and properties exist, operators and values fit (`in` takes a non-empty list, `is_null` no value), a rule's `all` and a metric's `filter_rule` stay on the same label, no cycles, `sum`/`avg`/`min`/`max` name a field, and `unit_field` is grouped. A description may not name another label.
 - **Versioned**: `diff` lists added, removed and changed rules and metrics; they are part of the spec digest that approvers approve, so rollback restores them too. `impact` follows a column into the rules and metrics that read it.
 - **Who sees what**: the MCP tool `definitions` lists a rule or metric only to roles that can read its label, through a database function as `terms` is.
 - **Computed as the caller**: the MCP tool `metric` runs the aggregate as Cypher on AGE and SQL on the plain store, as the caller's role, at `as_of`, within `since`/`until` on `time_field` (ISO text, compared as text). Each group returns `value`, `rows`, and `null_rows`: rows without the field, which the aggregate leaves out. A group with no value returns `null`, not 0. `sum`, `avg`, `min` and `max` read numbers.
+- **Along edges**: `via` follows edges from the metric's label, in either direction, visiting each label once. Rules and `Label.property` groups may then use the labels it reaches. A row counts only when the caller can see its whole path (each edge and each label reached), so a role never groups by a value it cannot read; this can make the total smaller than the same metric without `via`. Each row of the metric's label counts once per group, however many paths reach it. The metric is listed only to roles that can read every label and edge on its path.
 - **Periods**: with `time_grain`, each row's group gets `period`, the first day of its period as `YYYY-MM-DD` (weeks start on Monday), and rows come in period order. Dates are cut as written in the graph, in the time zone the loader wrote them in. Rows without a readable date are left out of every period and counted in `no_time_rows`.
 - **Three ways in, one answer**: MCP `metric`, REST `POST /v1/metric` and the CLI return the same result for the same role.
 
