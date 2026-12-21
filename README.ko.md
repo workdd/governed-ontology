@@ -7,6 +7,7 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Apache AGE](https://img.shields.io/badge/Apache%20AGE-1.6%20on%20PG16-336791)
 ![Status](https://img.shields.io/badge/status-alpha-orange)
+[![governed-ontology MCP server](https://glama.ai/mcp/servers/workdd/governed-ontology/badges/score.svg)](https://glama.ai/mcp/servers/workdd/governed-ontology)
 
 **AI 에이전트를 MCP 로 PostgreSQL 에 연결해도, 에이전트는 자기 DB 역할이 읽을 수 있는 것만 봅니다.** 명령 하나, `governed-ontology quickstart` 가 스키마를 설명과 업무 용어가 붙은 그래프로 만들어 승인하고 적재한 뒤 `claude mcp add` 줄을 출력합니다.
 
