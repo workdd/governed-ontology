@@ -63,10 +63,10 @@ def test_infer_on_shop(database):
     assert product.method == "name_rule" and product.accepted and product.inclusion == 1.0
     ref = by[("reviews", "written_by", "customers")]
     assert ref.method == "value_only" and ref.accepted and ref.verdict.judge == "fake"
-    # the same values also fit reviews.id; the judge rejects that
+    # the same values also fit reviews.id, but written_by equals its own row's id in 3 of 4 rows: not even judged
     self_ref = by[("reviews", "written_by", "reviews")]
-    # the model's own words stay in the evidence, not in the logged reason
-    assert not self_ref.accepted and self_ref.reason == "judge: not related (confidence 0.20)"
+    assert not self_ref.accepted and self_ref.reason.startswith("equals its own row's id in 75% of rows")
+    assert ("reviews", "written_by", "reviews", None) not in judge.seen
     # declared foreign keys are not candidates; quantity has too few values for a name-less guess
     assert ("orders", "customer_id", "customers") not in by
     assert not by[("orders", "quantity", "customers")].accepted
@@ -83,6 +83,19 @@ def test_infer_on_shop(database):
     base, _ = introspect.draft_spec(tables, "shopgraph", "shop")
     flagged = [str(c) for c in diff(base, again)]
     assert len(flagged) == 2 and all("[INFERRED]" in f for f in flagged)
+
+
+@pytest.mark.integration
+def test_judge_words_stay_out_of_the_reason(database):
+    class No(FakeJudge):
+        def judge(self, c, child, parent, samples):
+            return Verdict(False, 0.2, "the model's own words", "fake")
+    with db.connect(database) as conn:
+        tables = introspect.read_tables(conn, "shop")
+        cands = infer.infer(conn, "shop", tables, Options(judge=No(), naming=SHOP_NAMING))
+    ref = next(c for c in cands if (c.column, c.parent) == ("written_by", "customers"))
+    assert not ref.accepted and ref.reason == "judge: not related (confidence 0.20)"
+    assert ref.verdict.reason == "the model's own words"  # kept in the evidence only
 
 
 @pytest.mark.integration
@@ -454,6 +467,28 @@ def test_unique_key_from_data_is_no_owner_of_a_key_name():
     got = {(c.child, c.column, c.parent, c.parent_key) for c in infer.find_candidates(
         tables, Naming(column_patterns=["{table}_{key}"]), value_only=False)}
     assert ("thing", "side_owner_id", "side", "owner_id") in got
+
+
+SELF_REFS = """
+CREATE SCHEMA selfref;
+CREATE TABLE selfref.node (id varchar(5) PRIMARY KEY, node_id varchar(5), parent_id varchar(5));
+INSERT INTO selfref.node VALUES ('a', 'a', NULL), ('b', 'b', 'a'), ('c', 'c', 'a'), ('d', 'a', 'b'), ('e', '', 'e');
+"""
+
+
+@pytest.mark.integration
+def test_self_reference_that_copies_its_own_key_is_rejected(database):
+    """node_id equals its own row's id in 3 of 4 rows: a second id. parent_id points at other rows (one root at itself)."""
+    with db.connect(database) as conn:
+        conn.execute(SELF_REFS)
+        tables = introspect.read_tables(conn, "selfref")
+        assert infer.same_row_share(conn, "selfref", tables, "node", "node_id", "id") == 0.75  # '' is not a value
+        cands = infer.infer(conn, "selfref", tables, Options(naming=Naming(column_patterns=["{table}_id",
+                                                                                            "parent_{key}"])))
+    by = {c.column: c for c in cands}
+    assert by["node_id"].inclusion == 1.0 and not by["node_id"].accepted
+    assert by["node_id"].reason == "equals its own row's id in 75% of rows: a copy of the key, not a reference"
+    assert by["parent_id"].accepted
 
 
 @pytest.mark.integration

@@ -180,6 +180,25 @@ def test_keys_from_data(maria, tmp_path):
 
 
 @pytest.mark.integration
+def test_self_reference_that_copies_its_own_key_is_rejected(maria):
+    loader, _, root_dsn, db = maria
+    root = mariadb.connect(f"{root_dsn}/{db}")
+    try:
+        root.execute("CREATE TABLE node (id varchar(5) PRIMARY KEY, node_id varchar(5), parent_node_id varchar(5))")
+        root.execute("INSERT INTO node VALUES ('a', 'A', NULL), ('b', 'b', 'a'), ('c', 'c', 'a'), ('d', 'a', 'b')")
+    finally:
+        root.close()
+    from governed_ontology import infer, introspect
+    with source.connect(loader) as c:
+        tables = introspect.read_tables(c, db)
+        assert infer.same_row_share(c, db, tables, "node", "node_id", "id") == 0.5  # 'A' is not 'a'
+        cands = infer.infer(c, db, tables, infer.Options(threshold=0.7, naming=infer.Naming(
+            column_patterns=["{table}_id", "parent_{table}_id"])))
+    by = {(x.child, x.column): x for x in cands}
+    assert not by[("node", "node_id")].accepted and by[("node", "parent_node_id")].accepted
+
+
+@pytest.mark.integration
 def test_blank_strings_are_not_values(maria):
     """'' and whitespace-only strings count as no value, like NULL, so a shared '' links nothing."""
     loader, _, root_dsn, db = maria
