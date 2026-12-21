@@ -444,6 +444,30 @@ def test_enterprise_drift_and_fail_open_denies_are_reported(enterprise):
 
 
 @pytest.mark.integration
+def test_enterprise_an_unfinished_apply_refuses_readers_until_it_completes(enterprise, monkeypatch):
+    from governed_ontology import neo4j_backend
+    conn, spec, b = enterprise
+    compile_role, done = neo4j_backend.compile_role, []
+
+    def stop_after_one(*a, **kw):  # the connection drops after the first role is rewritten
+        if done:
+            raise RuntimeError("connection lost")
+        done.append(1)
+        return compile_role(*a, **kw)
+
+    monkeypatch.setattr(neo4j_backend, "compile_role", stop_after_one)
+    with pytest.raises(RuntimeError):
+        b.grant(spec)
+    monkeypatch.setattr(neo4j_backend, "compile_role", compile_role)
+    with pytest.raises(backend.PermissionDenied, match="apply --reapply"):
+        b.query("MATCH (c:Customers) RETURN c.name", ["n"], graph="shopgraph", role="sales_north")
+    assert any(r.probe == "apply_unfinished" and not r.ok for r in b.audit(spec, ["sales_north"]))
+    b.grant(spec)
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+    assert all(r.ok for r in b.audit(spec, READERS))
+
+
+@pytest.mark.integration
 def test_enterprise_grant_leaves_other_graphs_principals(enterprise):
     conn, spec, b = enterprise
     # graphs whose names extend or shorten shopgraph, as if applied to other databases of this DBMS;
@@ -458,7 +482,7 @@ def test_enterprise_grant_leaves_other_graphs_principals(enterprise):
     roles_ = {r["role"] for r in b._run("SHOW ROLES YIELD role RETURN role", system=True)}
     assert set(others) <= users and set(others) <= roles_
     assert stale not in users and stale not in roles_
-    assert not any(d.startswith(tuple(others)) for d in b.grant_drift(spec))
+    assert not any(name in d for d in b.grant_drift(spec) for name in others)
 
 
 @pytest.mark.integration

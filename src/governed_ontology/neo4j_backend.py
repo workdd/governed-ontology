@@ -477,6 +477,9 @@ class Neo4jBackend:
         users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
         existing = {r["role"] for r in self._run("SHOW ROLES YIELD role RETURN role", system=True)}
         wanted = {principal(spec.graph, r) for r in roles}
+        # Neo4j cannot replace several roles in one transaction: until the last one is written, readers
+        # are refused, so a stopped apply leaves no mix of old and new privileges in use
+        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.applying = true", g=spec.graph)
         with self._session(system=True) as s:
             for stale in sorted(u for u in users if u.startswith(prefix) and u not in wanted):
                 s.run(f"DROP USER {bq(stale)}").consume()
@@ -493,6 +496,11 @@ class Neo4jBackend:
                 s.run(f"GRANT ROLE {n} TO {n}").consume()
                 for cmd in compile_role(spec, self.database, role, uses, member):
                     s.run(cmd).consume()
+        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g REMOVE m.applying", g=spec.graph)
+
+    def _unfinished_apply(self, graph: str) -> bool:
+        return bool(self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g AND m.applying "
+                              "RETURN 1", g=graph))
 
     def _rename(self, old: str, new: str, edge: bool) -> None:
         with self._session() as s:
@@ -540,7 +548,12 @@ class Neo4jBackend:
             raise QueryError("as_of and known_at are not available on the neo4j store: it shows the current graph")
         if user is None:
             acting = self._acting(role)
-            user = None if acting is None else principal(graph or self._graph(), acting)
+            if acting is not None:
+                graph = graph or self._graph()
+                if self._unfinished_apply(graph):
+                    raise PermissionDenied(f"an apply of {graph} has not finished, so readers' privileges may be "
+                                           "part old and part new; reads wait until apply --reapply completes")
+                user = principal(graph, acting)
         try:
             with self._session(user=user, read=True) as s:
                 result = s.run(cypher)
@@ -691,6 +704,9 @@ class Neo4jBackend:
                 res.leaked -= unknown
                 res.missing -= unknown
                 results.append(res)
+        if self._unfinished_apply(spec.graph):
+            results.append(ProbeResult("(privileges)", "apply_unfinished", exposed=True,
+                                       note="an apply stopped part way: run apply --reapply"))
         return results + self._lint()
 
     def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
