@@ -556,22 +556,26 @@ class Neo4jBackend:
     def _check_rename(self, old: str, new: str, edge: bool) -> None:
         """A rename moves rows into an empty label only: merging two labels' rows would show one label's
         rows to the other's readers. A rename already done (old empty) passes, so apply can run again."""
-        for suffix in ("", CLOSED):
-            def held(name: str) -> bool:
-                pattern = f"()-[x:{bq(name)}]->()" if edge else f"(x:{bq(name)})"
-                return bool(self._run(f"MATCH {pattern} RETURN 1 LIMIT 1"))
-            if held(old + suffix) and held(new + suffix):
-                raise ValueError(f"cannot rename {old} to {new}: both hold rows in Neo4j, and a rename would "
-                                 f"merge them; rename to a new name, or empty {new} first")
+        def held(name: str) -> bool:  # current or closed versions
+            for suffix in ("", CLOSED):
+                pattern = f"()-[x:{bq(name + suffix)}]->()" if edge else f"(x:{bq(name + suffix)})"
+                if self._run(f"MATCH {pattern} RETURN 1 LIMIT 1"):
+                    return True
+            return False
+        if held(old) and held(new):
+            raise ValueError(f"cannot rename {old} to {new}: both hold rows in Neo4j, and a rename would "
+                             f"merge them; rename to a new name, or empty {new} first")
 
     def _rename(self, old: str, new: str, edge: bool) -> None:
-        with self._session() as s:
+        def move(tx: Any) -> None:  # current and closed versions together: no half-renamed label
             for suffix in ("", CLOSED):
                 o, n = bq(old + suffix), bq(new + suffix)
                 if edge:
-                    s.run(f"MATCH (a)-[x:{o}]->(b) CREATE (a)-[y:{n}]->(b) SET y = properties(x) DELETE x").consume()
+                    tx.run(f"MATCH (a)-[x:{o}]->(b) CREATE (a)-[y:{n}]->(b) SET y = properties(x) DELETE x").consume()
                 else:
-                    s.run(f"MATCH (x:{o}) REMOVE x:{o} SET x:{n}").consume()
+                    tx.run(f"MATCH (x:{o}) REMOVE x:{o} SET x:{n}").consume()
+        with self._session() as s:
+            s.execute_write(move)
 
     def ensure_indexes(self, spec: Spec) -> int:
         made = 0

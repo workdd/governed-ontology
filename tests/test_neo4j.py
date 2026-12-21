@@ -583,6 +583,15 @@ def test_enterprise_a_rename_never_merges_two_labels_rows(enterprise):
     with pytest.raises(ValueError, match="both hold rows in Neo4j"):
         b._check_rename("ORDERS_CUSTOMER", "ORDERS_PRODUCT", True)
     b._check_rename("Gone", "Products", False)  # a rename already done: apply can run again
+    # current rows on one side and only closed versions on the other count too
+    b._run("CREATE (:Xa), (:Xb__closed), (:Ya__closed), (:Yb), (:Za__closed), "
+           "(:N)-[:Ra]->(:N), (:N)-[:Rb__closed]->(:N), (:N)-[:Sa__closed]->(:N), (:N)-[:Sb]->(:N)")
+    for old, new, edge in (("Xa", "Xb", False), ("Ya", "Yb", False), ("Ra", "Rb", True), ("Sa", "Sb", True)):
+        with pytest.raises(ValueError, match="both hold rows"):
+            b._check_rename(old, new, edge)
+    b._check_rename("Za", "Zb", False)  # only the source holds rows: moved
+    b._rename("Za", "Zb", False)
+    assert _names(b, "MATCH (z:Zb__closed) RETURN count(z)") == [1]
     merged = Spec.from_dict(spec.to_dict())
     merged.labels["Products"].renamed_from = "Customers"
     with pytest.raises(ValueError, match="both hold rows"):
