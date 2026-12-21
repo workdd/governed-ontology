@@ -475,6 +475,13 @@ def test_carry_keeps_meaning_and_drops_gone_properties():
                                                    "by": "human"}
 
 
+def test_carry_keeps_the_store():
+    from governed_ontology.carry import carry_over
+    for store in ("neo4j", "postgres", None):
+        reviewed = _carry_spec({"A": _carry_v("a")}, **({"store": store} if store else {}))
+        assert carry_over(_carry_spec({"A": _carry_v("a")}), reviewed, _carry_tables()).spec.store == store
+
+
 def test_carry_drops_terms_whose_label_is_gone():
     from governed_ontology.carry import carry_over
     draft = _carry_spec({"A": _carry_v("a"), "B": _carry_v("b"), "C": _carry_v("c")})

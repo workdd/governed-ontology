@@ -575,6 +575,37 @@ def _count_as(b, label: str, role: str) -> int:
 
 
 @pytest.mark.integration
+def test_enterprise_a_rename_never_merges_two_labels_rows(enterprise):
+    conn, spec, b = enterprise
+    # Products keeps its rows; a rename of Customers onto it would show customers to Products' readers
+    with pytest.raises(ValueError, match="both hold rows in Neo4j"):
+        b._check_rename("Customers", "Products", False)
+    with pytest.raises(ValueError, match="both hold rows in Neo4j"):
+        b._check_rename("ORDERS_CUSTOMER", "ORDERS_PRODUCT", True)
+    b._check_rename("Gone", "Products", False)  # a rename already done: apply can run again
+    merged = Spec.from_dict(spec.to_dict())
+    merged.labels["Products"].renamed_from = "Customers"
+    with pytest.raises(ValueError, match="both hold rows"):
+        b.apply(merged)
+    assert _names(b, "MATCH (c:Customers) RETURN count(c)") == [3]  # nothing moved
+
+
+@pytest.mark.integration
+def test_enterprise_an_apply_that_stops_after_a_rename_refuses_readers(enterprise, monkeypatch):
+    conn, spec, b = enterprise
+    renamed = Spec.from_dict(spec.to_dict())
+    renamed.labels["Products"].renamed_from = "Goods"  # nothing to move; the rename runs and passes
+    monkeypatch.setattr(b, "_rename", lambda *a: (_ for _ in ()).throw(RuntimeError("connection lost")))
+    with pytest.raises(RuntimeError):
+        b.apply(renamed)
+    monkeypatch.undo()
+    with pytest.raises(backend.PermissionDenied, match="did not complete"):
+        b.query("MATCH (c:Customers) RETURN c.name", ["n"], graph="shopgraph", role="sales_north")
+    b.apply(spec)
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+
+
+@pytest.mark.integration
 def test_enterprise_grant_leaves_other_graphs_principals(enterprise):
     conn, spec, b = enterprise
     # graphs whose names extend or shorten shopgraph, as if applied to other databases of this DBMS;

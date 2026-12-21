@@ -463,24 +463,33 @@ class Neo4jBackend:
         self._checked(spec)
         self._enterprise()
         self._marker_constraint()
-        with self._session() as s:
-            s.execute_write(lambda tx: self._claim(tx, spec.graph))
-        for l in spec.labels.values():
-            if l.renamed_from:
-                self._rename(l.renamed_from, l.name, l.is_edge)
         with self.conn.transaction():
+            self._lock(spec.graph)
+            with self._session() as s:
+                s.execute_write(lambda tx: self._claim(tx, spec.graph))
+            # readers are refused from here until grant's token commits with this transaction: a rename
+            # that runs and an apply that then stops must not leave them reading a half-renamed graph
+            self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.grants = $t",
+                      g=spec.graph, t=uuid.uuid4().hex)
+            renames = [l for l in spec.labels.values() if l.renamed_from]
+            for l in renames:
+                self._check_rename(l.renamed_from, l.name, l.is_edge)
+            for l in renames:
+                self._rename(l.renamed_from, l.name, l.is_edge)
             for role in sorted(spec.all_roles()):
                 self.conn.execute(_ensure_role(role))
-        self.grant(spec)
-        return self.ensure_indexes(spec) if indexes else 0
+            self.grant(spec)
+            return self.ensure_indexes(spec) if indexes else 0
+
+    def _lock(self, graph: str) -> None:
+        """apply's lock (governance.lock), until the PostgreSQL transaction ends."""
+        self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology:' || %s, 0))", (graph,))
 
     def grant(self, spec: Spec) -> None:
         """Write every reader's Neo4j role from spec and PostgreSQL membership; drop the ones no longer needed."""
         self._checked(spec)
         with self.conn.transaction():
-            # apply's lock (governance.lock) until the token commits: two grants never interleave
-            self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology:' || %s, 0))",
-                              (spec.graph,))
+            self._lock(spec.graph)  # until the token commits: two grants never interleave
             self._grant(spec)
 
     def _grant(self, spec: Spec) -> None:
@@ -543,6 +552,17 @@ class Neo4jBackend:
                 raise PermissionDenied(f"the last apply of {graph} did not complete, so readers' privileges may be "
                                        "part old and part new; reads wait until apply --reapply completes")
             yield
+
+    def _check_rename(self, old: str, new: str, edge: bool) -> None:
+        """A rename moves rows into an empty label only: merging two labels' rows would show one label's
+        rows to the other's readers. A rename already done (old empty) passes, so apply can run again."""
+        for suffix in ("", CLOSED):
+            def held(name: str) -> bool:
+                pattern = f"()-[x:{bq(name)}]->()" if edge else f"(x:{bq(name)})"
+                return bool(self._run(f"MATCH {pattern} RETURN 1 LIMIT 1"))
+            if held(old + suffix) and held(new + suffix):
+                raise ValueError(f"cannot rename {old} to {new}: both hold rows in Neo4j, and a rename would "
+                                 f"merge them; rename to a new name, or empty {new} first")
 
     def _rename(self, old: str, new: str, edge: bool) -> None:
         with self._session() as s:
