@@ -503,6 +503,53 @@ def test_enterprise_reads_wait_for_an_apply_in_progress(enterprise, plain_databa
     assert not t.is_alive() and len(got[0]) == 2
 
 
+def _role_grants(b, graph: str, role: str) -> list[str]:
+    name = neo4j_backend.principal(graph, role)
+    if name not in {r["role"] for r in b._run("SHOW ROLES YIELD role RETURN role", system=True)}:
+        return []
+    return [r["command"] for r in b._run(f"SHOW ROLE `{name}` PRIVILEGES AS COMMANDS", system=True)]
+
+
+@pytest.mark.integration
+def test_enterprise_a_load_narrows_the_applied_spec_after_apply(enterprise, plain_database):
+    import copy
+    import threading
+
+    from psycopg.types.json import Jsonb
+
+    from governed_ontology import cli
+    conn, spec, b = enterprise
+    governance.install(conn)
+    conn.execute("INSERT INTO governed_ontology.ontology_version (graph, version, spec, status) "
+                 "VALUES ('shopgraph', %s, %s, 'certified')", (spec.version, Jsonb(spec.to_dict())))
+    governance.record_apply(conn, spec)
+    # the load runs from a spec file that also gives support Payments: never granted from it
+    wider = copy.deepcopy(spec)
+    wider.labels["Payments"].readers.append("support")
+    assert any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))
+    conn.execute("REVOKE SELECT ON shop.payments FROM finance")
+    try:
+        tables = introspect.read_tables(conn, spec.schema)
+        with db.connect(plain_database) as applier, applier.transaction():
+            governance.lock(applier, "shopgraph")  # an apply in progress
+
+            def load() -> None:
+                with db.connect(plain_database) as lc:
+                    cli._follow_source_revokes(lc, tables, wider)
+
+            t = threading.Thread(target=load)
+            t.start()
+            t.join(2)
+            assert t.is_alive()  # waits for the apply
+        t.join(60)
+        assert not t.is_alive()
+    finally:
+        conn.execute("GRANT SELECT ON shop.payments TO finance")
+    assert not any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))
+    assert not any("Payments" in c for c in _role_grants(b, "shopgraph", "support"))
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+
+
 @pytest.mark.integration
 def test_enterprise_grant_leaves_other_graphs_principals(enterprise):
     conn, spec, b = enterprise

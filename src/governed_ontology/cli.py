@@ -458,10 +458,21 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
     from .sqltext import qi
     lost, gained = introspect.source_access_changes(spec, tables)
     if lost and backend.for_spec(conn, spec).name == "neo4j":
-        narrowed = copy.deepcopy(spec)
-        for name, roles in lost.items():
-            narrowed.labels[name].readers = [r for r in narrowed.labels[name].readers if r not in roles]
-        backend.for_spec(conn, spec).grant(narrowed)
+        with conn.transaction():
+            # under apply's lock, from the applied spec as it is now, not the one this load read
+            # (or a --spec file): the privileges in Neo4j are written from the applied version only
+            governance.lock(conn, spec.graph)
+            applied = None
+            if conn.execute("SELECT to_regclass('governed_ontology.apply_log')").fetchone()[0] and \
+                    governance.applied_version(conn, spec.graph) is not None:
+                applied = governance.applied_spec(conn, spec.graph)
+            lost = introspect.source_access_changes(applied, tables)[0] \
+                if applied is not None and applied.schema == spec.schema else {}
+            if lost:
+                narrowed = copy.deepcopy(applied)
+                for name, roles in lost.items():
+                    narrowed.labels[name].readers = [r for r in narrowed.labels[name].readers if r not in roles]
+                backend.for_spec(conn, applied).grant(narrowed)
         for name, roles in sorted(lost.items()):
             click.echo(f"revoked {name} from {sorted(roles)} in Neo4j: they lost SELECT on "
                        f"{spec.schema}.{spec.labels[name].table} in the source. Propose a version without them "

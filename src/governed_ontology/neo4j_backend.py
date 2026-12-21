@@ -477,6 +477,13 @@ class Neo4jBackend:
     def grant(self, spec: Spec) -> None:
         """Write every reader's Neo4j role from spec and PostgreSQL membership; drop the ones no longer needed."""
         self._checked(spec)
+        with self.conn.transaction():
+            # apply's lock (governance.lock) until the token commits: two grants never interleave
+            self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology:' || %s, 0))",
+                              (spec.graph,))
+            self._grant(spec)
+
+    def _grant(self, spec: Spec) -> None:
         roles = self._roles(spec)
         prefix = principal(spec.graph, "")
         users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
