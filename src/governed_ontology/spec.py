@@ -482,9 +482,11 @@ class Spec:
         if self.vle_roles:
             raise SpecError("policy.vle_roles applies to Apache AGE only: Neo4j enforces its privileges on "
                             "variable-length paths too; remove it")
-        if "__" in self.graph:
+        if "__" in self.graph or self.graph.endswith("_"):
+            # go_<graph>__ must be a prefix of no other graph's names: shop_ with role sales and shop with
+            # role _sales would both be go_shop___sales
             raise SpecError(f"graph name {self.graph!r}: the neo4j store names its roles go_<graph>__<role>, "
-                            "so a graph name may not contain __")
+                            "so a graph name may not contain __ or end in _")
         for name, l in self.labels.items():
             if "_json" in l.properties:
                 raise SpecError(f"label {name}: the property name _json is reserved in the neo4j store")

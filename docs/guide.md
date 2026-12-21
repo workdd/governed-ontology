@@ -414,7 +414,7 @@ version: 1
 store: neo4j
 ```
 
-The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__`, and `_json` is a reserved property name.
+The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__` or end in `_` (role names are `go_<graph>__<role>`), and `_json` is a reserved property name.
 
 `apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. If it stops part way, a role holds its old privileges, its new ones, or none, never more than one of the two specs allows; nothing is recorded, so run `apply` again.
 

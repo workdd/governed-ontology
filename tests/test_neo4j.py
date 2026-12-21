@@ -59,8 +59,10 @@ def test_spec_store_neo4j_is_checked():
     bad["labels"]["ORDERS_CUSTOMER"]["row_acl"] = {"column": "region", "role": "r_{value}"}
     with pytest.raises(SpecError, match="row ACL on an edge"):
         Spec.from_dict(bad)
-    with pytest.raises(SpecError, match="may not contain __"):
-        Spec.from_dict(small_spec().to_dict() | {"graph": "shop__archive"})
+    for graph in ("shop__archive", "shop_"):
+        # shop_ with role sales and shop with role _sales would share go_shop___sales
+        with pytest.raises(SpecError, match="may not contain __ or end in _"):
+            Spec.from_dict(small_spec().to_dict() | {"graph": graph})
     bad = small_spec().to_dict()
     bad["labels"]["Customers"]["properties"].append("_json")
     with pytest.raises(SpecError, match="_json is reserved"):
@@ -288,6 +290,39 @@ def test_one_graph_per_neo4j_database(community):
     other = Spec.from_dict(spec.to_dict() | {"graph": "othergraph"})
     with pytest.raises(ValueError, match="already holds graph shopgraph"):
         backend.for_spec(conn, other).load(conn, other, T1)
+
+
+@pytest.mark.integration
+def test_two_first_claims_for_different_graphs_cannot_both_win(community):
+    import threading
+
+    from neo4j.exceptions import ConstraintError
+    _, conn, spec = community
+    first = backend.for_spec(conn, spec)
+    second = backend.for_spec(conn, Spec.from_dict(spec.to_dict() | {"graph": "othergraph"}))
+    first._marker_constraint()
+    lost: list[Exception] = []
+
+    def claim_other() -> None:
+        try:
+            with second.driver.session(database=second.database) as s, s.begin_transaction() as tx:
+                second._claim(tx, "othergraph")
+                tx.commit()
+        except (ValueError, ConstraintError) as e:
+            lost.append(e)
+
+    with first.driver.session(database=first.database) as s:
+        tx = s.begin_transaction()
+        first._claim(tx, "shopgraph")  # not committed yet: the other claim runs meanwhile
+        t = threading.Thread(target=claim_other)
+        t.start()
+        t.join(2)
+        tx.commit()
+        t.join(60)
+    assert not t.is_alive() and len(lost) == 1
+    markers = first.driver.execute_query("MATCH (m:_GovernedOntology) RETURN m.graph AS g",
+                                         database_=first.database).records
+    assert [r["g"] for r in markers] == ["shopgraph"]
 
 
 @pytest.mark.integration
