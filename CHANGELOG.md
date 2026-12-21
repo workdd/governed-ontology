@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **`mcp` starts without a database**: when the database does not answer within 5 seconds, the stdio server starts anyway and lists the tools of every store, so MCP clients and registries (Glama) can list them. Each tool call connects again and, while the database is unreachable, fails with `cannot connect to the database: ...` and what to check, instead of a traceback at startup. The REST API answers 503 for the same case. Roles, read-only transactions and `--http` (which checks its login first) are unchanged.
+- **sdist**: ships the files its bundled tests read: `demos/notes`, `docs/blog`, the bench scorer and results, the Helm chart, `server.json` and the translated READMEs. From 0.10.0's sdist, `tests/test_impact.py` could not be collected (no `demos/notes`) and five unit tests failed. A test keeps the include list in step with the demo folders the tests open.
+- **glama.json** names the maintainers of the Glama listing.
+
 ## 0.10.0 (2026-12-21)
 
 - **Demos in `demos/`**: `examples/shop` and `examples/notes` move to `demos/shop` and `demos/notes`, with an index in `demos/README.md`. Two new demos run the shop on other stores, each in one Docker command and checking every answer: `demos/postgres` (plain PostgreSQL, SQL as each role, `as_of` and `known_at`; in CI) and `demos/neo4j` (Neo4j Enterprise, Cypher as each role, history and writes out of reach; not in CI, as Enterprise needs its licence accepted). The README keeps the live demo and links to the index. The neo4j store no longer logs a server warning for every label a load looks up that does not exist yet.
