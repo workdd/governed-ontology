@@ -90,14 +90,18 @@ show "finance: payments" finance "$payments" "1000 1001"
 # Ada, the 3 orders, 2 products and 4 reviews: not Brook, Cyd or the payments
 show "sales_north: MATCH (n), any label" sales_north 'MATCH (n) RETURN count(n)' "10"
 
-echo "== history: the old version of Cyd is kept, but no reader sees it"
+echo "== history: the old version of Cyd is kept out of the current graph"
 show "the login itself: closed customers" - 'MATCH (c:Customers__closed) RETURN c.name' "Cyd"
 show "sales_north: closed customers" sales_north 'MATCH (c:Customers__closed) RETURN c.name' ""
-show "sales_north: as of January" sales_north "$customers" "refused" --as-of 2026-01-15
+echo "== as_of reads a time slice (a database built on first use) with each role's own privileges"
+show "sales_north: as of January" sales_north "$customers" "Ada Cyd" --as-of 2026-01-15
+show "sales_south: as of January" sales_south "$customers" "Brook" --as-of 2026-01-15
+show "sales_north: January, any label" sales_north 'MATCH (n:Customers) RETURN count(n)' "2" --as-of 2026-01-20
 
 echo "== readers cannot write"
 show "sales_north: CREATE" sales_north "CREATE (x:Customers {name: 'Eve'}) RETURN x.name" "refused"
 
 echo "== audit: probes every reader by impersonation, compares Neo4j's privileges with the spec"
 "${go[@]}" audit --graph shopgraph
-echo "== done: Neo4j gave each role only its rows; history and writes stayed out of reach"
+"${go[@]}" audit --graph shopgraph --as-of 2026-01-15
+echo "== done: Neo4j gave each role only its rows, now and as of January; writes stayed out of reach"

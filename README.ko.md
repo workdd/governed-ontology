@@ -27,7 +27,7 @@
 | --- | --- | --- | --- |
 | Apache AGE | Cypher | PostgreSQL 행 수준 보안 | 지원 |
 | 일반 PostgreSQL | 읽기 전용 SQL, 이웃, 경로 | PostgreSQL 행 수준 보안 | 지원 |
-| Neo4j Enterprise 5.26 | Cypher | Neo4j 라벨, 속성 권한 | 미지원: 현재 그래프만 |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j 라벨, 속성 권한 | 지원: 시점마다 그 시점의 그래프 사본을 처음 조회할 때 만들어 읽습니다 |
 | Neo4j Community | 미지원 | 없음: Community 는 역할이 없어 독자를 서로 분리하지 못합니다. `apply` 가 거부합니다 | |
 | Memgraph Enterprise 3.15 | Cypher, `CALL` 제외 | Memgraph 라벨, 엣지 타입 권한. 행 ACL 없음. 이 프로젝트가 실측하지 못함(라이선스). `apply` 가 사용 전에 사용자 인스턴스에서 모든 독자를 탐침 | 미지원: 현재 그래프만 |
 | Memgraph Community | 미지원 | 없음: 라이선스 키 없이는 권한과 대행이 없습니다. `apply` 가 거부합니다 | |

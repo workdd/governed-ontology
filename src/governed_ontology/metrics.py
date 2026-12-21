@@ -2,6 +2,8 @@
 
 A metric is one aggregate over one label, optionally filtered by rules, grouped, and cut into periods
 of its time_field. With via it joins along edges, so rules and groups may read the labels they reach;
+on the neo4j store the rows the caller reads (Neo4j's privileges decide which) are first copied into
+temporary tables shaped as the plain store's, and the same SQL runs on them;
 a row whose path the caller cannot see in full is left out, and each row of the metric's label counts
 once per group however many paths reach it. Both stores keep each label in a table whose row-level security already applies the
 caller's role and as_of, so one SQL statement over that table serves AGE and plain PostgreSQL alike:
@@ -212,9 +214,12 @@ def _evaluate(conn: psycopg.Connection, graph: str, m: Metric, rules: dict[str, 
     if (since or until) and not m.time_field:
         raise MetricError(f"metric {key} has no time_field; since and until need one")
     b = backend.for_connection(conn, graph)
-    if b.name in ("neo4j", "memgraph"):
+    if b.name == "memgraph":
         raise MetricError(f"metrics are not available on the {b.name} store yet")
-    g = qi(graph)
+    # the neo4j store copies the rows the caller reads into temporary tables shaped as the plain store's
+    neo4j = b.name == "neo4j"
+    store, g = ("postgres", "pg_temp") if neo4j else (b.name, qi(graph))
+    tables = [(m.label, False)]
     # the metric's label is n; each label reached along via is v1, v2, ... through edges e1, e2, ...
     alias, joins, here = {m.label: "n"}, [], "n"
     if m.via:
@@ -227,10 +232,11 @@ def _evaluate(conn: psycopg.Connection, graph: str, m: Metric, rules: dict[str, 
             joins.append(f"JOIN {g}.{qi(e)} e{i} ON e{i}.{near} = {here}.id "
                          f"JOIN {g}.{qi(reached)} v{i} ON v{i}.id = e{i}.{far}")
             alias[reached], here = f"v{i}", f"v{i}"
-    base = _Sql(_props(b.name, "n"))
+            tables += [(e, True), (reached, False)]
+    base = _Sql(_props(store, "n"))
 
     def on(label: str) -> _Sql:
-        return base.on(_props(b.name, alias[label]))
+        return base.on(_props(store, alias[label]))
     keys = (["period"] if m.time_grain else []) + list(m.group_by)
     cols = ([base.period(m.time_field, m.time_grain)] if m.time_grain else []) + [
         on(x.partition(".")[0]).text(x.partition(".")[2]) if "." in x else base.text(x) for x in m.group_by]
@@ -255,7 +261,8 @@ def _evaluate(conn: psycopg.Connection, graph: str, m: Metric, rules: dict[str, 
         sql = f"SELECT {', '.join([*cols, agg, 'count(*)', present])} FROM {g}.{qi(m.label)} n{where}{group}"
         params = base.params
     try:
-        with b._reading(None, as_of, known_at) as c:
+        reading = b.tables(graph, tables, as_of, known_at) if neo4j else b._reading(None, as_of, known_at)
+        with reading as c:
             raw = c.execute(sql, params).fetchall()
     except backend.PermissionDenied as e:
         raise MetricError(f"permission denied: {e}") from e

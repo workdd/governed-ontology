@@ -458,7 +458,7 @@ The graph can live in a Neo4j database, with its access enforced by Neo4j's own 
 | --- | --- | --- | --- |
 | Apache AGE | Cypher | PostgreSQL row-level security | Yes |
 | Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
-| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | Yes: each instant reads a copy of the graph at that instant, built on first use |
 | Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
 
 **Neo4j support is Enterprise only.** Neo4j Community Edition has no roles or privileges: every user it has can read and write everything, so it gives no isolation between readers. `apply` checks the edition and stops on Community. Loading into Community works (the tests use it), but nothing in it is governed.
@@ -478,7 +478,7 @@ version: 1
 store: neo4j
 ```
 
-The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__` or end in `_` (role names are `go_<graph>__<role>`), and `_json` is a reserved property name.
+The Neo4j login needs to manage roles, users and databases and to impersonate users (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__` or end in `_` (role names are `go_<graph>__<role>`), and `_json` is a reserved property name.
 
 `apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. Readers' queries wait while an apply runs, until its transaction commits. If it stops part way or does not commit, they are refused and `audit` fails until the same `apply` is run again and completes (with `--reapply` if the version was already applied); nothing is recorded for the stopped run. The table `governed_ontology.neo4j_grants` records which run wrote the privileges.
 
@@ -490,11 +490,24 @@ The Neo4j login needs to manage roles and users and to impersonate them (the bui
 - Only GRANT. A DENY with a property condition does not apply to a node without that property, so it would let such nodes through; `audit` fails when one exists anywhere in the DBMS.
 - A role that is a PostgreSQL superuser or has `BYPASSRLS` reads as the Neo4j login itself, as it reads every row in the other stores.
 
-**History.** A load closes a version by moving it to the label `Label__closed` (a relationship is re-created as `TYPE__closed`), which no role is granted. Readers see the current graph only, so `as_of` and `known_at` are refused, and a load's `--as-of` must not be in the future.
+**History.** A load closes a version by moving it to the label `Label__closed` (a relationship is re-created as `TYPE__closed`), which no role is granted, so the graph's own database shows the current graph. A load's `--as-of` must not be in the future.
 
-**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from` (add the label under its new name), metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships). Names starting with `_` or ending in `__closed` are reserved for labels.
+**`as_of` and `known_at`.** Neo4j privileges cannot filter by time: a property condition is one literal, fixed when it is granted. Adding a time condition to a reader's Cypher cannot be done for every query. So a query at a past instant reads a *time slice*: a Neo4j database of its own, named `go-at.<graph hash>.<key>`, that holds the versions valid at that instant (as known at `known_at`, with the same rules as the row policies) under their current label names, with every reader's privileges copied from the graph's database. A reader then sees in the slice exactly what its privileges let it see, with each version's own `_acl`, as in the other stores: Brook, moved from the south to the north in February, is visible to `sales_north` now but not `as_of` January.
 
-**Testing.** CI runs the Neo4j tests on Community: loading, history, read-only queries and the refusal to apply. The Enterprise tests run only where someone accepts Neo4j's licence for them: `GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE=neo4j:5.26-enterprise GOVERNED_ONTOLOGY_NEO4J_LICENSE=eval uv run pytest tests/test_neo4j.py`.
+- The first query at an instant builds its slice. On the test VM (Neo4j 5.26 in Docker, one run each), with 30,000 versions and 20,000 relationships: about 0.4 s to find the instant's bounds, 1 s to create the database and 2.7 s to copy; ten times as many: 1.4 s, 1.6 s and 22 s (about 14,000 rows a second). Later queries at an instant that shares the slice only pay the bounds. Every instant that selects the same versions shares one slice, so all instants between two loads use the same one. An instant at or after the last change reads the graph's own database, with no slice.
+- A load changes the key, so later queries build a new slice. `apply` drops every slice of the graph, as their privileges were copied from the old ones. More than `GOVERNED_ONTOLOGY_NEO4J_SLICES` slices per graph (default 4): the oldest are dropped. A query whose slice is dropped while it runs builds it again.
+- A query at a past instant waits for a load in progress, and a load waits for a slice being built.
+- Needs Enterprise Edition (Community has one database) and a Neo4j login that may create and drop databases (the built-in `admin` role can). `audit --as-of` runs its probes in the slice.
+
+**`renamed_from`.** `apply` records the renames on the graph's marker node, with the version, before it moves a row. Each rename moves the current and the closed versions in batches. If the apply stops part way, readers are refused (as for any unfinished apply), and so are loads and the grants that follow source revokes: a load with the old spec would write the old label again and retire the renamed one. Running `apply` again finishes every recorded rename, however much was moved, and then commits. A rename is refused when both names hold rows, so two labels' rows are never merged.
+
+**`snapshot`.** `snapshot --target NAME` creates a Neo4j database `NAME` holding graph `NAME`: the versions valid at `--as-of`, without the validity window and with `_snapshot_of`, as on AGE, and privileges compiled from the spec for that graph (`go_NAME__<role>`). `NAME` must be 3 to 63 lower case letters and digits, as it names both a database and a graph. Read it with `GOVERNED_ONTOLOGY_NEO4J_DATABASE=NAME`.
+
+**`prune`, `simulate`, metrics.** `prune` deletes closed versions that ended before `--before`, and edges into them, in one Neo4j transaction under the load lock, and records the run in `governed_ontology.prune_log`. `simulate` applies both specs to throwaway graphs in the plain PostgreSQL store, which rolls back: Neo4j is not touched, and membership is read now, as the next `apply` compiles it. A metric reads, as the caller, the rows of its label and of the labels on its `via` path (Neo4j's privileges decide which, and `as_of` reads the slice), copies them into temporary tables shaped as the plain store's, and runs the same SQL; its cost grows with those labels' readable rows.
+
+**Not in this store.** The `sql`, `neighbors` and `paths` tools, which are written for the plain store's tables (Cypher's own paths do the same here), and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships; edges already hide with either end). Names starting with `_` or ending in `__closed` are reserved for labels.
+
+**Testing.** CI runs the Neo4j tests on Community: loading, history, read-only queries, `prune`, metrics, `simulate`, and the refusal to apply and to read a time slice. The Enterprise tests run only where someone accepts Neo4j's licence for them: `GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE=neo4j:5.26-enterprise GOVERNED_ONTOLOGY_NEO4J_LICENSE=eval uv run pytest tests/test_neo4j.py`.
 
 ## Memgraph Enterprise
 
@@ -537,7 +550,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 
 **Reads.** Memgraph ran a `CREATE` sent in a read session when it was not inside an explicit transaction (measured on 3.15.0). So every query runs inside an explicit read transaction that is always rolled back, where Memgraph refuses writes (`Accessor type READ and query type WRITE are misaligned`), and `CALL` is refused: a procedure may act outside the transaction, and whether Memgraph applies label privileges inside MAGE procedures is not verified.
 
-**Not yet in this store.** The same as the neo4j store: `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from`, metrics, the `sql`, `neighbors` and `paths` tools; and row ACLs.
+**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from`, metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs. The neo4j store's time slices and snapshots are databases of their own with copied privileges, which could not be checked on Memgraph without an Enterprise licence.
 
 **Testing.** CI runs the Memgraph tests and the [memgraph demo](https://github.com/workdd/governed-ontology/tree/main/demos/memgraph) on Community (`memgraph/memgraph:3.15.0`, Business Source License): loading, history, read-only queries, refused procedure calls and the refusal to apply. The Enterprise tests run only with a licence key of your own: `GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE=... GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION=... uv run pytest tests/test_memgraph.py`.
 

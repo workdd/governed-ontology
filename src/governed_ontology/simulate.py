@@ -3,7 +3,8 @@
 Both the approved and the proposed spec are applied to throwaway graphs, loaded from one snapshot
 of the source, and read as each role, all in one transaction that is rolled back. So the preview
 uses the same policy code and data as a real apply, and leaves the live graph, its grants and
-the governance tables as they were.
+the governance tables as they were. A neo4j store spec is simulated in the plain PostgreSQL store,
+which can be rolled back: no Neo4j database, role or user is touched.
 """
 
 from __future__ import annotations
@@ -23,6 +24,11 @@ from .sqltext import qi
 def _throwaway(spec: Spec, graph: str) -> Spec:
     s = Spec.from_dict(spec.to_dict())
     s.graph = graph
+    if s.store == "neo4j":
+        # the neo4j store writes outside this transaction, so its graphs are simulated in plain PostgreSQL
+        # tables: the row policies there decide visibility as Neo4j's compiled privileges do, with
+        # membership read now, as the next apply would compile it
+        s.store = "postgres"
     for l in s.labels.values():
         l.renamed_from = None  # nothing to rename in a fresh graph
     return s

@@ -20,8 +20,22 @@ name, ``go_<graph>__<role>``:
   (it "fails open"), so none is ever written, and ``audit`` fails if one exists.
 
 History: a load closes a version by moving it to the label ``L__closed`` (a relationship is
-re-created with the type ``T__closed``), which no role is granted. Readers see the current
-graph only; ``as_of`` and ``known_at`` are refused rather than filtered in the query.
+re-created with the type ``T__closed``), which no role is granted, so the graph's own database
+shows the current graph. ``as_of`` and ``known_at`` read a time slice instead: a database of its
+own (``go-at.<graph hash>.<key>``) holding the versions valid at that instant, under their own
+labels, with each reader's privileges copied from the graph's database. Neo4j privileges cannot
+filter by time (a property condition is one literal, fixed when it is granted), and rewriting a
+reader's Cypher to add a time filter cannot be made complete, so the slice is what a query at a
+past instant reads. As in the other stores time is a view, not an access boundary: a reader sees
+in a slice the versions whose own ``_acl`` it matches, as the row policies decide per version.
+Slices are built on first use (Enterprise Edition, which has more than one database), shared by
+every instant that selects the same versions, and dropped by ``apply`` and when more than
+``GOVERNED_ONTOLOGY_NEO4J_SLICES`` (default 4) exist for the graph.
+
+``renamed_from``: apply records the renames it is about to make on the graph's marker node
+(``pending``, with the version) before it moves a row. Until that version's apply_log row commits,
+loads and readers are refused; running apply again moves what is left, so a stopped apply is
+finished, never half undone. A rename never merges two labels that both hold rows.
 
 Queries run in a read session, impersonating the role's user, so the reader holds no write
 privilege either.
@@ -29,6 +43,7 @@ privilege either.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -56,9 +71,11 @@ ENV_URI = "GOVERNED_ONTOLOGY_NEO4J_URI"
 ENV_USER = "GOVERNED_ONTOLOGY_NEO4J_USER"
 ENV_PASSWORD = "GOVERNED_ONTOLOGY_NEO4J_PASSWORD"
 ENV_DATABASE = "GOVERNED_ONTOLOGY_NEO4J_DATABASE"
+ENV_SLICES = "GOVERNED_ONTOLOGY_NEO4J_SLICES"
 
 CLOSED = "__closed"  # suffix of the label or type a closed version moves to
 MARKER = "_GovernedOntology"  # one node per database naming the graph it holds
+SLICE_MARKER = "_GovernedOntologySlice"  # in a time slice: which instant it shows, written when it is complete
 JSON_KEYS = "_json"  # properties written as JSON text: Neo4j has no maps and no mixed lists
 CHUNK = 5000
 # which grant wrote the privileges in Neo4j, committed with the apply that ran it
@@ -69,6 +86,11 @@ GRANT SELECT ON governed_ontology.neo4j_grants TO PUBLIC"""
 
 COMMUNITY = ("Neo4j Community Edition has no roles or privileges, so it cannot keep readers apart: "
              "the neo4j store needs Neo4j Enterprise Edition")
+COMMUNITY_TIME = ("as_of and known_at read a time slice, a database of its own, and Neo4j Community Edition "
+                  "has one database: they need Neo4j Enterprise Edition")
+# a Neo4j database name: ASCII letters, digits, dots and dashes; we keep to lower case letters and digits so
+# the same name is a graph name too
+DATABASE_NAME = re.compile(r"^[a-z][a-z0-9]{2,62}$")
 
 
 def configured() -> bool:
@@ -110,6 +132,27 @@ def _lit(v: str) -> str:
 def principal(graph: str, role: str) -> str:
     """Name of the Neo4j role and user that act for a PostgreSQL role on graph."""
     return f"go_{graph}__{role}"
+
+
+def slice_prefix(graph: str) -> str:
+    """Start of the name of every time slice database of graph (Neo4j database names allow no _)."""
+    return "go-at." + hashlib.sha256(graph.encode()).hexdigest()[:10] + "."
+
+
+def _on_database(cmd: str, database: str) -> bool:
+    """Whether a privilege command (as SHOW PRIVILEGES AS COMMANDS writes it) is about database."""
+    return re.search(rf"\bON (?:GRAPH|DATABASE) (?:`{re.escape(database)}`|{re.escape(database)})(?=\s)", cmd,
+                     re.IGNORECASE) is not None
+
+
+def _moved(cmd: str, source: str, target: str) -> str:
+    """A privilege command on database source, the same on target."""
+    return re.sub(rf"\bON (GRAPH|DATABASE) (?:`{re.escape(source)}`|{re.escape(source)})(?=\s)",
+                  lambda m: f"ON {m.group(1)} {bq(target)}", cmd, flags=re.IGNORECASE)
+
+
+def _iso(v: Any) -> str | None:
+    return None if v is None else v.isoformat()
 
 
 def _encode(props: dict[str, Any]) -> dict[str, Any]:
@@ -289,6 +332,11 @@ class _Store:
 
     def prepare(self, spec: Spec, as_of: datetime | None = None) -> None:
         self.b._claim(self.tx, spec.graph, as_of, self.version)
+        pending = self.b._pending(spec.graph, self.tx)
+        if pending:
+            # a load with the old spec would write the old label again and retire the renamed one
+            raise ValueError(f"the apply of {spec.graph} v{pending[0]} stopped while renaming labels; "
+                             "run apply again to finish it, then load")
 
     def open_versions(self, label: Label, ended: dict[str, datetime] | None = None):
         out = {}
@@ -323,6 +371,24 @@ class _Store:
 # ---------------------------------------------------------------- the backend
 
 
+class _SliceGone(Exception):
+    """A time slice was dropped (by apply, or as one of the oldest) while a query was reading it."""
+
+
+def _valid_at(k: bool) -> str:
+    """The Cypher condition on version x for valid time $t as known at $k, as the row policies write it."""
+    cond = "(x._valid_from IS NULL OR datetime(x._valid_from) <= $t) AND (x._valid_to IS NULL OR $t < datetime(x._valid_to)"
+    if not k:
+        return cond + ")"
+    # a version closed only after known_at still counts as open; one loaded after it does not exist yet
+    return (cond + " OR $k < datetime(x._closed_at)) "
+            "AND (x._loaded_at IS NULL OR datetime(x._loaded_at) <= $k)")
+
+
+def _open_name(name: str) -> str:
+    return name[:-len(CLOSED)] if name.endswith(CLOSED) else name
+
+
 class Neo4jBackend:
     """Graph in Neo4j Enterprise, enforced by Neo4j privileges; governance in PostgreSQL (conn)."""
 
@@ -332,6 +398,7 @@ class Neo4jBackend:
     default_database = "neo4j"
     system_database = "system"  # where users, roles and privileges are managed
     community = COMMUNITY
+    time_slices = True  # as_of, known_at, snapshot and prune: databases of their own, closed versions by label
 
     def __init__(self, conn: psycopg.Connection, driver: Any = None, database: str | None = None):
         self.conn = conn
@@ -351,9 +418,10 @@ class Neo4jBackend:
         return _driver()
 
     @contextmanager
-    def _session(self, *, user: str | None = None, read: bool = False, system: bool = False):
+    def _session(self, *, user: str | None = None, read: bool = False, system: bool = False,
+                 database: str | None = None):
         import neo4j
-        cfg: dict[str, Any] = {"database": self.system_database if system else self.database}
+        cfg: dict[str, Any] = {"database": self.system_database if system else database or self.database}
         if read:
             cfg["default_access_mode"] = neo4j.READ_ACCESS
         if user is not None:
@@ -361,12 +429,16 @@ class Neo4jBackend:
         with self.driver.session(**cfg) as s:
             yield s
 
-    def _run(self, query: str, *, system: bool = False, **params) -> list[Any]:
-        with self._session(system=system) as s:
+    def _run(self, query: str, *, system: bool = False, database: str | None = None, **params) -> list[Any]:
+        with self._session(system=system, database=database) as s:
             return list(s.run(query, **params))
 
+    _edition: str | None = None
+
     def edition(self) -> str:
-        return self._run("CALL dbms.components() YIELD edition RETURN edition")[0]["edition"]
+        if self._edition is None:
+            self._edition = self._run("CALL dbms.components() YIELD edition RETURN edition")[0]["edition"]
+        return self._edition
 
     def _enterprise(self) -> None:
         if self.edition() != "enterprise":
@@ -417,8 +489,23 @@ class Neo4jBackend:
             if rec["last"] is not None and as_of <= datetime.fromisoformat(rec["last"]):
                 raise ValueError(f"as_of {as_of.isoformat()} must be later than the last load {rec['last']} "
                                  f"(as recorded in {self.product})")
-            tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t, m.last_version = $v",
-                   t=as_of.isoformat(), v=version).consume()
+            # history changes: time slices built before this load are not used again
+            tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t, m.last_version = $v, m.history = $h",
+                   t=as_of.isoformat(), v=version, h=uuid.uuid4().hex).consume()
+
+    def _pending(self, graph: str, tx: Any = None) -> tuple[int, list[list]] | None:
+        """The renames of an apply whose apply_log row has not committed: (its version, [[old, new, edge]])."""
+        q = f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g RETURN m.pending AS p, m.pending_version AS v"
+        recs = list(tx.run(q, g=graph)) if tx is not None else self._run(q, g=graph)
+        if not recs or recs[0]["p"] is None:
+            return None
+        version = recs[0]["v"]
+        if self.conn.execute("SELECT to_regclass('governed_ontology.apply_log')").fetchone()[0]:
+            applied = self.conn.execute("SELECT max(version) FROM governed_ontology.apply_log WHERE graph = %s",
+                                        (graph,)).fetchone()[0]
+            if applied is not None and applied >= version:
+                return None
+        return version, json.loads(recs[0]["p"])
 
     def _record_lost_load(self, graph: str) -> None:
         """Give back the load_log row of a load that committed in Neo4j but not in PostgreSQL.
@@ -492,13 +579,69 @@ class Neo4jBackend:
         self._marker_constraint()
         with self.conn.transaction():
             self._lock(spec.graph)
+            # a load that read the old version cannot write after this apply, nor during a rename
+            self.conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))",
+                              (spec.graph,))
             with self._session() as s:
                 s.execute_write(lambda tx: self._claim(tx, spec.graph))
-            # no renamed_from here (spec validation): nothing changes in Neo4j before grant's token does
+            self._renames(spec)
             for role in sorted(spec.all_roles()):
                 self.conn.execute(_ensure_role(role))
-            self.grant(spec)
+            self._grant(spec)
             return self.ensure_indexes(spec) if indexes else 0
+
+    def _held(self, name: str, edge: bool) -> bool:
+        """Whether a label holds rows, current or closed."""
+        for suffix in ("", CLOSED):
+            pattern = f"()-[x:{bq(name + suffix)}]->()" if edge else f"(x:{bq(name + suffix)})"
+            if self._run(f"MATCH {pattern} RETURN 1 LIMIT 1"):
+                return True
+        return False
+
+    def _renames(self, spec: Spec) -> None:
+        """Rename labels for renamed_from, after recording the renames on the marker.
+
+        Recorded first, so a stopped apply leaves a state the next one recognizes: until this version's
+        apply_log row commits, loads and readers are refused (the marker's grants token changes here,
+        PostgreSQL's when the apply commits), and apply moves what is left of each recorded rename,
+        however much was moved before. Renames recorded by an apply that never committed are finished
+        first, whatever the spec now says, so no label is left half moved.
+        """
+        pending = self._pending(spec.graph)
+        moves: list[list] = [list(m) for m in pending[1]] if pending else []
+        for l in spec.labels.values():
+            if not l.renamed_from:
+                continue
+            step = [l.renamed_from, l.name, l.is_edge]
+            if step in moves:
+                continue
+            filling = any(m[1] == l.renamed_from for m in moves)  # a recorded rename fills the old name
+            if not filling and not self._held(l.renamed_from, l.is_edge):
+                continue  # renamed by an earlier apply, or nothing loaded yet
+            if self._held(l.name, l.is_edge):
+                raise ValueError(f"cannot rename {l.renamed_from} to {l.name}: both hold rows in Neo4j, and a "
+                                 f"rename would merge them; rename to a new name, or empty {l.name} first")
+            moves.append(step)
+        if not moves:
+            return
+        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g "
+                  "SET m.pending = $p, m.pending_version = $v, m.grants = $t, m.history = $h",
+                  g=spec.graph, p=json.dumps(moves), v=spec.version, t=uuid.uuid4().hex, h=uuid.uuid4().hex)
+        for old, new, edge in moves:
+            self._move(old, new, edge)
+
+    def _move(self, old: str, new: str, edge: bool) -> None:
+        """Move every version of label old, current and closed, to new, in batches: a stopped move is
+        finished by running it again."""
+        for suffix in ("", CLOSED):
+            o, n = bq(old + suffix), bq(new + suffix)
+            if edge:
+                q = (f"MATCH (a)-[x:{o}]->(b) CALL {{ WITH a, x, b CREATE (a)-[y:{n}]->(b) SET y = properties(x) "
+                     f"DELETE x }} IN TRANSACTIONS OF {CHUNK} ROWS")
+            else:
+                q = f"MATCH (x:{o}) CALL {{ WITH x REMOVE x:{o} SET x:{n} }} IN TRANSACTIONS OF {CHUNK} ROWS"
+            with self._session() as s:
+                s.run(q).consume()
 
     def _lock(self, graph: str) -> None:
         """apply's lock (governance.lock), until the PostgreSQL transaction ends."""
@@ -509,6 +652,10 @@ class Neo4jBackend:
         self._checked(spec)
         with self.conn.transaction():
             self._lock(spec.graph)  # until the token commits: two grants never interleave
+            pending = self._pending(spec.graph)
+            if pending:
+                raise BackendError(f"the apply of {spec.graph} v{pending[0]} stopped while renaming labels; "
+                                   "run apply again to finish it")
             self._grant(spec)
 
     def _grant(self, spec: Spec) -> None:
@@ -521,6 +668,8 @@ class Neo4jBackend:
         with self._session() as s:
             s.execute_write(lambda tx: self._claim(tx, spec.graph))
         self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.grants = $t", g=spec.graph, t=token)
+        if self.time_slices:
+            self._drop_slices(spec.graph)  # their privileges were copied from the ones about to change
         self._write_privileges(spec, roles)
         self._verify_grants(spec, roles)
         with self.conn.transaction():
@@ -564,16 +713,20 @@ class Neo4jBackend:
         return written != committed
 
     @contextmanager
-    def _settled(self, graph: str | None) -> Iterator[None]:
-        """Read only between applies: wait for one in progress, refuse after one that did not commit."""
-        if graph is None:
+    def _settled(self, graph: str | None, waits: str | None = None) -> Iterator[None]:
+        """Read only between applies: wait for one in progress, refuse after one that did not commit.
+
+        waits: a graph to wait for without refusing, for a reader that is not checked (the Neo4j login
+        itself) but builds a time slice, which must not copy privileges an apply is rewriting.
+        """
+        if graph is None and waits is None:
             yield
             return
         with self.conn.transaction():
             # shared with other readers, exclusive to apply, which holds it until apply_log commits
             self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended('governed_ontology:' || %s, 0))",
-                              (graph,))
-            if self._unfinished_apply(graph):
+                              (graph or waits,))
+            if graph is not None and self._unfinished_apply(graph):
                 raise PermissionDenied(f"the last apply of {graph} did not complete, so readers' privileges may be "
                                        "part old and part new; reads wait until apply --reapply completes")
             yield
@@ -597,7 +750,8 @@ class Neo4jBackend:
         if as_of is not None:
             now = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
             if as_of > now:
-                raise ValueError(f"the {self.name} store shows the current graph only: as_of must not be in the future")
+                raise ValueError(f"on the {self.name} store a load's as_of must not be in the future: the graph's "
+                                 "database shows the open versions as current")
         self._record_lost_load(spec.graph)
         return loader.load(self.conn, source, spec, as_of, ontology_version=ontology_version,
                            store=_Store(self, spec.graph, ontology_version))
@@ -609,27 +763,54 @@ class Neo4jBackend:
                 for rec in self._records(cypher, columns, role=role, as_of=as_of, known_at=known_at, graph=graph)]
 
     def _records(self, cypher: str, columns: list[str] | None, *, role: str | None, as_of: str | None = None,
-                 known_at: str | None = None, user: str | None = None, graph: str | None = None) -> list[tuple]:
-        if as_of is not None or known_at is not None:
+                 known_at: str | None = None, user: str | None = None, graph: str | None = None,
+                 database: str | None = None) -> list[tuple]:
+        if not self.time_slices and (as_of is not None or known_at is not None):
             raise QueryError(f"as_of and known_at are not available on the {self.name} store: it shows the current graph")
+        when = self._instants(as_of, known_at)
         gate = None
         if user is None:
             acting = self._acting(role)
             if acting is not None:
                 gate = graph = graph or self._graph()
                 user = principal(graph, acting)
-        with self._settled(gate):
-            return self._run_as(cypher, columns, user)
+        if when is None or database is not None:
+            with self._settled(gate):
+                return self._run_as(cypher, columns, user, database)
+        graph = graph or self._graph()
+        for attempt in range(3):
+            with self._settled(gate, graph):
+                target = self._slice(graph, *when)
+                try:
+                    return self._run_as(cypher, columns, user, target)
+                except _SliceGone:
+                    if attempt == 2:
+                        raise QueryError("the time slice was dropped while it was read; try again") from None
+        raise AssertionError("unreachable")  # pragma: no cover
 
-    def _run_as(self, cypher: str, columns: list[str] | None, user: str | None) -> list[tuple]:
+    def _instants(self, as_of: str | None, known_at: str | None) -> tuple[datetime, datetime | None] | None:
+        """as_of and known_at as instants, parsed by PostgreSQL as in the other stores; as_of defaults to known_at."""
+        if as_of is None and known_at is None:
+            return None
+        try:
+            with self.conn.transaction():
+                t, k = self.conn.execute("SELECT %s::timestamptz, %s::timestamptz", (as_of, known_at)).fetchone()
+        except psycopg.Error as e:
+            raise QueryError(f"as_of or known_at is not a time: {e.diag.message_primary or e}") from e
+        return (t or k), k
+
+    def _run_as(self, cypher: str, columns: list[str] | None, user: str | None,
+                database: str | None = None) -> list[tuple]:
         import neo4j.exceptions as ne
         try:
-            with self._session(user=user, read=True) as s:
+            with self._session(user=user, read=True, database=database) as s:
                 result = s.run(cypher)
                 rows = [tuple(r.values()) for r in result]
                 keys = result.keys()
         except ne.Neo4jError as e:
             code = e.code or ""
+            if database is not None and database != self.database and code == "Neo.ClientError.Database.DatabaseNotFound":
+                raise _SliceGone() from e
             if code.startswith("Neo.ClientError.Security") or isinstance(e, ne.Forbidden):
                 raise PermissionDenied(e.message or str(e)) from e
             if user is not None and "Cannot impersonate user" in (e.message or ""):
@@ -661,6 +842,31 @@ class Neo4jBackend:
                              known_at=known_at, graph=graph)
         return int(rows[0][0]) if rows else 0
 
+    @contextmanager
+    def tables(self, graph: str, labels: list[tuple[str, bool]], as_of: str | None = None,
+               known_at: str | None = None) -> Iterator[psycopg.Connection]:
+        """The rows of labels that the session role reads, in temporary tables shaped as the plain store's
+        (id and properties as jsonb; an edge adds start_id and end_id), for SQL written for that store.
+
+        The rows are read as the role, so Neo4j's privileges decide which are copied; the tables last
+        until the transaction this opens ends.
+        """
+        data = {}
+        for name, edge in dict.fromkeys(labels):
+            if edge:
+                q = (f"MATCH (a)-[x:{bq(name)}]->(b) RETURN elementId(x), properties(x), elementId(a), elementId(b)")
+            else:
+                q = f"MATCH (x:{bq(name)}) RETURN elementId(x), properties(x)"
+            data[(name, edge)] = self._records(q, None, role=None, as_of=as_of, known_at=known_at, graph=graph)
+        with self.conn.transaction():
+            for (name, edge), rows in data.items():
+                cols = "id text, properties jsonb" + (", start_id text, end_id text" if edge else "")
+                self.conn.execute(f"CREATE TEMP TABLE {qi(name)} ({cols}) ON COMMIT DROP")
+                with self.conn.cursor().copy(f"COPY pg_temp.{qi(name)} FROM STDIN") as cp:
+                    for r in rows:
+                        cp.write_row([r[0], json.dumps(_decode(r[1]), ensure_ascii=False), *r[2:]])
+            yield self.conn
+
     def readable_labels(self, graph: str) -> list[tuple[str, bool]]:
         acting = self._acting(None)
         with self._session() as s:
@@ -690,20 +896,271 @@ class Neo4jBackend:
                         break
         return out
 
+    # -- time slices, snapshots and retention
+
+    def _marker(self, graph: str) -> dict[str, Any]:
+        rec = self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g RETURN properties(m) AS p", g=graph)
+        return dict(rec[0]["p"]) if rec else {}
+
+    def _bounds(self, keys: tuple[str, str], at: datetime) -> tuple[datetime | None, datetime | None]:
+        """Of the instants in properties keys of every version: the latest, and the latest not after at."""
+        top = last = None
+        for pattern in (f"(x) WHERE NOT x:{MARKER}", "()-[x]->()"):
+            rec = self._run(f"MATCH {pattern} UNWIND [x.{keys[0]}, x.{keys[1]}] AS v "
+                            "WITH datetime(v) AS v WHERE v IS NOT NULL "
+                            "RETURN max(v) AS top, max(CASE WHEN v <= $at THEN v END) AS last", at=at)[0]
+            for name, v in (("top", rec["top"]), ("last", rec["last"])):
+                if v is None:
+                    continue
+                v = v.to_native()
+                if name == "top" and (top is None or v > top):
+                    top = v
+                if name == "last" and (last is None or v > last):
+                    last = v
+        return top, last
+
+    def _slice(self, graph: str, t: datetime, k: datetime | None) -> str:
+        """The database that shows graph at valid time t as known at k: its own when that is the current
+        graph, else a time slice, built if no query built it before.
+
+        Called under _settled, so no apply rewrites the privileges a slice copies; the load lock, taken
+        here, keeps loads out while the instants are read and a slice is built.
+        """
+        if self.edition() != "enterprise":
+            raise QueryError(COMMUNITY_TIME)
+        with self.conn.transaction():
+            self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtext('governed_ontology.load.' || %s))", (graph,))
+            # a slice depends on t only through the latest validity bound not after it, and on k likewise,
+            # so every instant between two loads' bounds shares one
+            top_v, at_v = self._bounds(("_valid_from", "_valid_to"), t)
+            top_k = at_k = None
+            if k is not None:
+                top_k, at_k = self._bounds(("_loaded_at", "_closed_at"), k)
+            if (top_v is None or t >= top_v) and (k is None or top_k is None or k >= top_k):
+                return self.database  # nothing changed after t (and k): the current graph
+            m = self._marker(graph)
+            key = json.dumps([graph, self.database, _iso(at_v), _iso(at_k), k is not None,
+                              m.get("history"), m.get("grants")])
+            name = slice_prefix(graph) + hashlib.sha256(key.encode()).hexdigest()[:16]
+            self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology.slice:' || %s, 0))",
+                              (name,))
+            if not self._slice_ready(name):
+                self._build_slice(graph, name, t, k)
+        return name
+
+    def _slice_ready(self, name: str) -> bool:
+        if not self._run("SHOW DATABASES YIELD name, currentStatus WHERE name = $n AND currentStatus = 'online' "
+                         "RETURN name", system=True, n=name):
+            return False
+        return bool(self._run(f"MATCH (m:{SLICE_MARKER}) WHERE m.complete RETURN 1", database=name))
+
+    def _build_slice(self, graph: str, name: str, t: datetime, k: datetime | None) -> None:
+        self._run(f"DROP DATABASE {bq(name)} IF EXISTS WAIT", system=True)  # one left half built
+        self._run(f"CREATE DATABASE {bq(name)} WAIT", system=True)
+        self._copy(name, t, k)
+        self._copy_privileges(graph, name)
+        self._run(f"CREATE (m:{SLICE_MARKER} {{graph: $g, as_of: $t, known_at: $k, complete: true}})", database=name,
+                  g=graph, t=t.isoformat(), k=_iso(k))
+        self._prune_slices(graph, keep=name)
+
+    def _slices(self, graph: str) -> list[str]:
+        """graph's time slice databases, newest first."""
+        rows = self._run("SHOW DATABASES YIELD name, creationTime WHERE name STARTS WITH $p "
+                         "RETURN DISTINCT name, creationTime ORDER BY creationTime DESC",
+                         system=True, p=slice_prefix(graph))
+        return [r["name"] for r in rows]
+
+    def _prune_slices(self, graph: str, keep: str) -> None:
+        limit = max(1, int(os.environ.get(ENV_SLICES, "4")))
+        for i, name in enumerate(n for n in self._slices(graph) if n != keep):
+            if i + 1 >= limit:
+                self._run(f"DROP DATABASE {bq(name)} IF EXISTS", system=True)
+
+    def _drop_slices(self, graph: str) -> None:
+        for name in self._slices(graph):
+            self._run(f"DROP DATABASE {bq(name)} IF EXISTS", system=True)
+
+    def _copy(self, target: str, t: datetime, k: datetime | None, frozen: bool = False) -> int:
+        """Copy the versions valid at t (as known at k) from the graph's database into target, under the
+        labels and types of their current versions. frozen: as AGE's snapshot, without the validity
+        window and with _snapshot_of. An edge comes along only with both ends. Returns the rows copied."""
+        cond = _valid_at(k is not None)
+        params = {"t": t, "k": k}
+
+        def props(p: dict) -> dict:
+            if not frozen:
+                return dict(p)
+            out = {x: v for x, v in p.items() if x not in ("_valid_from", "_valid_to")}
+            out["_snapshot_of"] = t.isoformat()
+            return out
+
+        ids: dict[str, str] = {}
+        copied = 0
+        with self._session() as src, self._session(database=target) as dst:
+            batches: dict[str, list[dict]] = {}
+
+            def flush_vertices(labels: str) -> None:
+                rows = batches.pop(labels, [])
+                if rows:
+                    for r in dst.run(f"UNWIND $rows AS r CREATE (n{labels}) SET n = r.p "
+                                     "RETURN r.id AS old, elementId(n) AS new", rows=rows):
+                        ids[r["old"]] = r["new"]
+            for r in src.run(f"MATCH (x) WHERE NOT x:{MARKER} AND {cond} "
+                             "RETURN elementId(x) AS id, labels(x) AS ls, properties(x) AS p", **params):
+                labels = "".join(":" + bq(_open_name(l)) for l in sorted(r["ls"]))
+                batches.setdefault(labels, []).append({"id": r["id"], "p": props(r["p"])})
+                if len(batches[labels]) >= CHUNK:
+                    flush_vertices(labels)
+            for labels in list(batches):
+                flush_vertices(labels)
+            copied += len(ids)
+
+            edges: dict[str, list[dict]] = {}
+
+            def flush_edges(rel: str) -> int:
+                rows = edges.pop(rel, [])
+                if rows:
+                    dst.run(f"UNWIND $rows AS r MATCH (a) WHERE elementId(a) = r.s MATCH (b) WHERE elementId(b) = r.e "
+                            f"CREATE (a)-[x:{bq(rel)}]->(b) SET x = r.p", rows=rows).consume()
+                return len(rows)
+            for r in src.run(f"MATCH (a)-[x]->(b) WHERE {cond} "
+                             "RETURN elementId(a) AS s, elementId(b) AS e, type(x) AS t, properties(x) AS p", **params):
+                if r["s"] not in ids or r["e"] not in ids:
+                    continue
+                rel = _open_name(r["t"])
+                edges.setdefault(rel, []).append({"s": ids[r["s"]], "e": ids[r["e"]], "p": props(r["p"])})
+                if len(edges[rel]) >= CHUNK:
+                    copied += flush_edges(rel)
+            for rel in list(edges):
+                copied += flush_edges(rel)
+        return copied
+
+    def _copy_privileges(self, graph: str, target: str) -> None:
+        """Give every reader of graph the same privileges on target as on graph's database."""
+        prefix = principal(graph, "")
+        with self._session(system=True) as s:
+            roles = [r["role"] for r in s.run("SHOW ROLES YIELD role RETURN role") if r["role"].startswith(prefix)]
+            for role in roles:
+                cmds = [r["command"] for r in s.run("SHOW ROLE $r PRIVILEGES AS COMMANDS YIELD command RETURN command",
+                                                    r=role)]
+                for cmd in cmds:
+                    if _on_database(cmd, self.database):
+                        s.run(_moved(cmd, self.database, target)).consume()
+
     def snapshot(self, spec: Spec, at: datetime, target: str) -> Spec:
-        raise BackendError(f"snapshot is not available on the {self.name} store yet")
+        """Copy the graph as of at into a new Neo4j database named target, holding graph target, with the
+        spec's privileges for target's readers. Read it with GOVERNED_ONTOLOGY_NEO4J_DATABASE=target."""
+        import copy as copy_mod
+        if not self.time_slices:
+            raise BackendError(f"snapshot is not available on the {self.name} store yet")
+        self._checked(spec)
+        if at.tzinfo is None:
+            raise ValueError("snapshot time must be timezone-aware")
+        if not DATABASE_NAME.match(target):
+            raise ValueError(f"snapshot target {target!r} names a Neo4j database and a graph: use 3 to 63 lower case "
+                             "letters and digits, starting with a letter")
+        self._enterprise()
+        target_spec = copy_mod.deepcopy(spec)
+        target_spec.graph = target
+        for l in target_spec.labels.values():
+            l.renamed_from = None
+        target_spec.validate()
+        from .backend import _in_postgres
+        if _in_postgres(self.conn, target) is not None:
+            raise ValueError(f"graph {target} already exists")
+        if self._run("SHOW DATABASES YIELD name WHERE name = $n RETURN name", system=True, n=target):
+            raise ValueError(f"Neo4j database {target} already exists")
+        copy = Neo4jBackend(self.conn, self.driver, target)
+        self._run(f"CREATE DATABASE {bq(target)} WAIT", system=True)
+        try:
+            with self._settled(None, spec.graph), self.conn.transaction():
+                self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtext('governed_ontology.load.' || %s))",
+                                  (spec.graph,))
+                copy._marker_constraint()
+                with copy._session() as s:
+                    s.execute_write(lambda tx: copy._claim(tx, target))
+                self._copy(target, at, None, frozen=True)
+            for role in sorted(target_spec.all_roles()):
+                self.conn.execute(_ensure_role(role))
+            copy.grant(target_spec)
+            copy.ensure_indexes(target_spec)
+        except BaseException:
+            # nothing half made stays behind: the database, and any of its roles grant wrote
+            self._run(f"DROP DATABASE {bq(target)} IF EXISTS", system=True)
+            prefix = principal(target, "")
+            for r in self._run("SHOW USERS YIELD user RETURN user", system=True):
+                if r["user"].startswith(prefix):
+                    self._run(f"DROP USER {bq(r['user'])}", system=True)
+            for r in self._run("SHOW ROLES YIELD role RETURN role", system=True):
+                if r["role"].startswith(prefix):
+                    self._run(f"DROP ROLE {bq(r['role'])}", system=True)
+            raise
+        return target_spec
+
+    def prune(self, graph: str, before: datetime, apply: bool = False) -> dict[str, int]:
+        """Closed versions whose valid time ended before `before`, per label, and edges into such vertex
+        versions, as prune does in the other stores. Without apply, only counts them."""
+        from . import prune as prune_mod
+        if not self.time_slices:
+            raise BackendError(f"prune is not available on the {self.name} store yet")
+        if before.tzinfo is None:
+            raise ValueError("before must be timezone-aware")
+        counts: dict[str, int] = {}
+        ended = "x._valid_to IS NOT NULL AND datetime(x._valid_to) < $b"
+        with self.conn.transaction():
+            self.conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
+            pending = self._pending(graph)
+            if pending:
+                raise ValueError(f"the apply of {graph} v{pending[0]} stopped while renaming labels; run apply again")
+            with self._session() as s:
+                tx = s.begin_transaction()
+                try:
+                    if tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g RETURN 1", g=graph).single() is None:
+                        raise ValueError(f"Neo4j database {self.database} does not hold graph {graph}")
+                    labels = [r["l"] for r in tx.run("CALL db.labels() YIELD label AS l RETURN l") if r["l"].endswith(CLOSED)]
+                    types = [r["t"] for r in tx.run("CALL db.relationshipTypes() YIELD relationshipType AS t RETURN t")
+                             if r["t"].endswith(CLOSED)]
+                    for l in labels:
+                        n = tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} RETURN count(x) AS n", b=before).single()["n"]
+                        if not n:
+                            continue
+                        counts[_open_name(l)] = counts.get(_open_name(l), 0) + n
+                        # edges into a pruned version go with it, counted under their own label
+                        for r in tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} MATCH (x)-[e]-() WITH DISTINCT e "
+                                        "RETURN type(e) AS t, count(e) AS n", b=before):
+                            counts[_open_name(r["t"])] = counts.get(_open_name(r["t"]), 0) + r["n"]
+                        tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} DETACH DELETE x", b=before).consume()
+                    for t in types:
+                        n = tx.run(f"MATCH ()-[x:{bq(t)}]->() WHERE {ended} DELETE x RETURN count(*) AS n",
+                                   b=before).single()["n"]
+                        if n:
+                            counts[_open_name(t)] = counts.get(_open_name(t), 0) + n
+                    if apply and counts:
+                        tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.history = $h", h=uuid.uuid4().hex).consume()
+                    if apply:
+                        tx.commit()
+                    else:
+                        tx.rollback()
+                finally:
+                    if tx.closed() is False:
+                        tx.rollback()
+            if apply:
+                self.conn.execute(prune_mod.PRUNE_LOG)
+                self.conn.execute("INSERT INTO governed_ontology.prune_log (graph, before, counts) VALUES (%s, %s, %s::jsonb)",
+                                  (graph, before, json.dumps(counts)))
+        return counts
 
     # -- audit
 
-    def _rows(self, spec: Spec):
-        """The open versions as the Neo4j login reads them, for the expected sets."""
+    def _rows(self, spec: Spec, database: str | None = None):
+        """The versions in database (default the graph's: the open ones) as the Neo4j login reads them."""
         def vertex_rows(label: str):
-            for r in self._run(f"MATCH (x:{bq(label)}) RETURN elementId(x) AS id, properties(x) AS p"):
+            for r in self._run(f"MATCH (x:{bq(label)}) RETURN elementId(x) AS id, properties(x) AS p", database=database):
                 yield r["id"], _decode(r["p"])
 
         def edge_rows(label: str):
             for r in self._run(f"MATCH (a)-[x:{bq(label)}]->(b) RETURN elementId(x) AS id, elementId(a) AS s, "
-                               "elementId(b) AS e, properties(x) AS p"):
+                               "elementId(b) AS e, properties(x) AS p", database=database):
                 yield r["id"], r["s"], r["e"], _decode(r["p"])
         return vertex_rows, edge_rows
 
@@ -711,7 +1168,7 @@ class Neo4jBackend:
     _paths_probes: dict[str, str] = {}
 
     def _probe_user(self, spec: Spec, label_role: str, user: str, vertices: dict[str, set], edges: set,
-                    edge_list: list[tuple[str, str, str]]) -> list[ProbeResult]:
+                    edge_list: list[tuple[str, str, str]], database: str | None = None) -> list[ProbeResult]:
         queries = {f"label:{l.name}": f"MATCH (n:{bq(l.name)}) RETURN elementId(n)" for l in spec.vertices()}
         queries |= {"any_vertex": "MATCH (n) RETURN elementId(n)", "any_edge": "MATCH ()-[e]->() RETURN elementId(e)",
                     "var_length": "MATCH ()-[*1..3]->(m) RETURN DISTINCT elementId(m)"} | self._paths_probes
@@ -732,7 +1189,7 @@ class Neo4jBackend:
         for probe, q in queries.items():
             res = ProbeResult(label_role, probe)
             try:
-                got = {r[0] for r in self._records(q, None, role=None, user=user)}
+                got = {r[0] for r in self._records(q, None, role=None, user=user, database=database)}
             except PermissionDenied as e:
                 res.denied, res.note = True, str(e)
                 out.append(res)
@@ -751,12 +1208,24 @@ class Neo4jBackend:
         return [ProbeResult("(privileges)", "deny_with_property", exposed=True,
                             note=f"fails open for rows without the property: {bad[0]}")]
 
-    def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
-        if as_of is not None:
+    @contextmanager
+    def _audited(self, spec: Spec, as_of: datetime | None) -> Iterator[tuple[datetime, str | None]]:
+        """The instant and the database an audit reads: the graph's own, or the time slice for as_of."""
+        if as_of is not None and not self.time_slices:
             raise BackendError(f"audit --as-of is not available on the {self.name} store: it shows the current graph")
         self._enterprise()
-        at = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
-        vertex_rows, edge_rows = self._rows(spec)
+        if as_of is None:
+            yield self.conn.execute("SELECT clock_timestamp()").fetchone()[0], None
+            return
+        with self._settled(None, spec.graph):
+            yield as_of, self._slice(spec.graph, as_of, None)
+
+    def audit(self, spec: Spec, roles: list[str], as_of: datetime | None = None) -> list[ProbeResult]:
+        with self._audited(spec, as_of) as (at, database):
+            return self._audit(spec, roles, at, database)
+
+    def _audit(self, spec: Spec, roles: list[str], at: datetime, database: str | None) -> list[ProbeResult]:
+        vertex_rows, edge_rows = self._rows(spec, database)
         edge_list = [(gid, s, e) for l in spec.edges() for gid, s, e, _ in edge_rows(l.name)]
         users = self._users()
         results: list[ProbeResult] = []
@@ -772,7 +1241,7 @@ class Neo4jBackend:
                 results.append(ProbeResult(role, "all", denied=True,
                                            note=f"no {self.product} user for this role: it reads nothing (apply again?)"))
                 continue
-            for res in self._probe_user(spec, role, user, vertices, edges, edge_list):
+            for res in self._probe_user(spec, role, user, vertices, edges, edge_list, database):
                 res.unverifiable = len(res.leaked & unknown)
                 res.leaked -= unknown
                 res.missing -= unknown
@@ -783,15 +1252,13 @@ class Neo4jBackend:
         return results + self._lint()
 
     def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:
-        if as_of is not None:
-            raise BackendError(f"audit --as-of is not available on the {self.name} store: it shows the current graph")
-        self._enterprise()
         user = principal(spec.graph, f"audit_{uuid.uuid4().hex[:8]}")
         with self._session(system=True) as s:
             self._create_user(s, user)
         try:
             empty = {l.name: set() for l in spec.vertices()}
-            results = self._probe_user(spec, NO_GRANT, user, empty, set(), [])
+            with self._audited(spec, as_of) as (_, database):
+                results = self._probe_user(spec, NO_GRANT, user, empty, set(), [], database)
         finally:
             with self._session(system=True) as s:
                 self._drop_user(s, user)
@@ -806,8 +1273,11 @@ class Neo4jBackend:
         prefix = principal(spec.graph, "")
         roles = self._roles(spec)
         actual: dict[str, set[str]] = {}
+        slices = re.compile(rf"\bON (?:GRAPH|DATABASE) `{re.escape(slice_prefix(spec.graph))}")
         for r in self._run("SHOW PRIVILEGES AS COMMANDS YIELD command RETURN command", system=True):
             m = re.search(r" TO `?([^`]+)`?$", r["command"])
+            if m and slices.search(r["command"]):
+                continue  # a time slice's copy of the graph's privileges
             if m:
                 actual.setdefault(m.group(1), set()).add(_norm(r["command"]))
         db = self.database

@@ -27,7 +27,7 @@
 | --- | --- | --- | --- |
 | Apache AGE | Cypher | PostgreSQL 行级安全 | 支持 |
 | 普通 PostgreSQL | 只读 SQL、邻居、路径 | PostgreSQL 行级安全 | 支持 |
-| Neo4j Enterprise 5.26 | Cypher | Neo4j 标签与属性权限 | 不支持：仅当前图谱 |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j 标签与属性权限 | 支持：每个时间点读取该时刻的图谱副本，首次查询时创建 |
 | Neo4j Community | 不支持 | 无：Community 没有角色，无法隔离读者，`apply` 会拒绝 | |
 | Memgraph Enterprise 3.15 | Cypher，不含 `CALL` | Memgraph 标签与边类型权限，无行 ACL。本项目未实测（许可证）；`apply` 在使用前于你的实例上探测每个读者 | 不支持：仅当前图谱 |
 | Memgraph Community | 不支持 | 无：没有许可证密钥就没有权限和模拟用户，`apply` 会拒绝 | |

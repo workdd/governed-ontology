@@ -131,6 +131,7 @@ class MemgraphBackend(Neo4jBackend):
     default_database = "memgraph"
     system_database = "memgraph"  # auth queries run on the default database
     community = COMMUNITY
+    time_slices = False  # the neo4j store's time slices and snapshots are databases of their own: not verified here
     _paths_probes = {"bfs": "MATCH ()-[*BFS ..3]->(m) RETURN DISTINCT elementId(m)"}
 
     _grants: str | None = None  # the grant token the driver's connections were opened under
@@ -252,7 +253,8 @@ class MemgraphBackend(Neo4jBackend):
         return [f"user {u}: no reader of the spec needs it" for u in sorted(users - wanted)] + \
             [f"user {u}: missing, so its role reads nothing (apply again)" for u in sorted(wanted - users)]
 
-    def _run_as(self, cypher: str, columns: list[str] | None, user: str | None) -> list[tuple]:
+    def _run_as(self, cypher: str, columns: list[str] | None, user: str | None,
+                database: str | None = None) -> list[tuple]:
         import neo4j.exceptions as ne
         if _CALL.search(_cypher_text(cypher)):
             raise QueryError("procedure calls are refused on the memgraph store: a procedure may write outside "

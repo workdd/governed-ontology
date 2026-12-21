@@ -452,10 +452,9 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
 
 
-def _not_on_neo4j(conn, graph: str, what: str) -> None:
-    name = backend.for_connection(conn, graph).name
-    if name in ("neo4j", "memgraph"):
-        raise click.ClickException(f"{what} is not available on the {name} store yet")
+def _not_on_memgraph(conn, graph: str, what: str) -> None:
+    if backend.for_connection(conn, graph).name == "memgraph":
+        raise click.ClickException(f"{what} is not available on the memgraph store yet")
 
 
 def _check_source_schema(spec: Spec, tables) -> None:
@@ -710,8 +709,8 @@ def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str
     proposed = Spec.load(spec_file)
     if proposed.graph != graph:
         raise click.UsageError(f"{spec_file} is for graph {proposed.graph}, not {graph}")
-    if proposed.store in ("neo4j", "memgraph"):
-        raise click.ClickException(f"simulate is not available on the {proposed.store} store yet")
+    if proposed.store == "memgraph":
+        raise click.ClickException("simulate is not available on the memgraph store yet")
     with db.connect(dsn) as conn, source_mod.connect(source) as src:
         try:
             approved = governance.applied_spec(conn, graph)
@@ -982,9 +981,13 @@ def prune(dsn: str, graph: str, before: str, yes: bool) -> None:
     from . import prune as prune_mod
     at = _ts(before)
     with db.connect(dsn) as conn:
-        _not_on_neo4j(conn, graph, "prune")
+        _not_on_memgraph(conn, graph, "prune")
         try:
-            counts = prune_mod.prune(conn, graph, at, apply=yes)
+            b = backend.for_connection(conn, graph)
+            if b.name == "neo4j":
+                counts = b.prune(graph, at, apply=yes)
+            else:
+                counts = prune_mod.prune(conn, graph, at, apply=yes)
         except ValueError as e:
             raise click.ClickException(str(e)) from e
     total = sum(counts.values())

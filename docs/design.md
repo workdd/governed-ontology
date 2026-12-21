@@ -128,7 +128,7 @@ labels:
 - 조회 오류는 `PermissionDenied`, `QueryError` 로 바꿔 올린다. MCP 서버와 대시보드는 psycopg 오류 대신 이 두 가지만 처리한다
 - 구현은 `AgeBackend`, `PostgresBackend`, `Neo4jBackend` 셋이다. `Neo4jBackend` 는 그래프만 Neo4j Enterprise 에 두고, 승인, 적재 기록(`load_log`), 역할 멤버십(`pg_roles`)은 PostgreSQL 에 둔다. 적재기는 그래프 쓰기만 저장소 인터페이스로 받는다
 - `MemgraphBackend` 는 `Neo4jBackend` 를 이어받아 Memgraph Enterprise 에 그래프를 둔다. PostgreSQL 역할마다 Memgraph 사용자 `go_<graph>__<role>` 하나에 `MATCH` 와 라벨, 엣지 타입 `READ` 만 직접 준다. Memgraph 권한은 속성 값을 조건으로 쓰지 못해 행 ACL 은 spec 단계에서 거부한다. Enterprise 권한은 라이선스상 이 프로젝트가 실측할 수 없어 `apply` 가 권한을 쓴 뒤 모든 독자를 탐침해 누출이 있으면 실패한다. Community 는 권한과 대행이 없어 apply 를 거부한다
-- Neo4j 접근 제어: PostgreSQL 역할마다 Neo4j 역할과 사용자 `go_<graph>__<role>` 을 만들고 GRANT 만 쓴다. 행 ACL 은 `n._acl IN [소속 역할]` 로 apply 시점에 멤버십을 풀어 쓴다. 닫힌 버전은 `Label__closed` 로 옮겨 현재 그래프만 보인다. Community 는 역할이 없어 apply 를 거부한다
+- Neo4j 접근 제어: PostgreSQL 역할마다 Neo4j 역할과 사용자 `go_<graph>__<role>` 을 만들고 GRANT 만 쓴다. 행 ACL 은 `n._acl IN [소속 역할]` 로 apply 시점에 멤버십을 풀어 쓴다. 닫힌 버전은 `Label__closed` 로 옮겨 그래프 DB 에는 현재 그래프만 보인다. `as_of`, `known_at` 은 그 시점에 유효한 버전만 담은 시점 DB(`go-at.<graph hash>.<key>`)를 처음 조회할 때 만들고, 그래프 DB 의 독자 권한을 그대로 복사해 읽는다. Neo4j 권한은 시점을 조건으로 걸 수 없고(속성 조건은 GRANT 때의 리터럴 하나), 독자의 Cypher 에 시점 조건을 끼워 넣는 방식은 모든 질의에 대해 완전할 수 없어서다. `renamed_from` 은 옮기기 전에 이름 변경 계획을 마커 노드에 기록해, 중단된 apply 를 다시 실행하면 마저 옮긴다. Community 는 역할이 없어 apply 를 거부한다
 
 ## 06. 기술 선택
 
