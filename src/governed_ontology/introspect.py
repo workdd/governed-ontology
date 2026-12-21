@@ -1,4 +1,4 @@
-"""Read a source PostgreSQL schema and its grants, and draft a spec from it."""
+"""Read a source schema (PostgreSQL, or a MariaDB/MySQL database) and its grants, and draft a spec from it."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 import psycopg
 
+from . import source
 from .spec import Label, Spec
 
 
@@ -32,6 +33,7 @@ class Table:
     comments: dict[str, str] = field(default_factory=dict)  # column -> comment
     unique_keys: list[list[str]] = field(default_factory=list)  # UNIQUE constraints and plain unique indexes
     schema: str = ""  # set when the table is not in the default schema; name is then `schema.relname`
+    readers_known: bool = True  # False when the login could not read every grant (MariaDB without the mysql tables)
 
     @property
     def relname(self) -> str:
@@ -49,6 +51,14 @@ class Table:
 
 
 def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
+    if source.is_mariadb(conn):
+        from . import mariadb
+        notes: list[str] = []
+        tables = mariadb.read_tables(conn, schema, notes)
+        for n in notes:
+            if n not in conn.notes:
+                conn.notes.append(n)
+        return tables
     tables: dict[str, Table] = {}
     for (name,) in conn.execute(
         "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
@@ -347,7 +357,7 @@ def source_access_changes(spec: Spec, tables: dict[str, Table]) -> tuple[dict[st
         if t is None:
             continue
         src, spc = set(t.readers), set(l.readers)
-        if spc - src:
+        if spc - src and t.readers_known:  # never revoke on grants the login could not see
             lost[l.name] = sorted(spc - src)
         if src - spc:
             gained[l.name] = sorted(src - spc)
@@ -363,7 +373,10 @@ def readers_drift(spec: Spec, tables: dict[str, Table]) -> list[str]:
             out.append(f"{l.name}: source table {l.table} not found")
             continue
         src, spc = set(t.readers), set(l.readers)
-        if spc - src:
+        if spc - src and not t.readers_known:
+            out.append(f"{l.name}: readers {sorted(spc - src)} not confirmed: the login cannot read every grant "
+                       f"on {l.table}")
+        elif spc - src:
             out.append(f"{l.name}: readers {sorted(spc - src)} cannot read source table {l.table}")
         if src - spc:
             out.append(f"{l.name}: source readers {sorted(src - spc)} of {l.table} are not readers of the label")

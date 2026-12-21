@@ -15,6 +15,7 @@ from typing import Any
 import psycopg
 
 from . import backend, db
+from . import source as source_mod
 from .spec import Spec
 from .sqltext import qi
 
@@ -53,8 +54,7 @@ def simulate(conn: psycopg.Connection, source: psycopg.Connection, approved: Spe
     status: dict[str, str] = {}
     with conn.transaction() as tx:
         at = conn.execute("SELECT now()").fetchone()[0]
-        with source.transaction():
-            source.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")  # one snapshot for both
+        with source_mod.snapshot(source):  # one snapshot for both
             for s in specs.values():
                 if s is None:
                     continue

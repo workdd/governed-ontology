@@ -37,6 +37,15 @@
 
 Neo4j and Memgraph support is Enterprise only: their Community editions give no isolation between readers.
 
+**Sources.** The relational source that `init`, `grants`, `load` and `simulate` read can be PostgreSQL or MariaDB/MySQL; the graph stays in one of the stores above.
+
+| Source | `--source` | Readers come from | Tested in CI |
+| --- | --- | --- | --- |
+| PostgreSQL | `postgresql://...` | table ACLs (`SELECT` grants) | PostgreSQL 16 and 17 |
+| MariaDB, MySQL | `mysql://user:password@host:3306/database`, needs `pip install 'governed-ontology[mariadb]'` | `mysql.tables_priv`, `mysql.db`, `mysql.columns_priv`: give the login `SELECT` on them, or readers are reported as unconfirmed and `load` never revokes on them | MariaDB 11.4; MySQL uses the same driver and catalog, not run in CI |
+
+On MariaDB a database plays the part of a schema (`--schema` defaults to the DSN's database), a grantee's host is dropped (`'alice'@'%'` reads as the role `alice`, which must exist in the graph database), and relations are checked with exact, case-sensitive comparison, as graph keys are ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#mariadb-and-mysql-sources)).
+
 ## Why
 
 Turning on row-level security for AGE's label tables is not enough. Measured on PostgreSQL 16 with AGE 1.6.0, a role that may not see a row can still reach it through:
@@ -81,7 +90,7 @@ Each step on its own, for a graph others will use:
 ```bash
 pip install governed-ontology
 ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
-export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only (or mysql://... for MariaDB)
 export ONTOLOGY_DSN=postgresql://...          # where the graph lives: PostgreSQL with AGE, or without it
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants
 # edit ontology.yaml: set governance.approvers (and row ACLs) before proposing

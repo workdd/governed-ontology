@@ -202,3 +202,33 @@ def memgraph_ee_server():
         pytest.skip("set GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE and GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION to run the "
                     "Memgraph Enterprise tests under your own licence")
     yield from _memgraph({"MEMGRAPH_ENTERPRISE_LICENSE": key, "MEMGRAPH_ORGANIZATION_NAME": org})
+
+
+# A MariaDB source. The graph stays in PostgreSQL; only --source points here.
+MARIADB_IMAGE = os.environ.get("GOVERNED_ONTOLOGY_MARIADB_IMAGE", "mariadb:11.4")
+MARIADB_ROOT = "test-root-1"
+
+
+@pytest.fixture(scope="session")
+def mariadb_server():
+    """root DSN of a MariaDB container."""
+    if not _docker_ok():
+        pytest.skip("Docker is not available")
+    pymysql = pytest.importorskip("pymysql")
+    port = _free_port()
+    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", f"MARIADB_ROOT_PASSWORD={MARIADB_ROOT}",
+                    "-p", f"127.0.0.1:{port}:3306", MARIADB_IMAGE], check=True, capture_output=True)
+    try:
+        for _ in range(90):
+            try:
+                pymysql.connect(host="127.0.0.1", port=port, user="root", password=MARIADB_ROOT,
+                                connect_timeout=2).close()
+                break
+            except pymysql.Error:
+                time.sleep(1)
+        else:
+            pytest.fail(f"{MARIADB_IMAGE} container did not start")
+        yield f"mysql://root:{MARIADB_ROOT}@127.0.0.1:{port}"
+    finally:
+        subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)

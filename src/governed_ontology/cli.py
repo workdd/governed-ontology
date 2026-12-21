@@ -13,6 +13,7 @@ from psycopg import sql as pgsql
 
 from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
+from . import source as source_mod
 from .spec import Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
@@ -78,10 +79,12 @@ def main() -> None:
 
 
 @main.command()
-@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True, help="Source database.")
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True,
+              help="Source database: a PostgreSQL DSN, or mysql://user:password@host:3306/database for MariaDB or MySQL.")
 @click.option("--schema", "schemas", multiple=True, default=["public"], show_default=True,
-              help="Source schema. Repeat it, or list several with commas, to read more than one: the first is "
-                   "the default, and tables in the others are read as schema.table.")
+              help="Source schema (on MariaDB or MySQL, a database; default: the DSN's). Repeat it, or list several "
+                   "with commas, to read more than one: the first is the default, and tables in the others are read "
+                   "as schema.table.")
 @click.option("--graph", required=True)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
 @click.option("--infer", is_flag=True, help="Look for relations not declared as foreign keys. Name candidates need --naming or "
@@ -121,6 +124,8 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
          llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
          strict: bool, llm_describe: bool) -> None:
     """Draft an ontology spec from one or more source schemas and their grants."""
+    if tuple(schemas) == ("public",) and source_mod.default_schema(source):
+        schemas = (source_mod.default_schema(source),)  # a MariaDB database plays the part of the schema
     schemas_ = _schemas(schemas)
     schema = schemas_[0]
     if naming_file and llm_naming:
@@ -137,9 +142,10 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
     reviewed = Spec.load(from_spec) if from_spec else None
     if reviewed is not None and reviewed.graph != graph:
         raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
-    with db.connect(source) as conn:
+    with source_mod.connect(source) as conn:
         tables = introspect.read_schemas(conn, schemas_)
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
+        warnings[:0] = getattr(conn, "notes", [])
         if infer or llm or llm_propose or naming_file or llm_naming:
             from .judge import make_client
             try:
@@ -214,7 +220,7 @@ def _describe(spec: Spec, tables, source: str, schema: str, model: str, client, 
         describer = ClaudeDescriber(model=model, client=client)
         before = len(spec.terms)
         if samples:
-            with db.connect(source) as conn:
+            with source_mod.connect(source) as conn:
                 notes = fill_meaning(spec, tables, describer, conn, schema, send_samples=True)
         else:
             notes = fill_meaning(spec, tables, describer)
@@ -265,8 +271,10 @@ def _naming(tables, naming_file: str | None, llm_naming: bool, model: str, clien
 def grants(source: str, spec_file: str) -> None:
     """Compare label readers with the source tables' SELECT grants."""
     spec = Spec.load(spec_file)
-    with db.connect(source) as conn:
+    with source_mod.connect(source) as conn:
         drift = introspect.readers_drift(spec, introspect.spec_tables(conn, spec))
+        for n in getattr(conn, "notes", []):
+            click.echo(f"warning: {n}", err=True)
     for line in drift:
         click.echo(line)
     if drift:
@@ -423,7 +431,7 @@ def render(spec_file: str, store: str | None) -> None:
               help="Use this spec instead of the applied version (no governance).")
 def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None) -> None:
     """Load source rows as a new point-in-time version of the graph."""
-    with db.connect(dsn) as conn, db.connect(source) as src:
+    with db.connect(dsn) as conn, source_mod.connect(source) as src:
         if spec_file:
             spec = Spec.load(spec_file)
             if spec.graph != graph:
@@ -670,7 +678,7 @@ def impact(change: str, spec_file: str | None, graph: str | None, dsn: str | Non
             spec = governance.applied_spec(conn, graph)
     tables = None
     if source:
-        with db.connect(source) as conn:
+        with source_mod.connect(source) as conn:
             tables = introspect.spec_tables(conn, spec)
     try:
         report = impact_mod.impact(spec, change, tables)
@@ -704,7 +712,7 @@ def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str
         raise click.UsageError(f"{spec_file} is for graph {proposed.graph}, not {graph}")
     if proposed.store in ("neo4j", "memgraph"):
         raise click.ClickException(f"simulate is not available on the {proposed.store} store yet")
-    with db.connect(dsn) as conn, db.connect(source) as src:
+    with db.connect(dsn) as conn, source_mod.connect(source) as src:
         try:
             approved = governance.applied_spec(conn, graph)
         except governance.GovernanceError:
