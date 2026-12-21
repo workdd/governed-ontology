@@ -133,6 +133,30 @@ A label can take its row ACL from a parent instead of a column of its own, as re
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
+### Several source schemas
+
+One spec can read tables from more than one schema of the same database. Repeat `--schema`, or list the schemas with commas; the first is the default:
+
+```bash
+governed-ontology init --schema org --schema ref,docs --graph orggraph --naming naming.yaml -o ontology.yaml
+```
+
+```yaml
+source: {schema: org, extra_schemas: [ref, docs]}
+labels:
+  Users:
+    source: {table: users, key: [id]}          # org.users
+  Position:
+    source: {table: ref.position, key: [positioncode]}
+  DOC_OUCODE:
+    source: {table: docs.doc, from: Doc, to: Dept, from_columns: [id], to_columns: [oucode]}
+```
+
+- A table in the default schema is named as before; a table in another schema is named `schema.table`. The prefix counts only when it is listed in `extra_schemas`, so a spec without `extra_schemas` reads exactly as before.
+- Labels take the table's own name. When two schemas have a table of the same name, the first one keeps it and the other gets its schema in front (`ref.dept` becomes `RefDept` when `Dept` is taken).
+- Declared foreign keys and inferred relations may cross schemas. Naming patterns see the table name without its schema, and an alias may name a table without its schema when no other schema has a table of that name.
+- `load`, `grants`, `impact` (`schema.table.column`), `--from-spec` and the source checks before a load read every schema in the spec. `diff` shows a change in the list as `(source)`.
+
 ### Drafting again after a review
 
 When the source schema changes, draft again from the spec you reviewed instead of from scratch:

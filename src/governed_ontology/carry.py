@@ -75,6 +75,7 @@ def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried
         graph=reviewed.graph,
         version=reviewed.version + 1,
         schema=draft.schema,
+        extra_schemas=list(draft.extra_schemas),
         approvers=list(reviewed.approvers),
         min_approvals=reviewed.min_approvals,
         vle_roles=list(reviewed.vle_roles),
@@ -83,8 +84,8 @@ def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried
         store=reviewed.store,
     )
     res = Carried(out)
-    if draft.schema != reviewed.schema:
-        res.notes.append(f"source schema {reviewed.schema} -> {draft.schema}: labels are matched by table name")
+    if draft.schemas != reviewed.schemas:
+        res.notes.append(f"source schemas {reviewed.schemas} -> {draft.schemas}: labels are matched by table name")
 
     # vertices: by source table
     drafted_v = {l.table: l for l in draft.vertices()}

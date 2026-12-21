@@ -127,14 +127,15 @@ def _business(props: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in props.items() if k not in SYSTEM}
 
 
-def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[str] = frozenset()) -> list[dict[str, Any]]:
+def _source_rows(src: psycopg.Connection, spec: Spec, label: Label, extra: set[str] = frozenset()) -> list[dict[str, Any]]:
     cols = set(label.properties) | set(label.key) | set(label.from_columns) | set(label.to_columns) | set(extra)
     if label.valid_from:
         cols.add(label.valid_from)
     if label.row_acl and label.row_acl.column:
         cols.add(label.row_acl.column)
     collist = ", ".join(qi(c) for c in sorted(cols))
-    cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(label.table)}")
+    schema, table = spec.source_of(label.table)
+    cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(table)}")
     names = [d.name for d in cur.description]
     rows = [dict(zip(names, r)) for r in cur.fetchall()]
     # char(n) pads its values with spaces that are not part of the value ('A  '::char(3)::text is 'A'),
@@ -333,9 +334,9 @@ def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: 
             parent = spec.labels[up.to_label]
             pk = list(up.to_key or parent.key)
             inherit = {_key([r[c] for c in pk]): _acl(r, parent)
-                       for r in _source_rows(source_conn, spec.schema, parent, set(pk))}
+                       for r in _source_rows(source_conn, spec, parent, set(pk))}
             extra |= set(up.to_columns)
-        rows = _source_rows(source_conn, spec.schema, label, extra)
+        rows = _source_rows(source_conn, spec, label, extra)
         for row in rows:
             k = _key([row[c] for c in label.key])
             if k in seen:
@@ -389,7 +390,7 @@ def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: 
         writes = store.writes(label.name, True)
         seen = set()
         counts: dict[str, int] = {}
-        for row in _source_rows(source_conn, spec.schema, label):
+        for row in _source_rows(source_conn, spec, label):
             if any(row[c] is None for c in (*label.from_columns, *label.to_columns)):
                 stats.bump("no_relation", label.name)
                 continue

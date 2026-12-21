@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Several source schemas in one spec**: `init --schema a --schema b` (or `--schema a,b`) reads tables from every schema it is given, and so do `quickstart`, `load`, `grants` and `impact` afterwards. The spec records them as `source: {schema: a, extra_schemas: [b]}`, and a label reading another schema names its table `b.table`. Declared foreign keys and inferred relations can cross schemas; naming patterns match the table name without its schema. When two schemas have a table of the same name, the second label gets its schema in front (`RefDept`). Specs without `extra_schemas` read and digest as before. A declared foreign key to a table in another schema no longer matches a same-named table in the spec's own schema.
 - **`char(n)` keys** (#171): `init --infer` now compares a `varchar` or `text` column with a `char(n)` key, and `char(n)` columns of different lengths with each other. Values are compared without the padding, and `load` drops the padding from `char(n)` values, so such an edge finds its end vertex instead of being counted in `dangling_edges`. Before, a `varchar` column was never a candidate for a `char(n)` key. Upgrading: on the first `load`, rows whose `char(n)` values had padding get one new version, as their keys and properties change.
 
 ## 0.10.1 (2026-12-22)

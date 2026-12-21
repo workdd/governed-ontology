@@ -217,6 +217,13 @@ class Naming:
                 pats.append(p)
         aliases = {}
         lower = {t.lower(): t for t in tables}
+        # a table outside the default schema can also be named without its schema, when no other has that name
+        bare: dict[str, list[str]] = {}
+        for key, t in tables.items():
+            bare.setdefault(t.relname.lower(), []).append(key)
+        for b, keys in bare.items():
+            if len(keys) == 1:
+                lower.setdefault(b, keys[0])
         for a, t in self.aliases.items():
             if t.lower() not in lower:
                 dropped.append(f"alias {a!r}: unknown table {t!r}")
@@ -227,20 +234,22 @@ class Naming:
         prefixes = [x for x in dict.fromkeys(self.table_prefixes) if x]
         return Naming(prefixes, pats, aliases, self.by), dropped
 
-    def stems(self, table: str) -> set[str]:
-        t = table.lower()
-        out = {t}
-        out |= {t[len(p):] for p in self.table_prefixes if t.startswith(p.lower()) and len(t) > len(p)}
+    def stems(self, table: str, relname: str | None = None) -> set[str]:
+        """Stems of a table: its name (relname, without a schema) less a prefix, and its aliases."""
+        t, r = table.lower(), (relname or table).lower()
+        out = {r}
+        out |= {r[len(p):] for p in self.table_prefixes if r.startswith(p.lower()) and len(r) > len(p)}
         out |= {a.lower() for a, target in self.aliases.items() if target.lower() == t}
         return out
 
-    def match(self, column: str, table: str, key: str, key_is_unique_name: bool) -> str | None:
+    def match(self, column: str, table: str, key: str, key_is_unique_name: bool,
+              relname: str | None = None) -> str | None:
         """The pattern the column fits as a reference to table.key, if any."""
         col, k = column.lower(), key.lower()
         for p in self.column_patterns:
             pl = p.lower()
             if "{table}" in pl:
-                if any(pl.replace("{table}", s).replace("{key}", k) == col for s in self.stems(table)):
+                if any(pl.replace("{table}", s).replace("{key}", k) == col for s in self.stems(table, relname)):
                     return p
             elif key_is_unique_name and pl.replace("{key}", k) == col:
                 return p
@@ -288,7 +297,8 @@ def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
                 if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
                 # a lone key only fits a pattern naming the table, or two such tables would point at each other
-                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key)
+                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key,
+                                       parent.relname)
                 if pattern is None and lone_key:
                     continue  # "id" is contained in many other keys by coincidence
                 if pattern is None and not value_only:
@@ -300,7 +310,8 @@ def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
                     continue
                 if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
-                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key)
+                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key,
+                                       parent.relname)
                 if pattern:
                     out.append(Candidate(child.name, col, parent.name, key, "name_rule", pattern=pattern))
     return out
@@ -337,7 +348,7 @@ def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str,
     for child in tables.values():
         ex = None
         if opts.send_samples:
-            ex = {c: column_samples(conn, schema, child.name, c) for c in child.columns}
+            ex = {c: column_samples(conn, *child.source(schema), c) for c in child.columns}
         try:
             proposals = opts.proposer.propose(child, tables, ex)
         except Exception as e:  # noqa: BLE001 - one table's failure must not end the run
@@ -359,6 +370,13 @@ def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str,
     return out
 
 
+def _from(schema: str, tables: dict[str, Table] | None, name: str) -> str:
+    """The SQL name of a table key: a table outside the default schema has its own."""
+    t = (tables or {}).get(name)
+    s, rel = t.source(schema) if t else (schema, name)
+    return f"{qi(s)}.{qi(rel)}"
+
+
 def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
             tables: dict[str, Table] | None = None) -> None:
     """Count the distinct child values and how many of them the parent key has.
@@ -377,9 +395,9 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
         for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
     row = conn.execute(
         f"""
-        WITH s AS (SELECT DISTINCT {sel} FROM {qi(schema)}.{qi(c.child)} WHERE {notnull} LIMIT %s)
+        WITH s AS (SELECT DISTINCT {sel} FROM {_from(schema, tables, c.child)} WHERE {notnull} LIMIT %s)
         SELECT count(*),
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {qi(schema)}.{qi(c.parent)} p WHERE {match}))
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {_from(schema, tables, c.parent)} p WHERE {match}))
         FROM s
         """,
         (sample,),
@@ -398,8 +416,11 @@ def column_samples(conn: psycopg.Connection, schema: str, table: str, column: st
     return [r[0] for r in rows]
 
 
-def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5) -> list[str]:
-    return column_samples(conn, schema, c.child, c.column, n)
+def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5,
+            tables: dict[str, Table] | None = None) -> list[str]:
+    t = (tables or {}).get(c.child)
+    s, rel = t.source(schema) if t else (schema, c.child)
+    return column_samples(conn, s, rel, c.column, n)
 
 
 def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts: Options) -> list[Candidate]:
@@ -439,7 +460,7 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
         elif opts.judge is None:
             c.reason = "needs a judge (--llm)"
         else:
-            ex = samples(conn, schema, c) if opts.send_samples else None
+            ex = samples(conn, schema, c, tables=tables) if opts.send_samples else None
             c.verdict = opts.judge.judge(c, tables[c.child], tables[c.parent], ex)
             if c.verdict.related and c.verdict.confidence >= opts.min_confidence:
                 c.accepted = True
@@ -475,7 +496,7 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
     tables it references, when it references exactly two; otherwise it is reported
     in warnings and left out.
     """
-    by_table = {l.table: l for l in spec.vertices()}
+    by_table = {l.table: l for l in spec.vertices()}  # label tables and table keys take the same form
     added: list[str] = []
     junction: dict[str, list[Candidate]] = {}
     for c in cands:
@@ -512,7 +533,7 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
             if warnings is not None:
                 warnings.append(f"{table}: references a unique key, not a primary key; skipped")
             continue
-        name = link_name(table)
+        name = link_name(t.relname)
         while name in spec.labels:
             name += "_"
         spec.labels[name] = Label(
@@ -536,7 +557,9 @@ def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],
         child, parent = by_table.get(c.child), by_table.get(c.parent)
         if not child or not parent:
             continue
-        name = edge_name(c.child, ForeignKey("inferred", list(c.columns), c.parent, list(c.parent_columns)))
+        t = tables.get(c.child)
+        name = edge_name(t.relname if t else c.child,
+                         ForeignKey("inferred", list(c.columns), c.parent, list(c.parent_columns)))
         while name in spec.labels:
             name += "_"
         spec.labels[name] = Label(

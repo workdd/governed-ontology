@@ -79,7 +79,9 @@ def main() -> None:
 
 @main.command()
 @click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True, help="Source database.")
-@click.option("--schema", default="public", show_default=True)
+@click.option("--schema", "schemas", multiple=True, default=["public"], show_default=True,
+              help="Source schema. Repeat it, or list several with commas, to read more than one: the first is "
+                   "the default, and tables in the others are read as schema.table.")
 @click.option("--graph", required=True)
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write the spec here instead of stdout.")
 @click.option("--infer", is_flag=True, help="Look for relations not declared as foreign keys. Name candidates need --naming or "
@@ -114,11 +116,13 @@ def main() -> None:
                    "as a date or timestamp; labels that already name one keep theirs.")
 @click.option("--strict", is_flag=True, help="With --from-spec: fail when the draft has a label the reviewed spec "
                                              "neither has nor excludes.")
-def init(source: str, schema: str, graph: str, output: str | None, infer: bool, threshold: float,
+def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
          llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
          strict: bool, llm_describe: bool) -> None:
-    """Draft an ontology spec from a source schema and its grants."""
+    """Draft an ontology spec from one or more source schemas and their grants."""
+    schemas_ = _schemas(schemas)
+    schema = schemas_[0]
     if naming_file and llm_naming:
         raise click.UsageError("use --naming or --llm-naming, not both")
     if strict and not from_spec:
@@ -134,8 +138,8 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
     if reviewed is not None and reviewed.graph != graph:
         raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
     with db.connect(source) as conn:
-        tables = introspect.read_tables(conn, schema)
-        spec, warnings = introspect.draft_spec(tables, graph, schema)
+        tables = introspect.read_schemas(conn, schemas_)
+        spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
         if infer or llm or llm_propose or naming_file or llm_naming:
             from .judge import make_client
             try:
@@ -196,6 +200,14 @@ def init(source: str, schema: str, graph: str, output: str | None, infer: bool, 
         click.echo(text, nl=False)
 
 
+def _schemas(given) -> list[str]:
+    """--schema values, each possibly a comma-separated list, in order and without repeats."""
+    out = [s.strip() for g in given for s in str(g).split(",") if s.strip()]
+    if not out:
+        raise click.UsageError("--schema needs a schema name")
+    return list(dict.fromkeys(out))
+
+
 def _describe(spec: Spec, tables, source: str, schema: str, model: str, client, samples: bool) -> None:
     from .describe import ClaudeDescriber, fill_meaning
     try:
@@ -254,7 +266,7 @@ def grants(source: str, spec_file: str) -> None:
     """Compare label readers with the source tables' SELECT grants."""
     spec = Spec.load(spec_file)
     with db.connect(source) as conn:
-        drift = introspect.readers_drift(spec, introspect.read_tables(conn, spec.schema))
+        drift = introspect.readers_drift(spec, introspect.spec_tables(conn, spec))
     for line in drift:
         click.echo(line)
     if drift:
@@ -311,7 +323,7 @@ def propose(dsn: str, spec_file: str) -> None:
         click.echo(f"note: could not check label meanings against the applied versions ({unchecked}); "
                    "apply checks them again", err=True)
     if prev is None:
-        prev = Spec(graph=spec.graph, version=0, schema=spec.schema)
+        prev = Spec(graph=spec.graph, version=0, schema=spec.schema, extra_schemas=list(spec.extra_schemas))
     for c in spec_diff(prev, spec):
             click.echo(f"  {c}")
 
@@ -420,7 +432,7 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         else:
             spec = governance.applied_spec(conn, graph)
             version = spec.version
-        tables = introspect.read_tables(src, spec.schema)
+        tables = introspect.spec_tables(src, spec)
         _check_source_schema(spec, tables)
         _follow_source_revokes(conn, tables, spec)
         try:
@@ -467,7 +479,7 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
                     governance.applied_version(conn, spec.graph) is not None:
                 applied = governance.applied_spec(conn, spec.graph)
             lost = introspect.source_access_changes(applied, tables)[0] \
-                if applied is not None and applied.schema == spec.schema else {}
+                if applied is not None and applied.schemas == spec.schemas else {}
             if lost:
                 narrowed = copy.deepcopy(applied)
                 for name, roles in lost.items():
@@ -475,7 +487,7 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
                 backend.for_spec(conn, applied).grant(narrowed)
         for name, roles in sorted(lost.items()):  # labels of the applied spec, which --spec may lack
             click.echo(f"revoked {name} from {sorted(roles)} in Neo4j: they lost SELECT on "
-                       f"{applied.schema}.{applied.labels[name].table} in the source. Propose a version without them "
+                       f"{applied.qualified(applied.labels[name].table)} in the source. Propose a version without them "
                        "to record it.", err=True)
         lost = {}
     for name, roles in sorted(lost.items()):
@@ -487,11 +499,11 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
             continue
         for r in holding:
             conn.execute(f"REVOKE SELECT ON {table} FROM {qi(r)}")
-        src_table = f"{spec.schema}.{spec.labels[name].table}"
+        src_table = spec.qualified(spec.labels[name].table)
         click.echo(f"revoked SELECT on {name} from {holding}: it lost SELECT on {src_table} in the source. "
                    "Propose a version without them to record it.", err=True)
     for name, roles in sorted(gained.items()):
-        src_table = f"{spec.schema}.{spec.labels[name].table}"
+        src_table = spec.qualified(spec.labels[name].table)
         click.echo(f"note: {', '.join(roles)} can now read {src_table} but not {name}; "
                    "propose a version to add them", err=True)
 
@@ -550,7 +562,8 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 @main.command()
 @DSN
 @click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", help="The relational source. Default: the --dsn database.")
-@click.option("--schema", required=True, help="Source schema to map.")
+@click.option("--schema", "schemas", multiple=True, required=True,
+              help="Source schema to map; repeat it or use commas for more than one, as in init.")
 @click.option("--graph", required=True, help="Name of the new graph.")
 @click.option("--approver", help="Role that approves version 1; you must be a member. "
                                  "Default: GRAPH_approver, created and granted to you.")
@@ -562,7 +575,7 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
               envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
               help="As in init: sdk (API key or `ant auth login`) or claude-code (a logged-in `claude` CLI).")
 @click.pass_context
-def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, graph: str, approver: str | None,
+def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[str, ...], graph: str, approver: str | None,
                output: str | None, llm_describe: bool, llm_model: str, llm_backend: str) -> None:
     """From a schema to a graph an agent can query, in one command: init, propose, approve, apply, load.
 
@@ -578,7 +591,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schema: str, gr
         if governance.versions(conn, graph):
             raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
                                        "`ontology approve` for the next one, or pick another --graph")
-    ctx.invoke(init, source=source, schema=schema, graph=graph, output=output, llm_describe=llm_describe,
+    ctx.invoke(init, source=source, schemas=schemas, graph=graph, output=output, llm_describe=llm_describe,
                llm_model=llm_model, llm_backend=llm_backend)
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
@@ -656,7 +669,7 @@ def impact(change: str, spec_file: str | None, graph: str | None, dsn: str | Non
     tables = None
     if source:
         with db.connect(source) as conn:
-            tables = introspect.read_tables(conn, spec.schema)
+            tables = introspect.spec_tables(conn, spec)
     try:
         report = impact_mod.impact(spec, change, tables)
     except ValueError as e:
