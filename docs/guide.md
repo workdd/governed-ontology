@@ -416,7 +416,7 @@ store: neo4j
 
 The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__` or end in `_` (role names are `go_<graph>__<role>`), and `_json` is a reserved property name.
 
-`apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. Readers' queries wait while an apply runs, until its transaction commits. If it stops part way or does not commit, they are refused and `audit` fails until the same `apply` is run again and completes (with `--reapply` if the version was already applied); nothing is recorded for the stopped run. The table `governed_ontology.neo4j_grants` records which run wrote the privileges. A `renamed_from` moves rows only into a label or type that holds none, so two labels' rows are never merged; once moved, running `apply` again is safe.
+`apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. Readers' queries wait while an apply runs, until its transaction commits. If it stops part way or does not commit, they are refused and `audit` fails until the same `apply` is run again and completes (with `--reapply` if the version was already applied); nothing is recorded for the stopped run. The table `governed_ontology.neo4j_grants` records which run wrote the privileges.
 
 **How access is written.** For each PostgreSQL role that reads some label, directly or by inheriting a reader, `apply` writes one Neo4j role and one user, both named `go_<graph>__<role>`. Nobody logs in as that user: queries run in a read session that impersonates it.
 
@@ -428,7 +428,7 @@ The Neo4j login needs to manage roles and users and to impersonate them (the bui
 
 **History.** A load closes a version by moving it to the label `Label__closed` (a relationship is re-created as `TYPE__closed`), which no role is granted. Readers see the current graph only, so `as_of` and `known_at` are refused, and a load's `--as-of` must not be in the future.
 
-**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships). Names starting with `_` or ending in `__closed` are reserved for labels.
+**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from` (add the label under its new name), metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships). Names starting with `_` or ending in `__closed` are reserved for labels.
 
 **Testing.** CI runs the Neo4j tests on Community: loading, history, read-only queries and the refusal to apply. The Enterprise tests run only where someone accepts Neo4j's licence for them: `GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE=neo4j:5.26-enterprise GOVERNED_ONTOLOGY_NEO4J_LICENSE=eval uv run pytest tests/test_neo4j.py`.
 

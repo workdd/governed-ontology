@@ -65,6 +65,10 @@ def test_spec_store_neo4j_is_checked():
         with pytest.raises(SpecError, match="may not contain __ or end in _"):
             Spec.from_dict(small_spec().to_dict() | {"graph": graph})
     bad = small_spec().to_dict()
+    bad["labels"]["Orders"]["renamed_from"] = "Purchases"
+    with pytest.raises(SpecError, match="renamed_from is not available on the neo4j store"):
+        Spec.from_dict(bad)
+    bad = small_spec().to_dict()
     bad["labels"]["Customers"]["properties"].append("_json")
     with pytest.raises(SpecError, match="_json is reserved"):
         Spec.from_dict(bad)
@@ -572,46 +576,6 @@ def _count_as(b, label: str, role: str) -> int:
         return _names(b, f"MATCH (n:`{label}`) RETURN count(n)", role)[0]
     except backend.PermissionDenied:  # the role reads nothing at all
         return 0
-
-
-@pytest.mark.integration
-def test_enterprise_a_rename_never_merges_two_labels_rows(enterprise):
-    conn, spec, b = enterprise
-    # Products keeps its rows; a rename of Customers onto it would show customers to Products' readers
-    with pytest.raises(ValueError, match="both hold rows in Neo4j"):
-        b._check_rename("Customers", "Products", False)
-    with pytest.raises(ValueError, match="both hold rows in Neo4j"):
-        b._check_rename("ORDERS_CUSTOMER", "ORDERS_PRODUCT", True)
-    b._check_rename("Gone", "Products", False)  # a rename already done: apply can run again
-    # current rows on one side and only closed versions on the other count too
-    b._run("CREATE (:Xa), (:Xb__closed), (:Ya__closed), (:Yb), (:Za__closed), "
-           "(:N)-[:Ra]->(:N), (:N)-[:Rb__closed]->(:N), (:N)-[:Sa__closed]->(:N), (:N)-[:Sb]->(:N)")
-    for old, new, edge in (("Xa", "Xb", False), ("Ya", "Yb", False), ("Ra", "Rb", True), ("Sa", "Sb", True)):
-        with pytest.raises(ValueError, match="both hold rows"):
-            b._check_rename(old, new, edge)
-    b._check_rename("Za", "Zb", False)  # only the source holds rows: moved
-    b._rename("Za", "Zb", False)
-    assert _names(b, "MATCH (z:Zb__closed) RETURN count(z)") == [1]
-    merged = Spec.from_dict(spec.to_dict())
-    merged.labels["Products"].renamed_from = "Customers"
-    with pytest.raises(ValueError, match="both hold rows"):
-        b.apply(merged)
-    assert _names(b, "MATCH (c:Customers) RETURN count(c)") == [3]  # nothing moved
-
-
-@pytest.mark.integration
-def test_enterprise_an_apply_that_stops_after_a_rename_refuses_readers(enterprise, monkeypatch):
-    conn, spec, b = enterprise
-    renamed = Spec.from_dict(spec.to_dict())
-    renamed.labels["Products"].renamed_from = "Goods"  # nothing to move; the rename runs and passes
-    monkeypatch.setattr(b, "_rename", lambda *a: (_ for _ in ()).throw(RuntimeError("connection lost")))
-    with pytest.raises(RuntimeError):
-        b.apply(renamed)
-    monkeypatch.undo()
-    with pytest.raises(backend.PermissionDenied, match="did not complete"):
-        b.query("MATCH (c:Customers) RETURN c.name", ["n"], graph="shopgraph", role="sales_north")
-    b.apply(spec)
-    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
 
 
 @pytest.mark.integration

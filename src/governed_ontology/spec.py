@@ -496,6 +496,11 @@ class Spec:
             if l.is_edge and l.row_acl:
                 raise SpecError(f"edge {name}: a row ACL on an edge needs relationship property privileges, "
                                 "which Neo4j 5.26 does not have; edges already hide with either end")
+            if l.renamed_from:
+                # a rename commits in Neo4j before apply_log does: a stopped apply would leave rows moved
+                # under the old version's privileges and loads
+                raise SpecError(f"label {name}: renamed_from is not available on the neo4j store yet; "
+                                "add the label under its new name instead")
 
     def validate(self) -> None:
         if not IDENT.match(self.graph) or len(self.graph) < 3:

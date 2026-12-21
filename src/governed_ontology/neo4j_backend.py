@@ -467,15 +467,7 @@ class Neo4jBackend:
             self._lock(spec.graph)
             with self._session() as s:
                 s.execute_write(lambda tx: self._claim(tx, spec.graph))
-            # readers are refused from here until grant's token commits with this transaction: a rename
-            # that runs and an apply that then stops must not leave them reading a half-renamed graph
-            self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.grants = $t",
-                      g=spec.graph, t=uuid.uuid4().hex)
-            renames = [l for l in spec.labels.values() if l.renamed_from]
-            for l in renames:
-                self._check_rename(l.renamed_from, l.name, l.is_edge)
-            for l in renames:
-                self._rename(l.renamed_from, l.name, l.is_edge)
+            # no renamed_from here (spec validation): nothing changes in Neo4j before grant's token does
             for role in sorted(spec.all_roles()):
                 self.conn.execute(_ensure_role(role))
             self.grant(spec)
@@ -552,30 +544,6 @@ class Neo4jBackend:
                 raise PermissionDenied(f"the last apply of {graph} did not complete, so readers' privileges may be "
                                        "part old and part new; reads wait until apply --reapply completes")
             yield
-
-    def _check_rename(self, old: str, new: str, edge: bool) -> None:
-        """A rename moves rows into an empty label only: merging two labels' rows would show one label's
-        rows to the other's readers. A rename already done (old empty) passes, so apply can run again."""
-        def held(name: str) -> bool:  # current or closed versions
-            for suffix in ("", CLOSED):
-                pattern = f"()-[x:{bq(name + suffix)}]->()" if edge else f"(x:{bq(name + suffix)})"
-                if self._run(f"MATCH {pattern} RETURN 1 LIMIT 1"):
-                    return True
-            return False
-        if held(old) and held(new):
-            raise ValueError(f"cannot rename {old} to {new}: both hold rows in Neo4j, and a rename would "
-                             f"merge them; rename to a new name, or empty {new} first")
-
-    def _rename(self, old: str, new: str, edge: bool) -> None:
-        def move(tx: Any) -> None:  # current and closed versions together: no half-renamed label
-            for suffix in ("", CLOSED):
-                o, n = bq(old + suffix), bq(new + suffix)
-                if edge:
-                    tx.run(f"MATCH (a)-[x:{o}]->(b) CREATE (a)-[y:{n}]->(b) SET y = properties(x) DELETE x").consume()
-                else:
-                    tx.run(f"MATCH (x:{o}) REMOVE x:{o} SET x:{n}").consume()
-        with self._session() as s:
-            s.execute_write(move)
 
     def ensure_indexes(self, spec: Spec) -> int:
         made = 0
