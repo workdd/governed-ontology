@@ -117,12 +117,15 @@ def main() -> None:
 @click.option("--valid-from-column", "valid_from_column", metavar="COLUMN",
               help="Start each row's versions at this source column (such as updated_at) on every table that has it "
                    "as a date or timestamp; labels that already name one keep theirs.")
+@click.option("--keys-from-data/--no-keys-from-data", default=True, show_default=True,
+              help="A table that declares no key at all gets a primary key found in its rows (distinct, not null, "
+                   "not blank in every row), marked in the spec as found in the data.")
 @click.option("--strict", is_flag=True, help="With --from-spec: fail when the draft has a label the reviewed spec "
                                              "neither has nor excludes.")
 def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
          llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
-         strict: bool, llm_describe: bool) -> None:
+         strict: bool, llm_describe: bool, keys_from_data: bool = True) -> None:
     """Draft an ontology spec from one or more source schemas and their grants."""
     if tuple(schemas) == ("public",) and source_mod.default_schema(source):
         schemas = (source_mod.default_schema(source),)  # a MariaDB database plays the part of the schema
@@ -144,8 +147,9 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
         raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
     with source_mod.connect(source) as conn:
         tables = introspect.read_schemas(conn, schemas_)
+        key_notes = introspect.keys_from_data(conn, tables, schema) if keys_from_data else []
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
-        warnings[:0] = getattr(conn, "notes", [])
+        warnings[:0] = getattr(conn, "notes", []) + key_notes
         if infer or llm or llm_propose or naming_file or llm_naming:
             from .judge import make_client
             try:

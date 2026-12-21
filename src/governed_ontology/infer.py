@@ -86,6 +86,7 @@ class Candidate:
     parent_columns: list[str] = field(default_factory=list)  # parent key columns; [parent_key] when empty
     proposed: Verdict | None = None  # an LLM proposal that agrees with a rule candidate
     pattern: str = ""  # the naming pattern a name_rule candidate fits
+    target_key_from_data: bool = False  # the parent key was found in the data (keys_from_data), not declared
 
     def __post_init__(self) -> None:
         self.columns = list(self.columns) or [self.column]
@@ -107,6 +108,8 @@ class Candidate:
         }
         if self.pattern:
             ev["pattern"] = self.pattern
+        if self.target_key_from_data:
+            ev["target_key"] = "from data, not declared"
         v = self.verdict or self.proposed
         if v:
             ev.update({"judge": v.judge, "confidence": v.confidence, "reason": v.reason})
@@ -277,7 +280,9 @@ def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
     # single-column unique keys other than the primary key
     unique = [(t, k[0]) for t in tables.values() for k in t.unique_keys if len(k) == 1 and k != t.primary_key]
     key_owners: dict[str, int] = {}
-    for _t, k in [(p, p.primary_key[0]) for p in parents] + unique:
+    # a unique key found only in the data (keys_from_data) does not make its table the owner of a key name: a side
+    # table with one row per parent row has a distinct copy of the parent's key, and `{key}` would point at it
+    for _t, k in [(p, p.primary_key[0]) for p in parents] + [(t, k) for t, k in unique if k not in t.data_key_columns]:
         key_owners[k.lower()] = key_owners.get(k.lower(), 0) + 1
     out: list[Candidate] = []
     # a child without a primary key (a junction table) still references other tables;
@@ -311,8 +316,8 @@ def find_candidates(tables: dict[str, Table], naming: Naming | None = None,
                     continue
                 if not key_compatible(typ, parent.column_types.get(key, ("", ""))[0]):
                     continue
-                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key,
-                                       parent.relname)
+                pattern = naming.match(col, parent.name, key, key_owners.get(key.lower()) == 1 and not lone_key
+                                       and key not in parent.data_key_columns, parent.relname)
                 if pattern:
                     out.append(Candidate(child.name, col, parent.name, key, "name_rule", pattern=pattern))
     return out
@@ -465,6 +470,8 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
                 cands.append(p)
                 by_pair[p.pair] = p
     for c in cands:
+        parent = tables.get(c.parent)
+        c.target_key_from_data = bool(parent) and bool(set(c.parent_columns) & parent.data_key_columns)
         if c.reason.startswith("proposal rejected"):
             continue
         try:
@@ -612,7 +619,7 @@ def describe(table: Table) -> str:
     cols = []
     for col in table.columns:
         typ = table.column_types.get(col, ("?", ""))[0]
-        pk = " primary key" if col in table.primary_key else ""
+        pk = (" primary key" + (" (found in the data)" if table.key_evidence else "")) if col in table.primary_key else ""
         note = f" -- {table.comments[col]}" if col in table.comments else ""
         cols.append(f"  {col} {typ}{pk}{note}")
     uniq = [f"  unique ({', '.join(k)})" for k in table.unique_keys]

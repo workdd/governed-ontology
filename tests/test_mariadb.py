@@ -153,6 +153,33 @@ def test_infer_compares_values_exactly(maria, tmp_path):
 
 
 @pytest.mark.integration
+def test_keys_from_data(maria, tmp_path):
+    """A table without declared keys gets one from its rows, compared exactly: 'ab' and 'AB' are two values."""
+    loader, _, root_dsn, db = maria
+    root = mariadb.connect(f"{root_dsn}/{db}")
+    try:
+        root.execute("CREATE TABLE tag (label varchar(8), tag_id varchar(8), blank varchar(8), note longtext)")
+        root.execute("INSERT INTO tag VALUES ('ab', 't1', 'x', 'a'), ('AB', 't2', ' ', 'b'), ('cd', 't3', 'z', 'c')")
+    finally:
+        root.close()
+    from governed_ontology import introspect
+    with source.connect(loader) as c:
+        tables = introspect.read_tables(c, db)
+        notes = introspect.keys_from_data(c, tables, db)
+    tags = tables["tag"]
+    assert tags.primary_key == ["tag_id"] and tags.unique_keys == [["label"], ["note"]], notes
+    assert tables["customers"].key_evidence == {}  # declared
+    spec_file = tmp_path / "s.yaml"
+    out = run("init", "--source", loader, "--graph", "mariagraph", "--no-llm-describe", "-o", str(spec_file)).output
+    labels = yaml.safe_load(spec_file.read_text(encoding="utf-8"))["labels"]
+    assert labels["Tag"]["source"]["key"] == ["tag_id"] and labels["Tag"]["inferred"]["method"] == "data_key"
+    assert "tag: no declared key; key tag_id found in the data" in out
+    run("init", "--source", loader, "--graph", "mariagraph", "--no-llm-describe", "--no-keys-from-data",
+        "-o", str(spec_file))
+    assert "Tag" not in yaml.safe_load(spec_file.read_text(encoding="utf-8"))["labels"]
+
+
+@pytest.mark.integration
 def test_blank_strings_are_not_values(maria):
     """'' and whitespace-only strings count as no value, like NULL, so a shared '' links nothing."""
     loader, _, root_dsn, db = maria

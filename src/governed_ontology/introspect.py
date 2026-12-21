@@ -34,6 +34,9 @@ class Table:
     unique_keys: list[list[str]] = field(default_factory=list)  # UNIQUE constraints and plain unique indexes
     schema: str = ""  # set when the table is not in the default schema; name is then `schema.relname`
     readers_known: bool = True  # False when the login could not read every grant (MariaDB without the mysql tables)
+    # set by keys_from_data when the primary key was found in the rows, not declared: the evidence for it
+    key_evidence: dict = field(default_factory=dict)
+    data_key_columns: set[str] = field(default_factory=set)  # columns whose key (primary or unique) is from the data
 
     @property
     def relname(self) -> str:
@@ -188,6 +191,121 @@ def read_schemas(conn: psycopg.Connection, schemas: list[str]) -> dict[str, Tabl
     return out
 
 
+# Key columns found in the data, not declared: only these types, and only values short enough to be identifiers.
+_KEY_CATEGORIES = {"N", "S", "U"}
+_NOT_KEY_TYPES = ("numeric", "real", "double precision", "json", "jsonb", "boolean", "bytea")
+KEY_MAX_LENGTH = 128  # a longer value is text, not an identifier
+KEY_MAX_ROWS = 1_000_000  # a larger keyless table is not scanned; declare its key instead
+KEY_MIN_ROWS_UNIQUE = 3  # below this, every column of a table is distinct, so only the primary key is taken
+
+
+def _identifier_rank(table: Table, col: str) -> int:
+    """How much a column's name says "this row's identifier": 0 best. Names only order the choice; the data decides."""
+    c, r = col.lower(), table.relname.lower()
+    if c in ("id", "uuid"):
+        return 0
+    if c in (f"{r}_id", f"{r}id", f"{r}_uuid", f"{r}_key", f"{r}_no", f"{r}_code", f"{r}_cd"):
+        return 1
+    return 2
+
+
+def keys_from_data(conn: psycopg.Connection, tables: dict[str, Table], schema: str,
+                   max_rows: int = KEY_MAX_ROWS) -> list[str]:
+    """Give a table that declares no key at all a primary key found in its rows. Returns notes for the user.
+
+    Only a table with no primary key, no unique key and no foreign key is read (a table with two foreign keys is a
+    link table and stays an edge). A column is a key candidate when, in every row, it has a value that is not NULL,
+    not an empty or whitespace-only string, at most KEY_MAX_LENGTH characters, and different from every other
+    row's (compared exactly, as graph keys are). The primary key is the candidate whose name says identifier
+    (``id``, ``uuid``, ``<table>_id``, ...), else the first in column order; values with whitespace go last. The other
+    candidates become unique keys when the table has at least KEY_MIN_ROWS_UNIQUE rows, so naming patterns can
+    point at them.
+
+    Such a key is weaker evidence than a declared one: it holds for the rows read now, and nothing stops a later
+    row from repeating it (``load`` then fails on the duplicate). The table records why in ``key_evidence``, and the
+    drafted vertex label carries it as ``inferred``.
+    """
+    maria = source.is_mariadb(conn)
+
+    def q(name: str) -> str:
+        return source.qi(conn, name)
+    notes: list[str] = []
+    for t in tables.values():
+        if t.primary_key or t.unique_keys or t.foreign_keys:
+            continue
+        cols = [c for c in t.columns if t.column_types.get(c, ("", ""))[1] in _KEY_CATEGORIES
+                and not t.column_types[c][0].startswith(_NOT_KEY_TYPES)]
+        if not cols:
+            continue
+        s, rel = t.source(schema)
+        frm = f"{q(s)}.{q(rel)}"
+        parts = ["COUNT(*)"]
+        for c in cols:
+            text = t.column_types[c][1] == "S"
+            v = q(c) if maria else (f"{q(c)}::text" if text else q(c))
+            if maria:
+                distinct = f"COUNT(DISTINCT BINARY {v})" if text else f"COUNT(DISTINCT {v})"
+                blank = f"SUM(CASE WHEN {v} NOT REGEXP '[^[:space:]]' THEN 1 ELSE 0 END)" if text else "0"
+                space = f"SUM(CASE WHEN {v} REGEXP '[[:space:]]' THEN 1 ELSE 0 END)" if text else "0"
+                length = f"MAX(CHAR_LENGTH({v}))" if text else "0"
+            else:
+                distinct = f"COUNT(DISTINCT {v})"
+                blank = f"count(*) FILTER (WHERE {v} !~ '[^[:space:]]')" if text else "0"
+                space = f"count(*) FILTER (WHERE {v} ~ '[[:space:]]')" if text else "0"
+                length = f"max(char_length({v}))" if text else "0"
+            parts += [f"COUNT({q(c)})", distinct, blank, space, length]
+        try:
+            with conn.transaction():
+                est = _estimated_rows(conn, s, rel)
+                if est is not None and est > max_rows:
+                    notes.append(f"{t.name}: no declared key and about {est} rows; not scanned for a key "
+                                 f"(over {max_rows}), declare one")
+                    continue
+                row = conn.execute(f"SELECT {', '.join(parts)} FROM {frm}").fetchone()
+        except source.errors() as e:
+            notes.append(f"{t.name}: no declared key; could not read it for one ({type(e).__name__})")
+            continue
+        n = int(row[0] or 0)
+        if n == 0:
+            continue
+        found = []  # (column, values with whitespace)
+        for i, c in enumerate(cols):
+            nonnull, distinct, blank, space, length = (int(x or 0) for x in row[1 + 5 * i: 6 + 5 * i])
+            if nonnull == n and distinct == n and blank == 0 and length <= KEY_MAX_LENGTH:
+                found.append((c, space))
+        if not found:
+            continue
+        ranked = sorted(found, key=lambda x: (x[1] > 0, _identifier_rank(t, x[0]), t.columns.index(x[0])))
+        pk = ranked[0][0]
+        t.primary_key = [pk]
+        t.data_key_columns = {pk}
+        others = [c for c, _ in found if c != pk] if n >= KEY_MIN_ROWS_UNIQUE else []
+        for c in others:
+            t.unique_keys.append([c])
+            t.data_key_columns.add(c)
+        t.key_evidence = {
+            "method": "data_key",
+            "values_checked": n,
+            "reason": f"no declared key; {pk} is distinct, not null and not blank in all {n} rows read",
+        }
+        if others:
+            t.key_evidence["also_distinct"] = others
+        notes.append(f"{t.name}: no declared key; key {pk} found in the data ({n} rows"
+                     + (f"; unique in the data too: {', '.join(others)}" if others else "") + "), review it")
+    return notes
+
+
+def _estimated_rows(conn: psycopg.Connection, schema: str, table: str) -> int | None:
+    """The catalog's row estimate, without counting."""
+    if source.is_mariadb(conn):
+        row = conn.execute("SELECT TABLE_ROWS FROM information_schema.TABLES WHERE TABLE_SCHEMA = %s "
+                           "AND TABLE_NAME = %s", (schema, table)).fetchone()
+    else:
+        row = conn.execute("SELECT c.reltuples::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                           "WHERE n.nspname = %s AND c.relname = %s", (schema, table)).fetchone()
+    return int(row[0]) if row and row[0] is not None and int(row[0]) >= 0 else None
+
+
 def spec_tables(conn: psycopg.Connection, spec: Spec) -> dict[str, Table]:
     """The source tables of every schema the spec reads."""
     return read_schemas(conn, spec.schemas)
@@ -246,6 +364,7 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str,
             readers=sorted(t.readers),
             properties=list(t.columns),
             key=list(t.primary_key),
+            inferred=dict(t.key_evidence) or None,
         )
         spec.labels[label.name] = label
         by_table[t.name] = label

@@ -133,6 +133,22 @@ A label can take its row ACL from a parent instead of a column of its own, as re
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
+### Tables that declare no key
+
+An export loaded as is, or a legacy table, often declares no primary key at all. A table becomes a vertex only through a key, so `init` looks for one in the rows of every table that declares no primary key, no unique key and no foreign key (a table with foreign keys may be a link table and is left to the rule above):
+
+- A column is a key candidate when, in every row, it has a value that is not NULL, not an empty or whitespace-only string, at most 128 characters long, and different from every other row's. Strings are compared exactly, as graph keys are, so `'ab'` and `'AB'` are two values. Fractional numbers, dates, booleans, JSON and binary columns are not candidates.
+- The primary key is the candidate whose name says identifier (`id`, `uuid`, `<table>_id`, `<table>_no`, ...), else the first in column order; columns with whitespace in their values come last. The other candidates become unique keys, so naming patterns can point at them, when the table has at least 3 rows (in a smaller table every column is distinct).
+- Such a key is weaker evidence than a declared one: it holds for the rows read now, and nothing stops a later row from repeating it. The vertex label says so in `inferred` (`method: data_key`, the rows checked and why), `diff` marks it `[INFERRED]`, and a relation that points at it carries `target_key: from data, not declared`. If a later row repeats the key, `load` stops with `duplicate key` instead of merging rows.
+- A table with more than 1,000,000 rows by the catalog's estimate is not scanned; `init` warns and you declare its key. `--no-keys-from-data` turns the whole step off.
+
+```yaml
+  Device:
+    source: {table: device, key: [id]}
+    inferred: {method: data_key, values_checked: 56, also_distinct: [serial],
+               reason: "no declared key; id is distinct, not null and not blank in all 56 rows read"}
+```
+
 ### Several source schemas
 
 One spec can read tables from more than one schema of the same database. Repeat `--schema`, or list the schemas with commas; the first is the default:
