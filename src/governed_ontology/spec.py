@@ -157,6 +157,7 @@ OPERATORS = ("eq", "ne", "lt", "le", "gt", "ge", "in", "not_in", "is_null", "not
 AGGREGATES = ("count", "count_distinct", "sum", "avg", "min", "max")
 TIME_GRAINS = ("day", "week", "month", "quarter", "year")
 MAX_VIA = 3
+DERIVED_OPS = {"ratio": 2, "difference": 2, "change": 1, "growth": 1}  # op -> number of input metrics
 
 
 @dataclass
@@ -218,8 +219,12 @@ class Metric:
     time_grain: str | None = None  # one group per period of time_field: day, week (from Monday), month, ...
     unit_field: str | None = None  # such as currency: values in different units are never combined
     description: str | None = None
+    derived: dict[str, Any] | None = None  # {"op": ratio | difference | change | growth, "of": [metric, ...]}
 
     def to_dict(self) -> dict[str, Any]:
+        if self.derived is not None:
+            return {"derived": {"op": self.derived.get("op"), "of": list(self.derived.get("of") or [])}} | (
+                {"description": self.description} if self.description else {})
         d: dict[str, Any] = {"label": self.label, "aggregate": self.aggregate}
         for k in ("field", "filter_rule", "time_field", "time_grain", "unit_field", "description"):
             if getattr(self, k):
@@ -241,6 +246,16 @@ class Metric:
         where = f"metric {key}"
         if not isinstance(d, dict):
             raise SpecError(f"{where} must be a mapping")
+        if "derived" in d:
+            if set(d) - {"derived", "description"}:
+                raise SpecError(f"{where}: a derived metric takes only derived and description, "
+                                f"not {sorted(set(d) - {'derived', 'description'})}")
+            der = d["derived"]
+            if not isinstance(der, dict) or set(der) - {"op", "of"} or not isinstance(der.get("of"), list) \
+                    or any(not isinstance(x, str) for x in der["of"]):
+                raise SpecError(f"{where}.derived must be {{op: ..., of: [metric, ...]}}")
+            return cls(key=key, label="", aggregate="derived", derived={"op": der.get("op"), "of": list(der["of"])},
+                       description=_text(f"{where}.description", d.get("description"), MAX_DESCRIPTION))
         extra = set(d) - {"label", "aggregate", "field", "filter_rule", "group_by", "via", "time_field",
                           "time_grain", "unit_field", "description"}
         if extra:
@@ -605,6 +620,9 @@ class Spec:
             where = f"metric {key}"
             if not IDENT.match(key):
                 raise SpecError(f"{where!r}: the key must be an identifier")
+            if m.derived is not None:
+                self._validate_derived(where, m)
+                continue
             l = on_label(where, m.label)
             if m.aggregate not in AGGREGATES:
                 raise SpecError(f"{where}: aggregate {m.aggregate} is not one of {', '.join(AGGREGATES)}")
@@ -643,6 +661,32 @@ class Spec:
             other = sorted(mentioned_labels(m.description or "", self) - on_path - set(m.via))
             if other:  # shown to readers of every label on the path only
                 raise SpecError(f"{where}: description mentions {other}; describe it without naming other labels")
+
+    def _validate_derived(self, where: str, m: Metric) -> None:
+        op, of = m.derived["op"], m.derived["of"]
+        if op not in DERIVED_OPS:
+            raise SpecError(f"{where}: op {op} is not one of {', '.join(DERIVED_OPS)}")
+        if len(of) != DERIVED_OPS[op]:
+            raise SpecError(f"{where}: {op} takes {'two metrics' if DERIVED_OPS[op] == 2 else 'one metric'}")
+        inputs = []
+        for k in of:
+            if k not in self.metrics:
+                raise SpecError(f"{where}: unknown metric {k}")
+            if self.metrics[k].derived is not None:
+                raise SpecError(f"{where}: {k} is derived itself; derive from metrics with a label")
+            inputs.append(self.metrics[k])
+        if op in ("change", "growth") and inputs[0].time_grain is None:
+            raise SpecError(f"{where}: {op} needs a metric with time_grain, to compare with the period before")
+        if len(inputs) == 2:
+            a, b = inputs
+            if (a.group_by, a.time_grain) != (b.group_by, b.time_grain):
+                raise SpecError(f"{where}: {a.key} and {b.key} must group the same way (group_by and time_grain)")
+            if a.unit_field != b.unit_field:
+                raise SpecError(f"{where}: {a.key} and {b.key} have different unit_field, so their values "
+                                "may be in different units")
+        named = sorted(mentioned_labels(m.description or "", self) - {i.label for i in inputs})
+        if named:
+            raise SpecError(f"{where}: description mentions {named}; describe it without naming other labels")
 
     def metric_path(self, m: Metric) -> list[tuple[str, str, str, bool]]:
         """(edge, from label, reached label, forward) for each edge in m.via, refusing what does not fit."""

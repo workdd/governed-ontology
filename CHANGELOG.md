@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Derived metrics**: `derived: {op: ratio | difference, of: [a, b]}` and `{op: change | growth, of: [a]}` (period over the period before). Inputs must group the same way and share `unit_field`; each row shows its `inputs`; a derived metric is listed only to roles that see all its inputs.
 - **Metrics along edges**: `via: [EDGE, ...]` (up to 3) lets a metric filter and group by labels it reaches (`group_by: [Accounts.tier]`, `filter_rule: [paid, gold]`). Rows count only when the caller sees the whole path, and once per group; the metric is listed only to roles that can read every label and edge on it. Run `ontology install` again to update the database function.
 - **Metric periods**: `time_grain: day | week | month | quarter | year` groups a metric by period of its `time_field`, matching PostgreSQL `date_trunc`; rows without a date are reported in `no_time_rows`. Metrics now run as one SQL statement over the label table on both stores, under the same row-level security and `as_of` as before.
 - **Metrics outside MCP**: `governed-ontology metric NAME` (and `--list`) and REST `GET /v1/definitions`, `POST /v1/metric` return what the MCP tools return for the same role.
