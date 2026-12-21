@@ -18,6 +18,8 @@ can show the graph as it stood at a past moment, before later loads changed it.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 from typing import Any
@@ -223,12 +225,40 @@ class _Writes:
         return made
 
 
+class _SqlStore:
+    """The graph in PostgreSQL label tables (AGE or plain), written in the load's own transaction."""
+
+    def __init__(self, conn: psycopg.Connection, graph: str, dialect: Dialect):
+        self.conn, self.graph, self.d = conn, graph, dialect
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        yield  # the writes are part of the load's PostgreSQL transaction
+
+    def prepare(self, spec: Spec) -> None:
+        self.d.ensure_graph(self.conn, self.graph)
+        for l in spec.labels.values():
+            self.d.ensure_label(self.conn, self.graph, l.name, l.is_edge)
+
+    def open_versions(self, label: Label, ended: dict[str, datetime] | None = None):
+        return _open_versions(self.conn, self.graph, label, ended)
+
+    def writes(self, label: str, edge: bool) -> _Writes:
+        return _Writes(self.conn, self.graph, label, edge=edge, dialect=self.d)
+
+    def labels(self) -> list[tuple[str, bool]]:
+        return self.d.labels(self.conn, self.graph)
+
+
 def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: Spec, as_of: datetime | None = None,
-         ontology_version: int | None = None, dialect: Dialect | None = None) -> LoadStats:
+         ontology_version: int | None = None, dialect: Dialect | None = None, store: Any = None) -> LoadStats:
+    """Load the source into the graph. graph_conn holds the load log; store, when given, holds the graph
+    (the neo4j store), else the graph's label tables in graph_conn."""
     if as_of is not None and as_of.tzinfo is None:
         raise ValueError("as_of must be timezone-aware")
     g = spec.graph
-    d = dialect or detect(graph_conn, g, spec.store)
+    if store is None:
+        store = _SqlStore(graph_conn, g, dialect or detect(graph_conn, g, spec.store))
     stats = LoadStats()
 
     with graph_conn.transaction():
@@ -256,156 +286,161 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
                 raise ValueError(f"the last load {last.isoformat()} is later than the database clock {at}; "
                                  "load again after that time, or pass an --as-of later than it")
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
-        d.ensure_graph(graph_conn, g)
-        for l in spec.labels.values():
-            d.ensure_label(graph_conn, g, l.name, l.is_edge)
-
-        current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
-        starts: dict[str, datetime] = {}  # open vertex id -> when its version started
-        # edges that point at a unique key other than the primary key: label -> those keys
-        alt_keys: dict[str, set[tuple[str, ...]]] = {}
-        for e in spec.edges():
-            if e.to_key and list(e.to_key) != list(spec.labels[e.to_label].key):
-                alt_keys.setdefault(e.to_label, set()).add(tuple(e.to_key))
-        by_alt: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {}
-        for label in spec.vertices():
-            ended_v: dict[str, datetime] = {}
-            open_v = _open_versions(graph_conn, g, label, ended_v)
-            writes = _Writes(graph_conn, g, label.name, edge=False, dialect=d)
-            new_starts: dict[str, datetime] = {}
-            seen: set[str] = set()
-            ids: dict[str, str] = {}
-            alts = alt_keys.get(label.name, set())
-            extra = {c for a in alts for c in a}
-            inherit: dict[str, str | None] | None = None  # parent key -> its _acl, for row_acl.from
-            if label.row_acl and label.row_acl.from_edge:
-                up = spec.labels[label.row_acl.from_edge]
-                parent = spec.labels[up.to_label]
-                pk = list(up.to_key or parent.key)
-                inherit = {_key([r[c] for c in pk]): _acl(r, parent)
-                           for r in _source_rows(source_conn, spec.schema, parent, set(pk))}
-                extra |= set(up.to_columns)
-            rows = _source_rows(source_conn, spec.schema, label, extra)
-            for row in rows:
-                k = _key([row[c] for c in label.key])
-                if k in seen:
-                    raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
-                seen.add(k)
-                if inherit is None:
-                    payload = _payload(row, label)
-                else:
-                    ref = [row[c] for c in up.to_columns]
-                    found = None if any(v is None for v in ref) else _key(ref)
-                    payload = _payload(row, label, inherit[found] if found in inherit else NO_PARENT)
-                old = open_v.get(k)
-                if old and _business(old[1]) == payload:
-                    ids[k] = old[0]
-                    starts[old[0]] = datetime.fromisoformat(old[1].get("_valid_from") or at)
-                    stats.bump("unchanged", label.name)
-                    continue
-                wanted = _instant(row[label.valid_from]) if label.valid_from else None
-                if label.valid_from and wanted is None:
-                    stats.bump("valid_from_fallback", label.name)
-                start = _start(stats, label.name, wanted, old[1] if old else None, as_of, floor=ended_v.get(k))
-                if old:
-                    writes.close(old[0], old[1], start.isoformat(), now)
-                    stats.bump("closed", label.name)
-                writes.add_vertex(k, dict(payload, _key=k, _valid_from=start.isoformat(), _loaded_at=now))
-                new_starts[k] = start
-                stats.bump("created", label.name)
-            for k, (gid, props, _, _) in open_v.items():
-                if k not in seen:
-                    writes.close(gid, props, at, now)
-                    stats.bump("closed", label.name)
-            for k, gid in writes.flush().items():
-                ids[k] = gid
-                starts[gid] = new_starts[k]
-            current[label.name] = ids
-            for alt in alts:
-                index: dict[str, str] = {}
-                for row in rows:
-                    vals = [row[c] for c in alt]
-                    if any(v is None for v in vals):
-                        continue
-                    ak = _key(vals)
-                    if ak in index:
-                        raise ValueError(f"{label.name}: {list(alt)} is not unique in {label.table} ({ak})")
-                    index[ak] = ids[_key([row[c] for c in label.key])]
-                by_alt[(label.name, alt)] = index
-
-        for label in spec.edges():
-            ended_e: dict[str, datetime] = {}
-            open_e = _open_versions(graph_conn, g, label, ended_e)
-            writes = _Writes(graph_conn, g, label.name, edge=True, dialect=d)
-            seen = set()
-            counts: dict[str, int] = {}
-            for row in _source_rows(source_conn, spec.schema, label):
-                if any(row[c] is None for c in (*label.from_columns, *label.to_columns)):
-                    stats.bump("no_relation", label.name)
-                    continue
-                fk = _key([row[c] for c in label.from_columns])
-                tk = _key([row[c] for c in label.to_columns])
-                start = current[label.from_label].get(fk)
-                if label.to_key and list(label.to_key) != list(spec.labels[label.to_label].key):
-                    end = by_alt[(label.to_label, tuple(label.to_key))].get(tk)
-                else:
-                    end = current[label.to_label].get(tk)
-                if start is None or end is None:
-                    stats.bump("dangling_edges", label.name)
-                    continue
-                base = f"{fk}->{tk}"
-                n = counts.get(base, 0)
-                counts[base] = n + 1
-                k = base if n == 0 else f"{base}#{n}"
-                seen.add(k)
-                payload = _payload(row, label)
-                old = open_e.get(k)
-                if old and _business(old[1]) == payload and old[2] == start and old[3] == end:
-                    stats.bump("unchanged", label.name)
-                    continue
-                # never before either end's version starts, so the edge is not visible without its ends
-                ends = max(starts.get(start, as_of), starts.get(end, as_of))
-                if old and _business(old[1]) == payload:
-                    # only an end got a new version: the edge moves with it, but not before the
-                    # version it replaces began. If that end was back-dated before it, the old
-                    # version ends where it began and is never visible, which is right: its end
-                    # vertex version had ended by then. The key holds both ends' keys, so a change
-                    # in the valid_from column alone changes nothing here, as for a vertex.
-                    begin = max(ends, datetime.fromisoformat(old[1].get("_valid_from") or at))
-                else:
-                    wanted = None
-                    if label.valid_from:
-                        wanted = _instant(row[label.valid_from])
-                        if wanted is None:
-                            stats.bump("valid_from_fallback", label.name)
-                        else:
-                            wanted = max(wanted, ends)
-                    begin = _start(stats, label.name, wanted, old[1] if old else None, as_of,
-                                   count=bool(label.valid_from), floor=ended_e.get(k))
-                if old:
-                    writes.close(old[0], old[1], begin.isoformat(), now)
-                    stats.bump("closed", label.name)
-                writes.add_edge(start, end, dict(payload, _key=k, _valid_from=begin.isoformat(), _loaded_at=now))
-                stats.bump("created", label.name)
-            for k, (gid, props, _, _) in open_e.items():
-                if k not in seen:
-                    writes.close(gid, props, at, now)
-                    stats.bump("closed", label.name)
-            writes.flush()
-
-        # labels the spec no longer lists: their open versions end at this load; history stays
-        for name, is_edge in d.labels(graph_conn, g):
-            if name in spec.labels:
-                continue
-            gone = Label(name=name, kind="edge" if is_edge else "vertex", table="")
-            writes = _Writes(graph_conn, g, name, edge=gone.is_edge, dialect=d)
-            for _, (gid, props, _, _) in _open_versions(graph_conn, g, gone).items():
-                writes.close(gid, props, at, now)
-                stats.bump("retired", name)
-            writes.flush()
+        with store.transaction():
+            _load_graph(store, source_conn, spec, stats, as_of, at, now)
 
         graph_conn.execute(
             "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",
             (g, as_of, ontology_version, json.dumps(stats.as_dict())),
         )
     return stats
+
+
+def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: LoadStats, as_of: datetime,
+                at: str, now: str) -> None:
+    """Compare the source with the open versions in store and write the differences."""
+    store.prepare(spec)
+
+    current: dict[str, dict[str, str]] = {}  # vertex label -> key -> open vertex id after this load
+    starts: dict[str, datetime] = {}  # open vertex id -> when its version started
+    # edges that point at a unique key other than the primary key: label -> those keys
+    alt_keys: dict[str, set[tuple[str, ...]]] = {}
+    for e in spec.edges():
+        if e.to_key and list(e.to_key) != list(spec.labels[e.to_label].key):
+            alt_keys.setdefault(e.to_label, set()).add(tuple(e.to_key))
+    by_alt: dict[tuple[str, tuple[str, ...]], dict[str, str]] = {}
+    for label in spec.vertices():
+        ended_v: dict[str, datetime] = {}
+        open_v = store.open_versions(label, ended_v)
+        writes = store.writes(label.name, False)
+        new_starts: dict[str, datetime] = {}
+        seen: set[str] = set()
+        ids: dict[str, str] = {}
+        alts = alt_keys.get(label.name, set())
+        extra = {c for a in alts for c in a}
+        inherit: dict[str, str | None] | None = None  # parent key -> its _acl, for row_acl.from
+        if label.row_acl and label.row_acl.from_edge:
+            up = spec.labels[label.row_acl.from_edge]
+            parent = spec.labels[up.to_label]
+            pk = list(up.to_key or parent.key)
+            inherit = {_key([r[c] for c in pk]): _acl(r, parent)
+                       for r in _source_rows(source_conn, spec.schema, parent, set(pk))}
+            extra |= set(up.to_columns)
+        rows = _source_rows(source_conn, spec.schema, label, extra)
+        for row in rows:
+            k = _key([row[c] for c in label.key])
+            if k in seen:
+                raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
+            seen.add(k)
+            if inherit is None:
+                payload = _payload(row, label)
+            else:
+                ref = [row[c] for c in up.to_columns]
+                found = None if any(v is None for v in ref) else _key(ref)
+                payload = _payload(row, label, inherit[found] if found in inherit else NO_PARENT)
+            old = open_v.get(k)
+            if old and _business(old[1]) == payload:
+                ids[k] = old[0]
+                starts[old[0]] = datetime.fromisoformat(old[1].get("_valid_from") or at)
+                stats.bump("unchanged", label.name)
+                continue
+            wanted = _instant(row[label.valid_from]) if label.valid_from else None
+            if label.valid_from and wanted is None:
+                stats.bump("valid_from_fallback", label.name)
+            start = _start(stats, label.name, wanted, old[1] if old else None, as_of, floor=ended_v.get(k))
+            if old:
+                writes.close(old[0], old[1], start.isoformat(), now)
+                stats.bump("closed", label.name)
+            writes.add_vertex(k, dict(payload, _key=k, _valid_from=start.isoformat(), _loaded_at=now))
+            new_starts[k] = start
+            stats.bump("created", label.name)
+        for k, (gid, props, _, _) in open_v.items():
+            if k not in seen:
+                writes.close(gid, props, at, now)
+                stats.bump("closed", label.name)
+        for k, gid in writes.flush().items():
+            ids[k] = gid
+            starts[gid] = new_starts[k]
+        current[label.name] = ids
+        for alt in alts:
+            index: dict[str, str] = {}
+            for row in rows:
+                vals = [row[c] for c in alt]
+                if any(v is None for v in vals):
+                    continue
+                ak = _key(vals)
+                if ak in index:
+                    raise ValueError(f"{label.name}: {list(alt)} is not unique in {label.table} ({ak})")
+                index[ak] = ids[_key([row[c] for c in label.key])]
+            by_alt[(label.name, alt)] = index
+
+    for label in spec.edges():
+        ended_e: dict[str, datetime] = {}
+        open_e = store.open_versions(label, ended_e)
+        writes = store.writes(label.name, True)
+        seen = set()
+        counts: dict[str, int] = {}
+        for row in _source_rows(source_conn, spec.schema, label):
+            if any(row[c] is None for c in (*label.from_columns, *label.to_columns)):
+                stats.bump("no_relation", label.name)
+                continue
+            fk = _key([row[c] for c in label.from_columns])
+            tk = _key([row[c] for c in label.to_columns])
+            start = current[label.from_label].get(fk)
+            if label.to_key and list(label.to_key) != list(spec.labels[label.to_label].key):
+                end = by_alt[(label.to_label, tuple(label.to_key))].get(tk)
+            else:
+                end = current[label.to_label].get(tk)
+            if start is None or end is None:
+                stats.bump("dangling_edges", label.name)
+                continue
+            base = f"{fk}->{tk}"
+            n = counts.get(base, 0)
+            counts[base] = n + 1
+            k = base if n == 0 else f"{base}#{n}"
+            seen.add(k)
+            payload = _payload(row, label)
+            old = open_e.get(k)
+            if old and _business(old[1]) == payload and old[2] == start and old[3] == end:
+                stats.bump("unchanged", label.name)
+                continue
+            # never before either end's version starts, so the edge is not visible without its ends
+            ends = max(starts.get(start, as_of), starts.get(end, as_of))
+            if old and _business(old[1]) == payload:
+                # only an end got a new version: the edge moves with it, but not before the
+                # version it replaces began. If that end was back-dated before it, the old
+                # version ends where it began and is never visible, which is right: its end
+                # vertex version had ended by then. The key holds both ends' keys, so a change
+                # in the valid_from column alone changes nothing here, as for a vertex.
+                begin = max(ends, datetime.fromisoformat(old[1].get("_valid_from") or at))
+            else:
+                wanted = None
+                if label.valid_from:
+                    wanted = _instant(row[label.valid_from])
+                    if wanted is None:
+                        stats.bump("valid_from_fallback", label.name)
+                    else:
+                        wanted = max(wanted, ends)
+                begin = _start(stats, label.name, wanted, old[1] if old else None, as_of,
+                               count=bool(label.valid_from), floor=ended_e.get(k))
+            if old:
+                writes.close(old[0], old[1], begin.isoformat(), now)
+                stats.bump("closed", label.name)
+            writes.add_edge(start, end, dict(payload, _key=k, _valid_from=begin.isoformat(), _loaded_at=now))
+            stats.bump("created", label.name)
+        for k, (gid, props, _, _) in open_e.items():
+            if k not in seen:
+                writes.close(gid, props, at, now)
+                stats.bump("closed", label.name)
+        writes.flush()
+
+    # labels the spec no longer lists: their open versions end at this load; history stays
+    for name, is_edge in store.labels():
+        if name in spec.labels:
+            continue
+        gone = Label(name=name, kind="edge" if is_edge else "vertex", table="")
+        writes = store.writes(name, gone.is_edge)
+        for _, (gid, props, _, _) in store.open_versions(gone).items():
+            writes.close(gid, props, at, now)
+            stats.bump("retired", name)
+        writes.flush()
