@@ -89,7 +89,10 @@ def _driver() -> Any:
     user = os.environ.get(ENV_USER, "neo4j")
     key = (uri, user)
     if key not in _drivers:
-        _drivers[key] = neo4j.GraphDatabase.driver(uri, auth=(user, os.environ.get(ENV_PASSWORD, "")))
+        # no server notifications: a load asks for every __closed label, which may not exist yet,
+        # and each such warning would be logged
+        _drivers[key] = neo4j.GraphDatabase.driver(uri, auth=(user, os.environ.get(ENV_PASSWORD, "")),
+                                                   notifications_min_severity="OFF")
     return _drivers[key]
 
 
