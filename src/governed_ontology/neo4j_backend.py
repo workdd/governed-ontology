@@ -61,6 +61,11 @@ CLOSED = "__closed"  # suffix of the label or type a closed version moves to
 MARKER = "_GovernedOntology"  # one node per database naming the graph it holds
 JSON_KEYS = "_json"  # properties written as JSON text: Neo4j has no maps and no mixed lists
 CHUNK = 5000
+# which grant wrote the privileges in Neo4j, committed with the apply that ran it
+GRANTS_TABLE = """CREATE SCHEMA IF NOT EXISTS governed_ontology;
+GRANT USAGE ON SCHEMA governed_ontology TO PUBLIC;
+CREATE TABLE IF NOT EXISTS governed_ontology.neo4j_grants (graph text PRIMARY KEY, token text NOT NULL);
+GRANT SELECT ON governed_ontology.neo4j_grants TO PUBLIC"""
 
 COMMUNITY = ("Neo4j Community Edition has no roles or privileges, so it cannot keep readers apart: "
              "the neo4j store needs Neo4j Enterprise Edition")
@@ -477,9 +482,14 @@ class Neo4jBackend:
         users = {r["user"] for r in self._run("SHOW USERS YIELD user RETURN user", system=True)}
         existing = {r["role"] for r in self._run("SHOW ROLES YIELD role RETURN role", system=True)}
         wanted = {principal(spec.graph, r) for r in roles}
-        # Neo4j cannot replace several roles in one transaction: until the last one is written, readers
-        # are refused, so a stopped apply leaves no mix of old and new privileges in use
-        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.applying = true", g=spec.graph)
+        # Neo4j cannot replace several roles in one transaction. A new token goes on the marker first
+        # and into PostgreSQL last, in the caller's transaction (apply's, with its apply_log row):
+        # readers are refused until both agree, so a stopped or rolled-back apply leaves no mix of
+        # old and new privileges in use
+        token = uuid.uuid4().hex
+        with self._session() as s:
+            s.execute_write(lambda tx: self._claim(tx, spec.graph))
+        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.grants = $t", g=spec.graph, t=token)
         with self._session(system=True) as s:
             for stale in sorted(u for u in users if u.startswith(prefix) and u not in wanted):
                 s.run(f"DROP USER {bq(stale)}").consume()
@@ -496,11 +506,36 @@ class Neo4jBackend:
                 s.run(f"GRANT ROLE {n} TO {n}").consume()
                 for cmd in compile_role(spec, self.database, role, uses, member):
                     s.run(cmd).consume()
-        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g REMOVE m.applying", g=spec.graph)
+        with self.conn.transaction():
+            self.conn.execute(GRANTS_TABLE)
+            self.conn.execute("INSERT INTO governed_ontology.neo4j_grants (graph, token) VALUES (%s, %s) "
+                              "ON CONFLICT (graph) DO UPDATE SET token = excluded.token", (spec.graph, token))
 
     def _unfinished_apply(self, graph: str) -> bool:
-        return bool(self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g AND m.applying "
-                              "RETURN 1", g=graph))
+        """Whether the privileges in Neo4j are not the ones a committed grant wrote."""
+        rec = self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g RETURN m.grants AS t", g=graph)
+        written = rec[0]["t"] if rec else None
+        committed = None
+        if self.conn.execute("SELECT to_regclass('governed_ontology.neo4j_grants')").fetchone()[0]:
+            row = self.conn.execute("SELECT token FROM governed_ontology.neo4j_grants WHERE graph = %s",
+                                    (graph,)).fetchone()
+            committed = row[0] if row else None
+        return written != committed
+
+    @contextmanager
+    def _settled(self, graph: str | None) -> Iterator[None]:
+        """Read only between applies: wait for one in progress, refuse after one that did not commit."""
+        if graph is None:
+            yield
+            return
+        with self.conn.transaction():
+            # shared with other readers, exclusive to apply, which holds it until apply_log commits
+            self.conn.execute("SELECT pg_advisory_xact_lock_shared(hashtextextended('governed_ontology:' || %s, 0))",
+                              (graph,))
+            if self._unfinished_apply(graph):
+                raise PermissionDenied(f"the last apply of {graph} did not complete, so readers' privileges may be "
+                                       "part old and part new; reads wait until apply --reapply completes")
+            yield
 
     def _rename(self, old: str, new: str, edge: bool) -> None:
         with self._session() as s:
@@ -543,17 +578,19 @@ class Neo4jBackend:
 
     def _records(self, cypher: str, columns: list[str] | None, *, role: str | None, as_of: str | None = None,
                  known_at: str | None = None, user: str | None = None, graph: str | None = None) -> list[tuple]:
-        import neo4j.exceptions as ne
         if as_of is not None or known_at is not None:
             raise QueryError("as_of and known_at are not available on the neo4j store: it shows the current graph")
+        gate = None
         if user is None:
             acting = self._acting(role)
             if acting is not None:
-                graph = graph or self._graph()
-                if self._unfinished_apply(graph):
-                    raise PermissionDenied(f"an apply of {graph} has not finished, so readers' privileges may be "
-                                           "part old and part new; reads wait until apply --reapply completes")
+                gate = graph = graph or self._graph()
                 user = principal(graph, acting)
+        with self._settled(gate):
+            return self._run_as(cypher, columns, user)
+
+    def _run_as(self, cypher: str, columns: list[str] | None, user: str | None) -> list[tuple]:
+        import neo4j.exceptions as ne
         try:
             with self._session(user=user, read=True) as s:
                 result = s.run(cypher)
@@ -706,7 +743,7 @@ class Neo4jBackend:
                 results.append(res)
         if self._unfinished_apply(spec.graph):
             results.append(ProbeResult("(privileges)", "apply_unfinished", exposed=True,
-                                       note="an apply stopped part way: run apply --reapply"))
+                                       note="the last apply did not complete: run apply --reapply"))
         return results + self._lint()
 
     def audit_without_grants(self, spec: Spec, as_of: datetime | None = None) -> list[ProbeResult]:

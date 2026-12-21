@@ -13,7 +13,7 @@ from click.testing import CliRunner
 from conftest import NEO4J_PASSWORD
 from test_e2e import T1, T2, roles
 
-from governed_ontology import backend, db, introspect, neo4j_backend
+from governed_ontology import backend, db, governance, introspect, neo4j_backend
 from governed_ontology.cli import main
 from governed_ontology.mcp_server import ToolError, Tools
 from governed_ontology.spec import RowAcl, Spec, SpecError
@@ -465,6 +465,42 @@ def test_enterprise_an_unfinished_apply_refuses_readers_until_it_completes(enter
     b.grant(spec)
     assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
     assert all(r.ok for r in b.audit(spec, READERS))
+
+
+@pytest.mark.integration
+def test_enterprise_grants_count_only_once_their_apply_commits(enterprise):
+    conn, spec, b = enterprise
+    # every role rewritten, then the PostgreSQL transaction (apply_log) fails
+    with pytest.raises(RuntimeError), conn.transaction():
+        b.grant(spec)
+        raise RuntimeError("apply_log insert failed")
+    with pytest.raises(backend.PermissionDenied, match="did not complete"):
+        b.query("MATCH (c:Customers) RETURN c.name", ["n"], graph="shopgraph", role="sales_north")
+    with conn.transaction():
+        b.grant(spec)
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+
+
+@pytest.mark.integration
+def test_enterprise_reads_wait_for_an_apply_in_progress(enterprise, plain_database):
+    import threading
+    conn, spec, b = enterprise
+    got: list = []
+    with db.connect(plain_database) as applier, applier.transaction():
+        # what apply holds until its apply_log row commits
+        governance.lock(applier, "shopgraph")
+
+        def read() -> None:
+            with db.connect(plain_database) as rc:
+                got.append(neo4j_backend.Neo4jBackend(rc).query(
+                    "MATCH (c:Customers) RETURN c.name", ["n"], graph="shopgraph", role="sales_north"))
+
+        t = threading.Thread(target=read)
+        t.start()
+        t.join(2)
+        assert t.is_alive() and not got  # waiting on the apply
+    t.join(30)
+    assert not t.is_alive() and len(got[0]) == 2
 
 
 @pytest.mark.integration
