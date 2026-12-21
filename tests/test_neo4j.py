@@ -523,31 +523,50 @@ def test_enterprise_a_load_narrows_the_applied_spec_after_apply(enterprise, plai
     conn.execute("INSERT INTO governed_ontology.ontology_version (graph, version, spec, status) "
                  "VALUES ('shopgraph', %s, %s, 'certified')", (spec.version, Jsonb(spec.to_dict())))
     governance.record_apply(conn, spec)
-    # the load runs from a spec file that also gives support Payments: never granted from it
-    wider = copy.deepcopy(spec)
-    wider.labels["Payments"].readers.append("support")
+    # a label support reads in v1 and that the apply running meanwhile (v2) takes away from it
+    removed = next(n for n, l in spec.labels.items()
+                   if not l.is_edge and not l.row_acl and n != "Payments" and "support" in l.readers)
+    v2 = copy.deepcopy(spec)
+    v2.version = spec.version + 1
+    v2.labels[removed].readers.remove("support")
+    # the load read v1, from a spec file that also gives support Payments: never granted from it
+    stale = copy.deepcopy(spec)
+    stale.labels["Payments"].readers.append("support")
     assert any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))
+    assert _count_as(b, removed, "support") > 0
     conn.execute("REVOKE SELECT ON shop.payments FROM finance")
     try:
         tables = introspect.read_tables(conn, spec.schema)
         with db.connect(plain_database) as applier, applier.transaction():
-            governance.lock(applier, "shopgraph")  # an apply in progress
+            governance.lock(applier, "shopgraph")  # apply of v2 starts
 
             def load() -> None:
                 with db.connect(plain_database) as lc:
-                    cli._follow_source_revokes(lc, tables, wider)
+                    cli._follow_source_revokes(lc, tables, stale)
 
             t = threading.Thread(target=load)
             t.start()
             t.join(2)
-            assert t.is_alive()  # waits for the apply
+            assert t.is_alive()  # the narrowing waits for the apply
+            applier.execute("INSERT INTO governed_ontology.ontology_version (graph, version, spec, status) "
+                            "VALUES ('shopgraph', %s, %s, 'certified')", (v2.version, Jsonb(v2.to_dict())))
+            neo4j_backend.Neo4jBackend(applier).grant(v2)
+            governance.record_apply(applier, v2)
         t.join(60)
         assert not t.is_alive()
     finally:
         conn.execute("GRANT SELECT ON shop.payments TO finance")
     assert not any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))
     assert not any("Payments" in c for c in _role_grants(b, "shopgraph", "support"))
+    assert _count_as(b, removed, "support") == 0  # v2's removal held: the stale v1 was not written back
     assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+
+
+def _count_as(b, label: str, role: str) -> int:
+    try:
+        return _names(b, f"MATCH (n:`{label}`) RETURN count(n)", role)[0]
+    except backend.PermissionDenied:  # the role reads nothing at all
+        return 0
 
 
 @pytest.mark.integration
