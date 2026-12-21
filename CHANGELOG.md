@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.1 (2026-12-22)
 
 - **`mcp` starts without a database**: when the database does not answer within 5 seconds, the stdio server starts anyway and lists the tools of every store, so MCP clients and registries (Glama) can list them. Each tool call connects again and, while the database is unreachable, fails with `cannot connect to the database: ...` and what to check, instead of a traceback at startup. The REST API answers 503 for the same case. Roles, read-only transactions and `--http` (which checks its login first) are unchanged.
 - **sdist**: ships the files its bundled tests read: `demos/notes`, `docs/blog`, the bench scorer and results, the Helm chart, `server.json` and the translated READMEs. From 0.10.0's sdist, `tests/test_impact.py` could not be collected (no `demos/notes`) and five unit tests failed. A test keeps the include list in step with the demo folders the tests open.
