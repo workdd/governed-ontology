@@ -378,6 +378,8 @@ class Spec:
     version: int
     schema: str = "public"
     labels: dict[str, Label] = field(default_factory=dict)
+    # more source schemas; a label reads one of them when its table is `schema.table` with that schema
+    extra_schemas: list[str] = field(default_factory=list)
     approvers: list[str] = field(default_factory=list)
     min_approvals: int = 1
     vle_roles: list[str] = field(default_factory=list)
@@ -402,6 +404,7 @@ class Spec:
             graph=graph,
             version=version,
             schema=(d.get("source") or {}).get("schema", "public"),
+            extra_schemas=(d.get("source") or {}).get("extra_schemas") or [],
             approvers=list(gov.get("approvers") or []),
             min_approvals=int(gov.get("min_approvals", 1)),
             vle_roles=list(pol.get("vle_roles") or []),
@@ -441,7 +444,9 @@ class Spec:
         if self.store:  # left out when unset, so specs written before it keep their digest
             d["store"] = self.store
         d |= {
-            "source": {"schema": self.schema},
+            # extra_schemas left out when empty, so specs written before it keep their digest
+            "source": {"schema": self.schema} | ({"extra_schemas": list(self.extra_schemas)}
+                                                  if self.extra_schemas else {}),
             "governance": {"approvers": list(self.approvers), "min_approvals": self.min_approvals},
             "policy": {"vle_roles": list(self.vle_roles)},
         }
@@ -465,6 +470,26 @@ class Spec:
         return hashlib.sha256(json.dumps(self.to_dict(), sort_keys=True).encode()).hexdigest()
 
     # ---- queries ------------------------------------------------------
+    @property
+    def schemas(self) -> list[str]:
+        """Every source schema: the default one first."""
+        return [self.schema, *self.extra_schemas]
+
+    def source_of(self, table: str) -> tuple[str, str]:
+        """(schema, table name) of a label's source table.
+
+        ``table`` is the table name in the default schema, or ``schema.table`` for a schema in
+        ``extra_schemas``. A dot before any other prefix is part of the name.
+        """
+        first, dot, rest = table.partition(".")
+        if dot and first in self.extra_schemas:
+            return first, rest
+        return self.schema, table
+
+    def qualified(self, table: str) -> str:
+        """schema.table, for messages."""
+        return ".".join(self.source_of(table))
+
     def vertices(self) -> list[Label]:
         return [l for l in self.labels.values() if not l.is_edge]
 
@@ -525,6 +550,12 @@ class Spec:
         if not isinstance(self.naming.get("aliases") or {}, dict) or any(
                 not isinstance(self.naming.get(k) or [], list) for k in ("table_prefixes", "column_patterns")):
             raise SpecError("naming: table_prefixes and column_patterns are lists, aliases is a mapping")
+        if not isinstance(self.extra_schemas, list) or any(
+                not isinstance(x, str) or not x for x in self.extra_schemas):
+            raise SpecError("source.extra_schemas is a list of schema names")
+        if len(set(self.schemas)) != len(self.schemas):
+            raise SpecError("source.extra_schemas must not repeat a schema or source.schema")
+        self.extra_schemas = list(self.extra_schemas)
         if not isinstance(self.exclude, list) or any(not isinstance(e, str) or not e.partition(":")[0]
                                                      for e in self.exclude):
             raise SpecError("exclude is a list of `table` or `table:column,column` strings")
@@ -822,8 +853,8 @@ def label_identity_changes(old: Spec, a: Label, new: Spec, b: Label) -> list[str
     what = []
     if a.kind != b.kind:
         what.append(f"kind {a.kind} -> {b.kind}")
-    if (old.schema, a.table) != (new.schema, b.table):
-        what.append(f"source {old.schema}.{a.table} -> {new.schema}.{b.table}")
+    if old.source_of(a.table) != new.source_of(b.table):
+        what.append(f"source {old.qualified(a.table)} -> {new.qualified(b.table)}")
     if not a.is_edge and not b.is_edge and list(a.key) != list(b.key):
         what.append(f"key {list(a.key)} -> {list(b.key)}")
     if a.is_edge and b.is_edge and _ends_in(a, renames(new)) != _ends(b):
@@ -909,6 +940,8 @@ def diff(old: Spec, new: Spec) -> list[Change]:
         out.append(Change("changed", "(policy)", f"vle_roles {old.vle_roles} -> {new.vle_roles}", bool(added_v)))
     if set(old.exclude) != set(new.exclude):  # what re-drafts leave out, not who sees what
         out.append(Change("changed", "(exclude)", f"{sorted(old.exclude)} -> {sorted(new.exclude)}"))
+    if old.schemas != new.schemas:  # where labels read from; each label's own change is listed above
+        out.append(Change("changed", "(source)", f"schemas {old.schemas} -> {new.schemas}"))
     if old.naming != new.naming:  # changes which candidates inference makes, not who sees what
         out.append(Change("changed", "(naming)", f"{_naming_str(old.naming)} -> {_naming_str(new.naming)}"))
     for key in sorted(set(old.terms) | set(new.terms)):

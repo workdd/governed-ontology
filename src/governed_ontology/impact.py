@@ -23,24 +23,26 @@ def _resolve(spec: Spec, change: str, tables: dict[str, Table] | None) -> dict[s
     if not change or len(parts) > 3 or any(not p for p in parts):
         raise ValueError(f"expected column, table.column or schema.table.column, not {change!r}")
     if len(parts) == 3:
-        if parts[0] != spec.schema:
-            return {"status": "unknown table", "detail": f"the spec reads schema {spec.schema}, not {parts[0]}"}
-        parts = parts[1:]
+        if parts[0] not in spec.schemas:
+            return {"status": "unknown table",
+                    "detail": f"the spec reads schema {', '.join(spec.schemas)}, not {parts[0]}"}
+        # a table outside the default schema is named schema.table in the spec
+        parts = [parts[1] if parts[0] == spec.schema else f"{parts[0]}.{parts[1]}", parts[2]]
     if len(parts) == 1:
         column = parts[0]
         found = sorted({l.table for l in spec.labels.values() if column in _columns(spec, l)}
                        | {t for t, tb in (tables or {}).items() if column in tb.columns})
         if len(found) > 1:
-            return {"status": "ambiguous", "candidates": [f"{spec.schema}.{t}.{column}" for t in found]}
+            return {"status": "ambiguous", "candidates": [f"{spec.qualified(t)}.{column}" for t in found]}
         if not found:
             return {"status": "unknown column", "detail": f"no table in the spec reads a column {column}"}
         parts = [found[0], column]
     table, column = parts
     known = {l.table for l in spec.labels.values()} | {e.partition(":")[0] for e in spec.exclude}
     if table not in known and (tables is None or table not in tables):
-        return {"status": "unknown table", "detail": f"no label reads {spec.schema}.{table}"}
+        return {"status": "unknown table", "detail": f"no label reads {spec.qualified(table)}"}
     if tables is not None and table in tables and column not in tables[table].columns:
-        return {"status": "unknown column", "detail": f"{spec.schema}.{table} has no column {column}"}
+        return {"status": "unknown column", "detail": f"{spec.qualified(table)} has no column {column}"}
     return {"status": "ok", "table": table, "column": column}
 
 
@@ -68,7 +70,7 @@ def impact(spec: Spec, change: str, tables: dict[str, Table] | None = None) -> d
         report["dependencies"] = []
         return report
     t, c = where["table"], where["column"]
-    report["resolved"] = f"{spec.schema}.{t}.{c}"
+    report["resolved"] = f"{spec.qualified(t)}.{c}"
     deps: list[dict[str, Any]] = []
 
     def dep(target: str, kind: str, reason: str, via: str | None = None) -> None:

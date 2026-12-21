@@ -14,12 +14,14 @@ from .spec import Label, Spec
 class ForeignKey:
     name: str
     columns: list[str]
-    ref_table: str
+    ref_table: str  # a key of the tables it was read with: see Table.name
     ref_columns: list[str]
 
 
 @dataclass
 class Table:
+    # the table's key in a read: its name in the first (default) schema, `schema.name` in the others,
+    # the same form a label's source.table takes
     name: str
     columns: list[str]
     primary_key: list[str]
@@ -29,6 +31,15 @@ class Table:
     column_types: dict[str, tuple[str, str]] = field(default_factory=dict)  # column -> (type, category)
     comments: dict[str, str] = field(default_factory=dict)  # column -> comment
     unique_keys: list[list[str]] = field(default_factory=list)  # UNIQUE constraints and plain unique indexes
+    schema: str = ""  # set when the table is not in the default schema; name is then `schema.relname`
+
+    @property
+    def relname(self) -> str:
+        """The table's name in its schema."""
+        return self.name[len(self.schema) + 1:] if self.schema else self.name
+
+    def source(self, default_schema: str) -> tuple[str, str]:
+        return (self.schema or default_schema), self.relname
 
     @property
     def keys(self) -> list[list[str]]:
@@ -72,26 +83,29 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
         SELECT con.conname, con.contype, c.relname,
                ARRAY(SELECT a.attname FROM unnest(con.conkey) WITH ORDINALITY k(n, i)
                      JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.n ORDER BY k.i),
-               rc.relname,
+               rc.relname, rn.nspname,
                ARRAY(SELECT a.attname FROM unnest(con.confkey) WITH ORDINALITY k(n, i)
                      JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.n ORDER BY k.i)
         FROM pg_constraint con
         JOIN pg_class c ON c.oid = con.conrelid
         JOIN pg_namespace n ON n.oid = c.relnamespace
         LEFT JOIN pg_class rc ON rc.oid = con.confrelid
+        LEFT JOIN pg_namespace rn ON rn.oid = rc.relnamespace
         WHERE n.nspname = %s AND con.contype IN ('p', 'f')
         -- column order, not constraint names: a link table's first foreign key is its `from` end
         ORDER BY c.relname, con.conkey[1], con.conname
         """,
         (schema,),
     ).fetchall()
-    for conname, contype, table, cols, ref_table, ref_cols in cons:
+    for conname, contype, table, cols, ref_table, ref_schema, ref_cols in cons:
         if table not in tables:
             continue
         if contype == "p":
             tables[table].primary_key = list(cols)
         else:
-            tables[table].foreign_keys.append(ForeignKey(conname, list(cols), ref_table, list(ref_cols or [])))
+            # a table in another schema keeps its schema, so it never matches a same-named table here
+            ref = ref_table if ref_schema == schema else f"{ref_schema}.{ref_table}"
+            tables[table].foreign_keys.append(ForeignKey(conname, list(cols), ref, list(ref_cols or [])))
 
     for table, cols in conn.execute(
         """
@@ -144,6 +158,31 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
     return tables
 
 
+def read_schemas(conn: psycopg.Connection, schemas: list[str]) -> dict[str, Table]:
+    """Tables of several schemas, keyed as a spec names them: plain in the first, `schema.table` in the others.
+
+    Foreign keys between the schemas point at those keys too.
+    """
+    schemas = list(dict.fromkeys(schemas))
+    out: dict[str, Table] = {}
+    for s in schemas:
+        for name, t in read_tables(conn, s).items():
+            if s != schemas[0]:
+                t.name, t.schema = f"{s}.{name}", s
+            for fk in t.foreign_keys:
+                rs, dot, rel = fk.ref_table.partition(".")
+                if not dot:  # in the table's own schema
+                    rs, rel = s, fk.ref_table
+                fk.ref_table = rel if rs == schemas[0] else f"{rs}.{rel}"
+            out[t.name] = t
+    return out
+
+
+def spec_tables(conn: psycopg.Connection, spec: Spec) -> dict[str, Table]:
+    """The source tables of every schema the spec reads."""
+    return read_schemas(conn, spec.schemas)
+
+
 def label_name(table: str) -> str:
     return "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", table) if p) or table
 
@@ -167,16 +206,31 @@ def link_name(table: str) -> str:
     return "_".join(p for p in re.split(r"[^A-Za-z0-9]+", table) if p).upper() or table.upper()
 
 
-def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec, list[str]]:
-    """Tables with a primary key become vertex labels, their foreign keys become edges."""
+def _vertex_name(t: Table, taken: dict) -> str:
+    """The label name of a table: from its own name, or with its schema in front when that is taken."""
+    name = label_name(t.relname)
+    if name in taken and t.schema:
+        name = label_name(f"{t.schema}_{t.relname}")
+    while name in taken:
+        name += "_"
+    return name
+
+
+def draft_spec(tables: dict[str, Table], graph: str, schema: str,
+               extra_schemas: list[str] | None = None) -> tuple[Spec, list[str]]:
+    """Tables with a primary key become vertex labels, their foreign keys become edges.
+
+    With extra_schemas, tables is a read_schemas() result: tables outside the first schema are read
+    as `schema.table`, and their labels are named after the table alone unless another label has that name.
+    """
     warnings: list[str] = []
-    spec = Spec(graph=graph, version=1, schema=schema)
+    spec = Spec(graph=graph, version=1, schema=schema, extra_schemas=list(extra_schemas or []))
     by_table: dict[str, Label] = {}
     for t in tables.values():
         if not t.primary_key:
             continue  # a junction table at most: handled below, once every vertex exists
         label = Label(
-            name=label_name(t.name),
+            name=_vertex_name(t, spec.labels),
             kind="vertex",
             table=t.name,
             readers=sorted(t.readers),
@@ -204,7 +258,7 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
                 warnings.append(f"{t.name}.{fk.name}: does not reference the primary key of {fk.ref_table}, skipped")
                 continue
             mapping = dict(zip(fk.ref_columns, fk.columns))
-            name = edge_name(t.name, fk)
+            name = edge_name(t.relname, fk)
             while name in spec.labels:
                 name += "_"
             spec.labels[name] = Label(
@@ -228,7 +282,7 @@ def draft_spec(tables: dict[str, Table], graph: str, schema: str) -> tuple[Spec,
                             + (" (an edge needs exactly two foreign keys to vertices)" if t.foreign_keys else ""))
             continue
         (fa, a), (fb, b) = refs
-        name = link_name(t.name)
+        name = link_name(t.relname)
         while name in spec.labels:
             name += "_"
         used = set(fa.columns) | set(fb.columns)
@@ -261,9 +315,9 @@ def source_schema_changes(spec: Spec, tables: dict[str, Table]) -> tuple[list[st
         read.setdefault(l.table, set()).update(cols)
         t = tables.get(l.table)
         if t is None:
-            gone.append(f"{l.name} reads {spec.schema}.{l.table}, which is gone")
+            gone.append(f"{l.name} reads {spec.qualified(l.table)}, which is gone")
             continue
-        gone.extend(f"{l.name} reads {spec.schema}.{l.table}.{c}, which is gone" for c in sorted(cols - set(t.columns)))
+        gone.extend(f"{l.name} reads {spec.qualified(l.table)}.{c}, which is gone" for c in sorted(cols - set(t.columns)))
     excluded_tables, excluded_cols = set(), {}
     for e in spec.exclude:
         table, _, cols = e.partition(":")
@@ -276,10 +330,10 @@ def source_schema_changes(spec: Spec, tables: dict[str, Table]) -> tuple[list[st
         if name in excluded_tables:
             continue
         if name not in read:
-            new.append(f"{spec.schema}.{name}")
+            new.append(spec.qualified(name))
             continue
         skip = read[name] | excluded_cols.get(name, set())
-        new.extend(f"{spec.schema}.{name}.{c}" for c in t.columns if c not in skip)
+        new.extend(f"{spec.qualified(name)}.{c}" for c in t.columns if c not in skip)
     return gone, new
 
 

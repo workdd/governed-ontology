@@ -122,7 +122,7 @@ def fill_meaning(spec: Spec, tables: dict[str, Table], describer: Describer, con
         batch = [tables[n] for n in wanted[i:i + BATCH_TABLES]]
         samples = None
         if send_samples and conn is not None:
-            samples = {t.name: {c: column_samples(conn, schema, t.name, c, SAMPLES_PER_COLUMN)
+            samples = {t.name: {c: column_samples(conn, *t.source(schema), c, SAMPLES_PER_COLUMN)
                                 for c in {p for l in work.labels.values() if l.table == t.name for p in l.properties}}
                        for t in batch}
         shown = {t.name for t in batch}
