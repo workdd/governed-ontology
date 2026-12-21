@@ -103,6 +103,8 @@ More demos, each one Docker command on synthetic data: the shop on plain Postgre
 
 ## Compared with NVIDIA Auto Ontology
 
+The full comparison, beyond relation discovery: purpose, access, history, approval, LLM use, where each is stronger and how to use both: **[docs/comparison-auto-ontology.md](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)** ([on the site](https://workdd.github.io/governed-ontology/comparison-auto-ontology.html)).
+
 Both tools find relations that a schema does not declare, so that is where we measured them: 70 public [BIRD](https://bird-bench.github.io/) databases (10 dev, 60 train) with their foreign keys removed and used as the answer key (637 column pairs), the same Claude model behind every LLM call.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="637 declared keys in 70 BIRD databases: governed-ontology found 418, Auto Ontology 303; LLM calls 70 against 2,770" width="100%"></p>
@@ -190,6 +192,7 @@ Where permissions come from, how access is taken away, and the `as_of` timeline:
 | [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--llm-naming`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
 | [Access control and versioning](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
 | [Benchmark](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | How the BIRD comparison is run and scored |
+| [Compared with NVIDIA Auto Ontology](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md) | Purpose, access, history, approval and LLM use side by side; where each is stronger; using both |
 | [Design notes](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | In Korean |
 
 ## Development

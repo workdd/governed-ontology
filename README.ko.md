@@ -101,6 +101,8 @@ governed-ontology audit --graph shopgraph                                       
 
 ## NVIDIA Auto Ontology 와 비교
 
+관계 탐지 밖까지 포함한 전체 비교(목적, 접근, 이력, 승인, LLM 의존, 각자 나은 점, 같이 쓰는 방법): **[docs/comparison-auto-ontology.ko.md](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md)** ([사이트에서 보기](https://workdd.github.io/governed-ontology/comparison-auto-ontology.ko.html)).
+
 두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) 데이터베이스 70개(dev 10개, train 60개)에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 637개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg" alt="BIRD 데이터베이스 70개의 선언된 키 637개: governed-ontology 418개, Auto Ontology 303개 발견, LLM 호출 70번 대 2,770번" width="100%"></p>
@@ -188,9 +190,10 @@ stateDiagram-v2
 | [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
 | [접근 제어와 버전 관리](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
 | [벤치마크](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 비교 실행과 채점 방법 |
+| [NVIDIA Auto Ontology 와 비교](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md) | 목적, 접근, 이력, 승인, LLM 의존을 나란히 비교, 각자 나은 점, 같이 쓰는 방법 |
 | [설계 노트](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 한국어 |
 
-가이드, 보안 문서, 벤치마크 문서는 영어입니다.
+가이드, 보안 문서, 벤치마크 문서는 영어입니다. Auto Ontology 비교 문서는 영어판과 한국어판이 있습니다.
 
 ## 개발
 
