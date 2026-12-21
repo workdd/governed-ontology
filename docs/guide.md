@@ -328,7 +328,7 @@ The value text contains sample values. With `hash` and `st:` they never leave th
 
 What it does not do: it cannot find a relation that no column holds, the target must be a primary or unique key, and it compares single columns only. The dense-key rule also drops real references to serial ids; name them with a naming pattern, or raise `--vector-max-density` and review the extra candidates.
 
-Measured on a private legacy PostgreSQL dataset with no LLM, the generic naming file `{key}` found 5 of 10 relations and `{key}` with `--vector` found 9 of 10 (10 at `--threshold 0.8`), and on a private MariaDB dataset 16 of 21 against 0, with no vector edge wrong; see the [comparison](comparison-auto-ontology.md#private-datasets).
+Measured on a private legacy PostgreSQL dataset with no LLM, the generic naming file `{key}` found 5 of 11 relations and `{key}` with `--vector` found 10 of 11 (all 11 at `--threshold 0.8`), and on a private MariaDB dataset 21 of 26 against 0, with no vector edge wrong; see the [comparison](comparison-auto-ontology.md#private-datasets).
 
 ## Meaning and terms
 
