@@ -126,7 +126,8 @@ labels:
 - 그래프를 만들고, 적재하고, 권한을 걸고, 조회하는 일은 모두 `GraphBackend` 를 거친다: `apply`, `ensure_indexes`, `render`, `load`, `query`, `readable_labels`, `audit`, `grant_drift`, `snapshot`
 - 지금 구현은 `AgeBackend` 하나이고, 기존 `policy`, `loader`, `audit`, `snapshot` 모듈을 호출한다
 - 조회 오류는 `PermissionDenied`, `QueryError` 로 바꿔 올린다. MCP 서버와 대시보드는 psycopg 오류 대신 이 두 가지만 처리한다
-- 아직 PostgreSQL 에 묶인 곳: MCP `whoami` 와 대시보드의 역할 조회(`pg_roles`), 적재 기록(`load_log`). Neo4j 백엔드(#58)를 만들 때 함께 옮긴다
+- 구현은 `AgeBackend`, `PostgresBackend`, `Neo4jBackend` 셋이다. `Neo4jBackend` 는 그래프만 Neo4j Enterprise 에 두고, 승인, 적재 기록(`load_log`), 역할 멤버십(`pg_roles`)은 PostgreSQL 에 둔다. 적재기는 그래프 쓰기만 저장소 인터페이스로 받는다
+- Neo4j 접근 제어: PostgreSQL 역할마다 Neo4j 역할과 사용자 `go_<graph>__<role>` 을 만들고 GRANT 만 쓴다. 행 ACL 은 `n._acl IN [소속 역할]` 로 apply 시점에 멤버십을 풀어 쓴다. 닫힌 버전은 `Label__closed` 로 옮겨 현재 그래프만 보인다. Community 는 역할이 없어 apply 를 거부한다
 
 ## 06. 기술 선택
 

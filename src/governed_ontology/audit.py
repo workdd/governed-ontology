@@ -107,36 +107,58 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
 
     Ids of rows whose row ACL cannot be recomputed from the spec are added to ``unverifiable``.
     """
-    unknown = unverifiable if unverifiable is not None else set()
     g = spec.graph
+
+    def vertex_rows(label: str):
+        for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(label)}"):
+            yield int(str(gid)), db.loads(props)
+
+    def edge_rows(label: str):
+        for gid, s, e, props in conn.execute(
+                f"SELECT id, start_id, end_id, properties::text FROM {qi(g)}.{qi(label)}"):
+            yield int(str(gid)), int(str(s)), int(str(e)), db.loads(props)
+
+    return expected_from(spec, at, membership(conn, role), vertex_rows, edge_rows, unverifiable)
+
+
+def membership(conn: psycopg.Connection, role: str):
+    """is_member(r): whether role belongs to r in PostgreSQL, cached per name."""
     member: dict[str, bool] = {}
 
     def is_member(acl: str) -> bool:
+        if acl == role:
+            return True
         if acl not in member:
             row = conn.execute(
                 "SELECT pg_has_role(%s, r.oid, 'MEMBER') FROM pg_roles r WHERE r.rolname = %s", (role, acl)
             ).fetchone()
             member[acl] = bool(row and row[0])
         return member[acl]
+    return is_member
+
+
+def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
+                  unverifiable: set | None = None) -> tuple[dict[str, set], set]:
+    """What a role should see, from the spec and the raw rows alone, whatever store holds them.
+
+    is_member(role) says whether the probed role belongs to role (itself included); vertex_rows(label)
+    yields (id, properties) and edge_rows(label) yields (id, start id, end id, properties).
+    """
+    unknown = unverifiable if unverifiable is not None else set()
 
     def can_read(label: str) -> bool:
-        return any(r == role or is_member(r) for r in spec.labels[label].readers)
+        return any(is_member(r) for r in spec.labels[label].readers)
 
-    parent_of: dict[int, dict] = {}  # child vertex id -> props of its parent version valid at `at`
+    parent_of: dict = {}  # child vertex id -> props of its parent version valid at `at`
     for label in spec.vertices():
         if label.row_acl and label.row_acl.from_edge:
             edge = spec.labels[label.row_acl.from_edge]
-            parents = {}
-            for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(edge.to_label)}"):
-                p = db.loads(props)
-                if _valid(p, at):
-                    parents[int(str(gid))] = p
-            for s, e, props in conn.execute(
-                    f"SELECT start_id, end_id, properties::text FROM {qi(g)}.{qi(edge.name)}"):
-                if _valid(db.loads(props), at) and int(str(e)) in parents:
-                    parent_of[int(str(s))] = parents[int(str(e))]
+            parents = {gid: p for gid, p in vertex_rows(edge.to_label) if _valid(p, at)}
+            for _, s, e, p in edge_rows(edge.name):
+                if _valid(p, at) and e in parents:
+                    parent_of[s] = parents[e]
 
-    def row_visible(label, p: dict, gid: int) -> bool:
+    def row_visible(label, p: dict, gid) -> bool:
         acl = label.row_acl
         if acl is None:
             return True
@@ -156,27 +178,22 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
             return acl.if_missing == "readers"
         return is_member(want)
 
-    vertices: dict[str, set[int]] = {}
+    vertices: dict[str, set] = {}
     for label in spec.vertices():
-        ids: set[int] = set()
+        ids: set = set()
         if can_read(label.name):
-            for gid, props in conn.execute(f"SELECT id, properties::text FROM {qi(g)}.{qi(label.name)}"):
-                p = db.loads(props)
-                if _valid(p, at) and row_visible(label, p, int(str(gid))):
-                    ids.add(int(str(gid)))
+            for gid, p in vertex_rows(label.name):
+                if _valid(p, at) and row_visible(label, p, gid):
+                    ids.add(gid)
         vertices[label.name] = ids
     visible_v = set().union(*vertices.values()) if vertices else set()
-    edges: set[int] = set()
+    edges: set = set()
     for label in spec.edges():
         if not can_read(label.name):
             continue
-        for gid, s, e, props in conn.execute(
-            f"SELECT id, start_id, end_id, properties::text FROM {qi(g)}.{qi(label.name)}"
-        ):
-            p = db.loads(props)
-            if (_valid(p, at) and row_visible(label, p, int(str(gid)))
-                    and int(str(s)) in visible_v and int(str(e)) in visible_v):
-                edges.add(int(str(gid)))
+        for gid, s, e, p in edge_rows(label.name):
+            if _valid(p, at) and row_visible(label, p, gid) and s in visible_v and e in visible_v:
+                edges.add(gid)
     return vertices, edges
 
 

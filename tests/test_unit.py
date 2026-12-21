@@ -167,8 +167,8 @@ def test_backend_lookup():
     from governed_ontology import backend
 
     assert set(backend.BACKENDS) == {"age", "postgres"}
-    with pytest.raises(ValueError, match="unknown graph store 'neo4j'; known: age, postgres"):
-        backend.for_connection(object(), "shopgraph", "neo4j")
+    with pytest.raises(ValueError, match="unknown graph store 'memgraph'; known: age, postgres"):
+        backend.for_connection(object(), "shopgraph", "memgraph")
     assert issubclass(backend.PermissionDenied, backend.BackendError)
     assert issubclass(backend.QueryError, backend.BackendError)
 
@@ -473,6 +473,13 @@ def test_carry_keeps_meaning_and_drops_gone_properties():
     s = carry_over(draft, reviewed, tables).spec
     assert s.labels["Alpha"].meaning.to_dict() == {"description": "an a", "properties": {"id": "the key"},
                                                    "by": "human"}
+
+
+def test_carry_keeps_the_store():
+    from governed_ontology.carry import carry_over
+    for store in ("neo4j", "postgres", None):
+        reviewed = _carry_spec({"A": _carry_v("a")}, **({"store": store} if store else {}))
+        assert carry_over(_carry_spec({"A": _carry_v("a")}), reviewed, _carry_tables()).spec.store == store
 
 
 def test_carry_drops_terms_whose_label_is_gone():

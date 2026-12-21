@@ -386,6 +386,52 @@ The statement is sent as a prepared statement, which the server accepts for one 
 
 **Not yet in this store.** The dashboard's query and scenario panels send Cypher, so they need AGE; its access matrix, audit, versions and load history work on both.
 
+## Neo4j Enterprise
+
+The graph can live in a Neo4j database, with its access enforced by Neo4j's own privileges. The spec, its approval, the load log and role membership stay in PostgreSQL: the commands take the same `--dsn`, and roles are still PostgreSQL roles.
+
+| Store | Queries | Access enforced by | `as_of`, `known_at` |
+| --- | --- | --- | --- |
+| Apache AGE | Cypher | PostgreSQL row-level security | Yes |
+| Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
+| Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
+
+**Neo4j support is Enterprise only.** Neo4j Community Edition has no roles or privileges: every user it has can read and write everything, so it gives no isolation between readers. `apply` checks the edition and stops on Community. Loading into Community works (the tests use it), but nothing in it is governed.
+
+**Setting it up.**
+
+```bash
+pip install 'governed-ontology[neo4j]'
+export GOVERNED_ONTOLOGY_NEO4J_URI=neo4j+s://graph.example:7687   # TLS; neo4j:// and bolt:// are plain text
+export GOVERNED_ONTOLOGY_NEO4J_USER=neo4j GOVERNED_ONTOLOGY_NEO4J_PASSWORD=...
+export GOVERNED_ONTOLOGY_NEO4J_DATABASE=neo4j   # one graph per Neo4j database
+```
+
+```yaml
+graph: shopgraph
+version: 1
+store: neo4j
+```
+
+The Neo4j login needs to manage roles and users and to impersonate them (the built-in `admin` role can). The spec must say `store: neo4j`: `apply` and `load` refuse a graph in Neo4j whose spec does not, so the checks below always run and approvers see the store they approve. Readers' tools find the graph without it, when PostgreSQL has no graph of that name and the Neo4j database holds it; a spec that names another store for such a graph is refused. A graph name may not contain `__` or end in `_` (role names are `go_<graph>__<role>`), and `_json` is a reserved property name.
+
+`apply` replaces each role's privileges one role at a time, outside the PostgreSQL transaction that records the apply. Readers' queries wait while an apply runs, until its transaction commits. If it stops part way or does not commit, they are refused and `audit` fails until the same `apply` is run again and completes (with `--reapply` if the version was already applied); nothing is recorded for the stopped run. The table `governed_ontology.neo4j_grants` records which run wrote the privileges.
+
+**How access is written.** For each PostgreSQL role that reads some label, directly or by inheriting a reader, `apply` writes one Neo4j role and one user, both named `go_<graph>__<role>`. Nobody logs in as that user: queries run in a read session that impersonates it.
+
+- A label the role reads: `GRANT MATCH {*} ON GRAPH db NODES Label`.
+- A label with a row ACL: `FOR (n:Label) WHERE n._acl IN [every role it belongs to]`, and `n._acl IS NULL`, as the row policies read a row without `_acl` (the loader leaves it out only where the spec opens a row to every reader, with `if_missing: readers` on the label or on its `row_acl.from` parent). Neo4j checks one property per rule and joins rules only with OR, so membership is resolved in PostgreSQL when `apply` runs. After changing role membership, run `apply --reapply`. Until then a role that gained a membership reads nothing new, and a role that lost one keeps its Neo4j privileges, which `audit` reports as grant drift. The metadata tools (`labels`, `terms`, `definitions`) follow PostgreSQL membership at once, so in that time a role that gained a membership sees a label's shape and terms but none of its rows.
+- An edge label the role reads: `GRANT MATCH {*} ON GRAPH db RELATIONSHIPS TYPE`. Neo4j hides a relationship whose other end the role may not see, on every path: labelled and unlabelled matches, variable-length paths and shortest paths.
+- Only GRANT. A DENY with a property condition does not apply to a node without that property, so it would let such nodes through; `audit` fails when one exists anywhere in the DBMS.
+- A role that is a PostgreSQL superuser or has `BYPASSRLS` reads as the Neo4j login itself, as it reads every row in the other stores.
+
+**History.** A load closes a version by moving it to the label `Label__closed` (a relationship is re-created as `TYPE__closed`), which no role is granted. Readers see the current graph only, so `as_of` and `known_at` are refused, and a load's `--as-of` must not be in the future.
+
+**Not yet in this store.** `as_of` and `known_at`, `snapshot`, `prune`, `simulate`, `renamed_from` (add the label under its new name), metrics, the `sql`, `neighbors` and `paths` tools, and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships). Names starting with `_` or ending in `__closed` are reserved for labels.
+
+**Testing.** CI runs the Neo4j tests on Community: loading, history, read-only queries and the refusal to apply. The Enterprise tests run only where someone accepts Neo4j's licence for them: `GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE=neo4j:5.26-enterprise GOVERNED_ONTOLOGY_NEO4J_LICENSE=eval uv run pytest tests/test_neo4j.py`.
+
 ## Commands
 
 | Command | What it does |
@@ -394,7 +440,7 @@ The statement is sent as a prepared statement, which the server accepts for one 
 | `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
-| `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store |
+| `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version |

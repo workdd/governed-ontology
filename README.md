@@ -22,7 +22,16 @@
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. On top of that mapping it keeps what labels mean and the business terms defined on them, drafted by an LLM and approved like the rest of the spec; each role gets only the meaning of labels it can read. It does not model ontological constraints such as class hierarchies or axioms.
 
-**Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). Neo4j and Memgraph are on the [roadmap](https://github.com/workdd/governed-ontology/issues/61).
+**Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). A graph can also live in Neo4j Enterprise, where Neo4j's own privileges enforce access and approval, the load log and role membership stay in PostgreSQL ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)). Memgraph is on the [roadmap](https://github.com/workdd/governed-ontology/issues/61).
+
+| Store | Queries | Access enforced by | `as_of`, `known_at` |
+| --- | --- | --- | --- |
+| Apache AGE | Cypher | PostgreSQL row-level security | Yes |
+| Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
+| Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
+
+Neo4j support is Enterprise only: Neo4j Community Edition gives no isolation between readers.
 
 ## Why
 

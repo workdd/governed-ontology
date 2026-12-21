@@ -14,6 +14,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: docker pull apache/age:release_PG16_1.6.0
       - run: docker pull postgres:17-alpine  # the plain PostgreSQL store
+      - run: docker pull neo4j:5.26-community  # the neo4j store; Enterprise is not run in CI (licence)
       - run: uv sync --all-extras
       - run: uv run pytest --cov=governed_ontology --cov-fail-under=80
   windows:

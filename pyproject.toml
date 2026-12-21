@@ -22,6 +22,7 @@ dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8", "anthropic>=1.0
 [project.optional-dependencies]
 llm = []  # kept so `governed-ontology[llm]` still installs; anthropic is a dependency now
 mcp = []  # kept so `governed-ontology[mcp]` still installs; mcp is a dependency now
+neo4j = ["neo4j>=5.26"]  # the neo4j store
 
 [project.urls]
 Homepage = "https://github.com/workdd/governed-ontology"
@@ -31,7 +32,7 @@ Issues = "https://github.com/workdd/governed-ontology/issues"
 governed-ontology = "governed_ontology.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2"]
+dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2", "neo4j>=5.26"]
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "examples/shop", "skills", "README.md", "LICENSE", "pyproject.toml"]

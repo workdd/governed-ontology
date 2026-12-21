@@ -4,12 +4,15 @@ Reading the source, inferring relations, the spec and its approval do not depend
 the graph store; approval stays in PostgreSQL whatever the store. Everything that
 creates, loads, polices or queries the graph goes through a backend (see issue #61).
 
-Two stores exist, both inside PostgreSQL, so row-level security enforces access in both:
+Two stores live inside PostgreSQL, so row-level security enforces access in both:
 
 * ``age``: Apache AGE. Queries are Cypher.
 * ``postgres``: plain PostgreSQL with no extension. Label tables inherit from
   ``_vertex`` and ``_edge``; queries are read-only SQL, plus neighbour and path
   lookups that walk ``_edge`` with recursive SQL.
+
+The third, ``neo4j``, keeps the graph in Neo4j Enterprise, whose privileges enforce access,
+and its governance in PostgreSQL (see ``neo4j_backend``).
 """
 
 from __future__ import annotations
@@ -64,6 +67,10 @@ class GraphBackend(Protocol):
     def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
               as_of: str | None = None, known_at: str | None = None) -> list[tuple]:
         """Run read-only Cypher on graph, as role if given, at as_of and known_at if given."""
+
+    def count(self, label: str, edge: bool, *, graph: str, role: str | None = None,
+              as_of: str | None = None, known_at: str | None = None) -> int:
+        """Rows of a label the role sees; PermissionDenied when it may not read the label."""
 
     def readable_labels(self, graph: str) -> list[tuple[str, bool]]:
         """(label, is_edge) for each label of graph the current login may read."""
@@ -333,15 +340,40 @@ class PostgresBackend(_TableBackend):
 BACKENDS: dict[str, type] = {"age": AgeBackend, "postgres": PostgresBackend}
 
 
-def for_connection(conn: psycopg.Connection, graph: str | None = None, store: str | None = None) -> _TableBackend:
-    """The backend of graph: the store it lives in, else store, else AGE when installed, else postgres."""
+def _in_postgres(conn: psycopg.Connection, graph: str) -> str | None:
+    for d in (AGE, POSTGRES):
+        if d.graph_exists(conn, graph):
+            return d.name
+    return None
+
+
+def for_connection(conn: psycopg.Connection, graph: str | None = None, store: str | None = None) -> Any:
+    """The backend of graph: the store it lives in, else store, else AGE when installed, else postgres.
+
+    conn is PostgreSQL. A graph in neither PostgreSQL store is looked for in Neo4j when
+    GOVERNED_ONTOLOGY_NEO4J_URI is set.
+    """
+    from . import neo4j_backend
+    if store == "neo4j":
+        if graph is not None and (found := _in_postgres(conn, graph)):
+            raise ValueError(f"graph {graph} already exists in the {found} store, not neo4j")
+        return neo4j_backend.Neo4jBackend(conn)
+    if graph is not None and neo4j_backend.configured() and _in_postgres(conn, graph) is None:
+        b = neo4j_backend.Neo4jBackend(conn)
+        if b.holds(graph):
+            if store is not None:
+                raise ValueError(f"graph {graph} already exists in the neo4j store, not {store}")
+            return b
     return BACKENDS[detect(conn, graph, store).name](conn)
 
 
-def for_spec(conn: psycopg.Connection, spec: Spec) -> _TableBackend:
+def for_spec(conn: psycopg.Connection, spec: Spec) -> Any:
     return for_connection(conn, spec.graph, spec.store)
 
 
 def render(spec: Spec, store: str | None = None) -> str:
     """What apply would run, without a connection: the store named, else the spec's, else AGE."""
+    if (store or spec.store) == "neo4j":
+        from . import neo4j_backend
+        return neo4j_backend.render(spec)
     return policy.render(spec, dialect=DIALECTS[store or spec.store or "age"])

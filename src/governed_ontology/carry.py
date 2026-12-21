@@ -80,6 +80,7 @@ def carry_over(draft: Spec, reviewed: Spec, tables: dict[str, Table]) -> Carried
         vle_roles=list(reviewed.vle_roles),
         naming=copy.deepcopy(draft.naming or reviewed.naming),
         exclude=list(reviewed.exclude),
+        store=reviewed.store,
     )
     res = Carried(out)
     if draft.schema != reviewed.schema:
