@@ -260,8 +260,8 @@ class _Writes:
 class _Store:
     """The loader's view of the graph: one Neo4j transaction for the whole load."""
 
-    def __init__(self, backend: Neo4jBackend, graph: str):
-        self.b, self.graph, self.tx = backend, graph, None
+    def __init__(self, backend: Neo4jBackend, graph: str, version: int | None = None):
+        self.b, self.graph, self.version, self.tx = backend, graph, version, None
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -278,7 +278,7 @@ class _Store:
                 self.tx = None
 
     def prepare(self, spec: Spec, as_of: datetime | None = None) -> None:
-        self.b._claim(self.tx, spec.graph, as_of)
+        self.b._claim(self.tx, spec.graph, as_of, self.version)
 
     def open_versions(self, label: Label, ended: dict[str, datetime] | None = None):
         out = {}
@@ -370,7 +370,7 @@ class Neo4jBackend:
         # one marker per database: concurrent first claims for two graphs conflict on it
         self._run(f"CREATE CONSTRAINT go_marker_slot IF NOT EXISTS FOR (m:{MARKER}) REQUIRE m.slot IS UNIQUE")
 
-    def _claim(self, tx: Any, graph: str, as_of: datetime | None = None) -> None:
+    def _claim(self, tx: Any, graph: str, as_of: datetime | None = None, version: int | None = None) -> None:
         """Take the database for graph; with as_of, also move its load clock forward.
 
         The last load's as_of is kept on the marker, in the same Neo4j transaction as the load: the
@@ -385,7 +385,31 @@ class Neo4jBackend:
             if rec["last"] is not None and as_of <= datetime.fromisoformat(rec["last"]):
                 raise ValueError(f"as_of {as_of.isoformat()} must be later than the last load {rec['last']} "
                                  "(as recorded in Neo4j)")
-            tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t", t=as_of.isoformat()).consume()
+            tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.last_as_of = $t, m.last_version = $v",
+                   t=as_of.isoformat(), v=version).consume()
+
+    def _record_lost_load(self, graph: str) -> None:
+        """Give back the load_log row of a load that committed in Neo4j but not in PostgreSQL.
+
+        Under the load lock, so a load still between its two commits is waited for, not mistaken
+        for a lost one. Its counts are not known any more; status says so.
+        """
+        with self.conn.transaction():
+            self.conn.execute(loader.LOAD_LOG)
+            self.conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
+            rec = self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) RETURN m.graph AS g, m.last_as_of AS last, "
+                            "m.last_version AS v")
+            if not rec or rec[0]["g"] != graph or rec[0]["last"] is None:
+                return
+            last = datetime.fromisoformat(rec[0]["last"])
+            logged = self.conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s",
+                                       (graph,)).fetchone()[0]
+            if logged is None or logged < last:
+                self.conn.execute(
+                    "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) "
+                    "VALUES (%s, %s, %s, %s::jsonb)",
+                    (graph, last, rec[0]["v"], json.dumps({"recovered": "committed in Neo4j but not recorded "
+                                                           "in PostgreSQL; its counts are unknown"})))
 
     # -- who acts
 
@@ -499,8 +523,9 @@ class Neo4jBackend:
             now = self.conn.execute("SELECT clock_timestamp()").fetchone()[0]
             if as_of > now:
                 raise ValueError("the neo4j store shows the current graph only: as_of must not be in the future")
+        self._record_lost_load(spec.graph)
         return loader.load(self.conn, source, spec, as_of, ontology_version=ontology_version,
-                           store=_Store(self, spec.graph))
+                           store=_Store(self, spec.graph, ontology_version))
 
     def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
               as_of: str | None = None, known_at: str | None = None) -> list[tuple]:

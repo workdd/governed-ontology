@@ -19,6 +19,7 @@ from governed_ontology.mcp_server import ToolError, Tools
 from governed_ontology.spec import RowAcl, Spec, SpecError
 
 T3 = datetime(2026, 3, 1, tzinfo=UTC)
+T4 = datetime(2026, 4, 1, tzinfo=UTC)
 READERS = ["sales", "sales_north", "support", "finance"]
 
 
@@ -264,9 +265,21 @@ def test_the_load_clock_survives_a_lost_load_log_row(community):
     b.load(conn, spec, T3)
     # as if PostgreSQL had failed after Neo4j committed the T3 load
     conn.execute("DELETE FROM governed_ontology.load_log WHERE as_of = %s", (T3,))
-    with pytest.raises(ValueError, match="recorded in Neo4j"):
+    # the next load first writes the lost T3 row back from Neo4j, so going back to T2 is refused
+    with pytest.raises(ValueError, match="must be later than the last load 2026-03-01"):
         b.load(conn, spec, T2)
     assert "go_marker_slot" in {r["name"] for r in b._run("SHOW CONSTRAINTS YIELD name RETURN name")}
+    row = conn.execute("SELECT ontology_version, stats FROM governed_ontology.load_log "
+                       "WHERE graph = 'shopgraph' AND as_of = %s", (T3,)).fetchone()
+    assert row is not None and row[0] is None and "recovered" in row[1]
+    from governed_ontology import status
+    assert any("recorded afterwards" in n for n in status.check(conn, "shopgraph").notes)
+    b.load(conn, spec, T4)
+    assert conn.execute("SELECT count(*) FROM governed_ontology.load_log WHERE graph = 'shopgraph'").fetchone()[0] == 3
+    # Neo4j's own guard, for a load that skips the recovery
+    with pytest.raises(ValueError, match="recorded in Neo4j"):
+        with b.driver.session(database=b.database) as s, s.begin_transaction() as tx:
+            b._claim(tx, "shopgraph", T3)
 
 
 @pytest.mark.integration
@@ -428,6 +441,24 @@ def test_enterprise_drift_and_fail_open_denies_are_reported(enterprise):
         conn.execute("GRANT region_north TO sales_north")
     b.grant(spec)
     assert b.grant_drift(spec) == []
+
+
+@pytest.mark.integration
+def test_enterprise_grant_leaves_other_graphs_principals(enterprise):
+    conn, spec, b = enterprise
+    # graphs whose names extend or shorten shopgraph, as if applied to other databases of this DBMS;
+    # shopgraph_ (which would give go_shopgraph___sales) is refused by spec validation
+    others = ["go_shopgraphx__sales", "go_shop__sales", "go_shopgraph2__finance"]
+    stale = "go_shopgraph__gone"  # this graph's own, no longer in the spec
+    for name in others + [stale]:
+        b._run(f"CREATE USER `{name}` SET PASSWORD 'x-password-1' CHANGE NOT REQUIRED", system=True)
+        b._run(f"CREATE ROLE `{name}`", system=True)
+    b.grant(spec)
+    users = {r["user"] for r in b._run("SHOW USERS YIELD user RETURN user", system=True)}
+    roles_ = {r["role"] for r in b._run("SHOW ROLES YIELD role RETURN role", system=True)}
+    assert set(others) <= users and set(others) <= roles_
+    assert stale not in users and stale not in roles_
+    assert not any(d.startswith(tuple(others)) for d in b.grant_drift(spec))
 
 
 @pytest.mark.integration
