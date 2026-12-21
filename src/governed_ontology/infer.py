@@ -457,6 +457,36 @@ def samples(conn: psycopg.Connection, schema: str, c: Candidate, n: int = 5,
     return column_samples(conn, s, rel, c.column, n)
 
 
+SAME_ROW_MAX = 0.5  # a self-reference that equals its own row's key at least this often is a copy of the key
+
+
+def same_row_share(conn: psycopg.Connection, schema: str, tables: dict[str, Table], table: str, column: str,
+                   key: str) -> float | None:
+    """Of the rows where the column has a value (not NULL, not blank), the share where it equals the row's own key.
+
+    A column that repeats its own row's key (a second id, a copy kept by an export) is contained in the key, but it
+    points at its own row, which a reference to another row of the same table does not do. None when unreadable.
+    """
+    t = tables[table]
+    s, rel = t.source(schema)
+    text = t.column_types.get(column, ("", ""))[1] == "S"
+    if source.is_mariadb(conn):
+        q = mariadb.qi
+        eq = f"BINARY {q(column)} = BINARY {q(key)}"
+        blank = f" AND {q(column)} REGEXP '[^[:space:]]'" if text else ""
+    else:
+        q = qi
+        eq = f"{q(column)}::text = {q(key)}::text"
+        blank = f" AND {q(column)}::text ~ '[^[:space:]]'" if text else ""
+    try:
+        with conn.transaction():
+            n, same = conn.execute(f"SELECT COUNT(*), SUM(CASE WHEN {eq} THEN 1 ELSE 0 END) FROM {q(s)}.{q(rel)} "
+                                   f"WHERE {q(column)} IS NOT NULL{blank}").fetchone()
+    except source.errors():
+        return None
+    return int(same or 0) / int(n) if n else None
+
+
 def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts: Options) -> list[Candidate]:
     """Measure every candidate and decide which ones become relations."""
     cands = find_candidates(tables, opts.naming, value_only=opts.proposer is None)
@@ -484,6 +514,8 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             c.reason = "no values"
         elif c.inclusion < opts.threshold:
             c.reason = f"inclusion below {opts.threshold:.0%}"
+        elif c.child == c.parent and len(c.columns) == 1 and (why := _copies_own_key(conn, schema, tables, c)):
+            c.reason = why
         elif c.method == "name_rule":
             c.accepted = True
         elif c.method == "llm_proposed":
@@ -522,6 +554,16 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             c.accepted, c.reason = False, f"another target fits better ({cur.parent})"
     opts.candidates = cands
     return cands
+
+
+def _copies_own_key(conn: psycopg.Connection, schema: str, tables: dict[str, Table], c: Candidate) -> str:
+    """Why a self-reference is a copy of its row's key rather than a reference; empty when it is not."""
+    share = same_row_share(conn, schema, tables, c.child, c.column, c.parent_key)
+    if share is None:
+        return f"could not compare {c.column} with {c.parent_key} row by row"
+    if share >= SAME_ROW_MAX:
+        return f"equals its own row's {c.parent_key} in {share:.0%} of rows: a copy of the key, not a reference"
+    return ""
 
 
 def add_to_spec(spec: Spec, tables: dict[str, Table], cands: list[Candidate],

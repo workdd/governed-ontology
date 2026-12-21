@@ -222,6 +222,8 @@ An empty or whitespace-only string is not a value: the check skips it as it skip
 | `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
 | `llm_proposed` | The LLM reads the table and a catalog of all tables (names, types, keys, comments) | As above, and the proposal's confidence is at least 0.5. The target must be a primary or unique key |
 
+Whatever its source, a candidate from a table to itself is rejected when the column equals its own row's key in at least half of the rows where it has a value. Such a column is a second copy of the key (exports often keep one), so all its values are in the key, yet it points at its own row; a parent column points at other rows, except for the occasional root that points at itself.
+
 ### Naming conventions
 
 The `naming` section of a spec says how this schema names references. `--llm-naming` writes it, and you can edit it and pass the spec back with `--naming`:
