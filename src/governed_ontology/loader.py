@@ -97,6 +97,7 @@ def _key(values: list[Any]) -> str:
     return json.dumps([db.to_agtype_value(v) for v in values], ensure_ascii=False)
 
 
+BPCHAR_OID = 1042  # pg_type oid of character(n)
 NO_PARENT = object()  # a row whose row_acl.from edge leads to no parent row
 
 
@@ -135,7 +136,15 @@ def _source_rows(src: psycopg.Connection, schema: str, label: Label, extra: set[
     collist = ", ".join(qi(c) for c in sorted(cols))
     cur = src.execute(f"SELECT {collist} FROM {qi(schema)}.{qi(label.table)}")
     names = [d.name for d in cur.description]
-    return [dict(zip(names, r)) for r in cur.fetchall()]
+    rows = [dict(zip(names, r)) for r in cur.fetchall()]
+    # char(n) pads its values with spaces that are not part of the value ('A  '::char(3)::text is 'A'),
+    # so a char(n) key and a varchar column that references it get the same graph key
+    padded = [d.name for d in cur.description if d.type_code == BPCHAR_OID]
+    for r in rows:
+        for c in padded:
+            if isinstance(r[c], str):
+                r[c] = r[c].rstrip(" ")
+    return rows
 
 
 def _open_versions(conn: psycopg.Connection, graph: str, label: Label,

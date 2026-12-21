@@ -172,6 +172,8 @@ Start with `--llm-naming`. Add `--llm-propose` when the schema has references th
 
 Every candidate, whatever its source, is checked against the data and kept only when at least `--threshold` of its distinct values exist in the target key.
 
+A column and a key are compared only when their types give the same graph key: integers with integers, and text, `varchar` and `char(n)` with each other. `char(n)` pads its values with spaces that are not part of the value, so the check compares `char(n)` as text (`'A  '::char(3)` matches `'A'`) and `load` drops the padding from keys and properties. Other types must match exactly; `numeric`, `real` and `double precision` are never keys.
+
 | Candidate | Found by | Accepted when |
 | --- | --- | --- |
 | `name_rule` | The column fits a pattern in `naming`, e.g. `cust_no` for `tb_customer.no` under `{table}_{key}` with the alias `cust` | At least `--threshold` (default 95%) of its distinct values exist in the key |
