@@ -153,6 +153,28 @@ def test_infer_compares_values_exactly(maria, tmp_path):
 
 
 @pytest.mark.integration
+def test_blank_strings_are_not_values(maria):
+    """'' and whitespace-only strings count as no value, like NULL, so a shared '' links nothing."""
+    loader, _, root_dsn, db = maria
+    root = mariadb.connect(f"{root_dsn}/{db}")
+    try:
+        root.execute("CREATE TABLE notes (id int PRIMARY KEY, code varchar(8), blank varchar(8))")
+        root.execute("INSERT INTO codes VALUES ('', 'none')")
+        root.execute("INSERT INTO notes VALUES (1, 'AB', ''), (2, '', ' '), (3, ' \t', ''), (4, NULL, NULL)")
+    finally:
+        root.close()
+    from governed_ontology import infer, introspect
+    with source.connect(loader) as c:
+        tables = introspect.read_tables(c, db)
+        x = infer.Candidate("notes", "code", "codes", "code", "name_rule")
+        infer.measure(c, db, x, 100, tables)
+        assert (x.distinct, x.contained) == (1, 1)
+        x = infer.Candidate("notes", "blank", "codes", "code", "name_rule")
+        infer.measure(c, db, x, 100, tables)
+        assert (x.distinct, x.contained) == (0, 0)
+
+
+@pytest.mark.integration
 def test_quickstart_loads_into_age_and_follows_revokes(maria, database, tmp_path):
     loader, plain, root_dsn, db = maria
     run("quickstart", "--dsn", database, "--source", loader, "--schema", db, "--graph", "mgraph",

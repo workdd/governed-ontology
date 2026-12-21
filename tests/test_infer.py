@@ -360,6 +360,34 @@ def test_char_key_comparison_follows_the_graph_keys(database):
         assert (c.distinct, c.contained) == (2, 2)
 
 
+BLANKS = """
+CREATE SCHEMA blanks;
+CREATE TABLE blanks.dept (code varchar(5) PRIMARY KEY);
+CREATE TABLE blanks.staff (id int PRIMARY KEY, code varchar(5), pad char(4));
+CREATE TABLE blanks.eip (id int PRIMARY KEY, code varchar(5));
+INSERT INTO blanks.dept VALUES (''), ('D1'), ('D2');
+INSERT INTO blanks.staff VALUES (1, '', '    '), (2, '  ', NULL), (3, E'\\t\\n', NULL), (4, 'D1', 'D1'), (5, NULL, 'D9');
+INSERT INTO blanks.eip VALUES (1, ''), (2, ''), (3, ' ');
+"""
+
+
+@pytest.mark.integration
+def test_blank_strings_are_not_values(database):
+    """'' and whitespace-only strings count as no value, like NULL, so a shared '' links nothing."""
+    with db.connect(database) as conn:
+        conn.execute(BLANKS)
+        tables = introspect.read_tables(conn, "blanks")
+        c = Candidate("staff", "code", "dept", "code", "name_rule")
+        infer.measure(conn, "blanks", c, 100, tables)
+        assert (c.distinct, c.contained) == (1, 1)
+        c = Candidate("staff", "pad", "dept", "code", "name_rule")  # char(4) of spaces is blank too
+        infer.measure(conn, "blanks", c, 100, tables)
+        assert (c.distinct, c.contained) == (2, 1)
+        cands = infer.infer(conn, "blanks", tables, Options(naming=Naming(column_patterns=["{key}"])))
+    eip = next(x for x in cands if x.child == "eip")
+    assert (eip.distinct, eip.accepted, eip.reason) == (0, False, "no values")
+
+
 @pytest.mark.integration
 def test_failed_comparison_skips_only_that_candidate(database):
     with db.connect(database) as conn:

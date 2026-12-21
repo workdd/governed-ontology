@@ -386,18 +386,23 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
     loader builds graph keys: ``'A  '`` in a char(3) key matches ``'A'`` in a varchar column, and
     ``'A '`` in a varchar column matches nothing. Only the child value is cast, so the parent key's
     index still serves the lookup.
+
+    An empty or whitespace-only string in a string column is not a value, as NULL is not: an export that
+    writes ``''`` for "none" would otherwise match a key that has ``''`` too.
     """
     def padded(table: str, col: str) -> bool:
         t = (tables or {}).get(table)
         return bool(t) and is_padded(t.column_types.get(col, ("", ""))[0])
 
+    def string(table: str, col: str) -> bool:
+        t = (tables or {}).get(table)
+        return bool(t) and t.column_types.get(col, ("", ""))[1] == "S"
+
     if source.is_mariadb(conn):
-        def string(table: str, col: str) -> bool:
-            t = (tables or {}).get(table)
-            return bool(t) and t.column_types.get(col, ("", ""))[1] == "S"
         sql = mariadb.measure_sql(_from(schema, tables, c.child, conn), c.columns, _from(schema, tables, c.parent, conn),
                                   c.parent_columns, [string(c.child, col) or string(c.parent, k)
-                                                     for col, k in zip(c.columns, c.parent_columns)])
+                                                     for col, k in zip(c.columns, c.parent_columns)],
+                                  [string(c.child, col) for col in c.columns])
         row = conn.execute(sql, (sample,)).fetchone()
         c.distinct, c.contained = int(row[0]), int(row[1] or 0)
         return
@@ -413,7 +418,8 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
         return f"p.{qi(k)} = s.v{i}"
 
     sel = ", ".join(f"{qi(col)} AS v{i}" for i, col in enumerate(c.columns))
-    notnull = " AND ".join(f"{qi(col)} IS NOT NULL" for col in c.columns)
+    notnull = " AND ".join(f"{qi(col)} IS NOT NULL" + (f" AND {qi(col)}::text ~ '[^[:space:]]'"
+                                                        if string(c.child, col) else "") for col in c.columns)
     cond = " AND ".join(match(i, col, k) for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
     row = conn.execute(
         f"""
