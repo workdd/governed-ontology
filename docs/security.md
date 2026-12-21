@@ -265,6 +265,10 @@ The database cannot tell which labels free text talks about, so the spec does: a
 
 Access is enforced by Neo4j Enterprise privileges written from the spec, not by row-level security; see the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise). Readers see the current graph only. Role membership is copied into the privileges when `apply` runs, so a membership change takes effect at the next `apply`: until then a role that lost a membership keeps its Neo4j privileges, which `audit` reports as grant drift, and a role that gained one reads nothing new. A load commits in Neo4j before its PostgreSQL load log; the last load time is also kept in Neo4j, so a later load still cannot go back in time after a failure in between, and the next load writes the missing load log row back (its counts are unknown; `status` says so). `apply` rewrites roles one at a time, as Neo4j cannot change several in one transaction; readers' queries wait for an apply in progress (a shared lock on the lock apply holds until its `apply_log` row commits), and after one that stopped or did not commit they are refused and `audit` fails, so no mix of old and new privileges is ever in use. The names of relationship types are visible to every reader, as label names are on AGE. Neo4j Community Edition is refused: it has no privileges.
 
+### SQL Server
+
+Not a store. SQL Server's node and edge tables take row-level security, but a reader can read a hidden row's values through errors in its own `WHERE` clause, which Microsoft documents and no predicate prevents; `SHORTEST_PATH` does not compile under a policy, and `MATCH` returns edges to hidden nodes unless each edge's predicate repeats its endpoints' checks. Measurements: [SQL Server graph tables with row-level security](sqlserver.md).
+
 ### The plain PostgreSQL store
 
 The same policy, on ordinary tables. Label tables inherit `_vertex` or `_edge`; the parents get the policy that re-checks the child's privilege through `tableoid`, as AGE's parents do, and an edge is visible only when both ends are. What changes:

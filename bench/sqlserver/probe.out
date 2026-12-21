@@ -1,0 +1,58 @@
+-- Output of bench/sqlserver/probe.sql on Microsoft SQL Server 2022 (RTM-CU28-GDR) 16.0.4335.5, Developer Edition (64-bit) on Linux, 2026-12-22.
+Changed database context to 'go_probe'.
+== 1. A security predicate cannot read edge endpoints
+bind $from_id: Incorrect syntax near '$from_id'.
+bind internal from_id: Cannot access internal graph column 'from_id_521555428E6446D3AE304B0D658DC873'.
+computed column on $from_id: Computed column '$from_id_202216A8C5B64FEDA106A46A1001C8CF' in table 'Knows' is not allowed to be used in another computed-column definition.
+== 2. Temporal tables
+temporal node table: A node or edge table cannot be created as or altered to a temporal table.
+== 3. Node policy only
+  customers: Ada,Cy,Eve,Fay
+  MATCH (a)-(Knows)->(b): Ada->NULL,NULL->Cy,Eve->Cy,Cy->NULL,Ada->Eve,NULL->Fay
+  MATCH (a)-(Bought)->(p): Ada->Widget,NULL->Widget,NULL->Gadget
+  Knows rows ($from_id>$to_id): 0>1 1>2 4>2 2>3 0>4 3>5
+  SHORTEST_PATH from Ada: The multi-part identifier "b" could not be bound.
+== 4. + edge predicate that queries the node table (its policy is not applied inside a predicate)
+  customers: Ada,Cy,Eve,Fay
+  MATCH (a)-(Knows)->(b): Ada->NULL,NULL->Cy,Eve->Cy,Cy->NULL,Ada->Eve,NULL->Fay
+  MATCH (a)-(Bought)->(p): Ada->Widget,NULL->Widget,NULL->Gadget
+  Knows rows ($from_id>$to_id): 0>1 1>2 4>2 2>3 0>4 3>5
+  SHORTEST_PATH from Ada: The multi-part identifier "b" could not be bound.
+== 5. + edge predicate that repeats the endpoint checks inline
+  customers: Ada,Cy,Eve,Fay
+  MATCH (a)-(Knows)->(b): Eve->Cy,Ada->Eve
+  MATCH (a)-(Bought)->(p): Ada->Widget
+  Knows rows ($from_id>$to_id): 4>2 0>4
+  SHORTEST_PATH from Ada: The multi-part identifier "b" could not be bound.
+== 6. Errors in a reader's own WHERE clause (sales_north; Brook is hidden from it)
+  name = Brook, scan: Divide by zero error encountered.
+  name = Zed (no such row), scan: no error
+  id 2 starts with B, seek: Divide by zero error encountered.
+  id 2 starts with C, seek: no error
+  conversion: Conversion failed when converting the ****** value '******' to data type ******.
+  inside MATCH: no error
+  in the select list: no error
+== 7. Where the reader's condition runs (plan of the seek above)
+StmtText
+--------
+SELECT count(*) FROM g.Customer WHERE id = 2 AND 1 / (CASE WHEN name LIKE N'B%' THEN 0 ELSE 1 END) = 1;
+StmtText
+--------
+  |--Compute Scalar(DEFINE:([Expr1003]=CONVERT_IMPLICIT(int,[Expr1007],0)))
+       |--Stream Aggregate(DEFINE:([Expr1007]=Count(*)))
+            |--Filter(WHERE:([go_probe].[g].[Customer].[_acl] IS NULL OR is_rolemember([go_probe].[g].[Customer].[_acl])=(1)))
+                 |--Clustered Index Seek(OBJECT:([go_probe].[g].[Customer].[PK__Customer__3213E83F7D3ABB35]), SEEK:([go_probe].[g].[Customer].[id]=(2)),  WHERE:((1)/CASE WHEN [go_probe].[g].[Customer].[name] like N'B%' THEN (0) ELSE (1) END=(1)) ORDERED FORWARD)
+== 8. Metadata a reader sees
+  sys.partitions rows of Customer: 6
+  graph ids it sees: 0,2,4,5
+  security policies: -
+  predicate text: (hidden)
+  histogram of name: (none)
+  DBCC SHOW_STATISTICS of name:
+Msg 2557, Level 16, State 7, Server 8d81af89ac9e, Line 11
+User 'sales_north' does not have permission to run DBCC SHOW_STATISTICS for object 'g.Customer'.
+== 9. A user without a grant
+  MATCH: The SELECT permission was denied on the object 'Customer', database 'go_probe', schema 'g'.
+== 10. Policies apply to sysadmin too (sa sees only rows with no ACL)
+  sa: Eve
+Changed database context to 'master'.

@@ -31,6 +31,7 @@
 | Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
 | Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
+| SQL Server 2022 graph tables | Not supported | Row-level security, but a reader can read hidden rows through errors in its own `WHERE` clause ([findings](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)) | |
 
 Neo4j support is Enterprise only: Neo4j Community Edition gives no isolation between readers.
 
