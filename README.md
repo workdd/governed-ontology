@@ -29,7 +29,7 @@
 | --- | --- | --- | --- |
 | Apache AGE | Cypher | PostgreSQL row-level security | Yes |
 | Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
-| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | Yes: each instant reads a copy of the graph at that instant, built on first use |
 | Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
 | Memgraph Enterprise 3.15 | Cypher, no `CALL` | Memgraph label and edge type privileges, no row ACL. Not measured by this project (licence); `apply` probes every reader on your instance before use | No: the current graph only |
 | Memgraph Community | Not supported | None: no privileges or impersonation without a licence key. `apply` refuses it | |
