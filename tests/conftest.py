@@ -30,7 +30,7 @@ def _container(image: str):
     if not _docker_ok():
         pytest.skip("Docker is not available")
     port = _free_port()
-    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    name = f"go-test-{uuid.uuid4().hex[:8]}"
     subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=test",
                     "-p", f"127.0.0.1:{port}:5432", image], check=True, capture_output=True)
     dsn = f"postgresql://postgres:test@127.0.0.1:{port}/postgres"
@@ -117,7 +117,7 @@ def _neo4j(image: str, env: dict[str, str]):
         pytest.skip("Docker is not available")
     neo4j = pytest.importorskip("neo4j")
     port = _free_port()
-    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    name = f"go-test-{uuid.uuid4().hex[:8]}"
     args = ["docker", "run", "-d", "--rm", "--name", name, "-e", f"NEO4J_AUTH=neo4j/{NEO4J_PASSWORD}",
             "-p", f"127.0.0.1:{port}:7687"]
     for k, v in env.items():

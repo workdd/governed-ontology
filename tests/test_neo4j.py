@@ -6,7 +6,6 @@ GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE and GOVERNED_ONTOLOGY_NEO4J_LICENSE are set (se
 """
 
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -64,10 +63,9 @@ def test_spec_store_neo4j_is_checked():
         # shop_ with role sales and shop with role _sales would share go_shop___sales
         with pytest.raises(SpecError, match="may not contain __ or end in _"):
             Spec.from_dict(small_spec().to_dict() | {"graph": graph})
-    bad = small_spec().to_dict()
-    bad["labels"]["Orders"]["renamed_from"] = "Purchases"
-    with pytest.raises(SpecError, match="renamed_from is not available on the neo4j store"):
-        Spec.from_dict(bad)
+    renamed = small_spec().to_dict()
+    renamed["labels"]["Orders"]["renamed_from"] = "Purchases"
+    assert Spec.from_dict(renamed).labels["Orders"].renamed_from == "Purchases"  # apply records it first
     bad = small_spec().to_dict()
     bad["labels"]["Customers"]["properties"].append("_json")
     with pytest.raises(SpecError, match="_json is reserved"):
@@ -130,6 +128,9 @@ def _wipe(uri: str) -> None:
     with neo4j.GraphDatabase.driver(uri, auth=("neo4j", NEO4J_PASSWORD)) as d:
         d.execute_query("MATCH (n) DETACH DELETE n")
         if d.execute_query("CALL dbms.components() YIELD edition RETURN edition").records[0][0] == "enterprise":
+            for r in d.execute_query("SHOW DATABASES YIELD name RETURN DISTINCT name", database_="system").records:
+                if r[0].startswith("go-at.") or r[0] == "shopjan":  # time slices and the snapshot test's copy
+                    d.execute_query(f"DROP DATABASE `{r[0]}` IF EXISTS WAIT", database_="system")
             for r in d.execute_query("SHOW USERS YIELD user RETURN user", database_="system").records:
                 if r[0].startswith("go_"):
                     d.execute_query(f"DROP USER `{r[0]}`", database_="system")
@@ -343,17 +344,65 @@ def test_two_first_claims_for_different_graphs_cannot_both_win(community):
 
 
 @pytest.mark.integration
-def test_commands_not_on_the_neo4j_store_say_so(community):
+def test_community_prune_deletes_closed_versions_and_their_edges(community):
     dsn, conn, spec = community
-    backend.for_spec(conn, spec).load(conn, spec, T1)
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    conn.execute("UPDATE shop.customers SET email = 'ada@new.example' WHERE id = 1")
+    b.load(conn, spec, T2)
     runner = CliRunner()
-    r = runner.invoke(main, ["prune", "--dsn", dsn, "--graph", "shopgraph", "--before", "2026-01-01"])
-    assert r.exit_code == 1 and "not available on the neo4j store" in r.output
-    with pytest.raises(backend.BackendError, match="snapshot"):
-        backend.for_spec(conn, spec).snapshot(spec, T1, "shopcopy")
+    dry = runner.invoke(main, ["prune", "--dsn", dsn, "--graph", "shopgraph", "--before", "2026-03-01"])
+    assert dry.exit_code == 0, dry.output
+    assert "would prune" in dry.output and "Customers 1" in dry.output
+    assert _names(b, "MATCH (c:Customers__closed) RETURN c.email") == ["ada@example.com"]  # only counted
+    early = runner.invoke(main, ["prune", "--dsn", dsn, "--graph", "shopgraph", "--before", "2026-01-15", "--yes"])
+    assert early.exit_code == 0 and "pruned 0 versions" in early.output  # ended at T2, not before
+    r = runner.invoke(main, ["prune", "--dsn", dsn, "--graph", "shopgraph", "--before", "2026-03-01", "--yes"])
+    assert r.exit_code == 0, r.output
+    assert _names(b, "MATCH (c:Customers__closed) RETURN c.email") == []
+    assert _names(b, "MATCH ()-[e:ORDERS_CUSTOMER__closed]->() RETURN e") == []
+    assert _names(b, "MATCH (c:Customers) RETURN c.email") == ["ada@new.example", "brook@example.com", None]
+    logged = conn.execute("SELECT counts FROM governed_ontology.prune_log WHERE graph = 'shopgraph' "
+                          "ORDER BY pruned_at").fetchall()
+    assert [r[0] for r in logged] == [{}, {"Customers": 1, "ORDERS_CUSTOMER": 1}]  # every run with --yes
+
+
+@pytest.mark.integration
+def test_community_has_no_time_slices_and_metrics_and_simulate_work(community, tmp_path):
+    import copy
+
     from governed_ontology import metrics
-    with pytest.raises(metrics.MetricError, match="neo4j"):
-        metrics._evaluate(conn, "shopgraph", SimpleNamespace(key="m", time_field=None), {}, None, None, None, None)
+    from governed_ontology.spec import Metric
+    dsn, conn, spec = community
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    with pytest.raises(backend.QueryError, match="Enterprise"):
+        b.query("MATCH (n) RETURN n", ["n"], graph="shopgraph", known_at="2026-01-01")
+    # simulate a proposed neo4j spec in throwaway plain PostgreSQL graphs: Neo4j is not written
+    governance.install(conn)
+    governance.propose(conn, spec)
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE reviewer")
+        governance.approve(conn, spec.graph, spec.version)
+    governance.record_apply(conn, spec)
+    # metrics read the rows into temporary tables and run the plain store's SQL on them
+    count = Metric.from_dict("orders_by_region", {"label": "Orders", "aggregate": "count",
+                                                  "via": ["ORDERS_CUSTOMER"], "group_by": ["Customers.region"]})
+    got = metrics._evaluate(conn, "shopgraph", count, {}, None, None, None, None)
+    assert {r["group"]["Customers.region"]: r["value"] for r in got["rows"]} == {"north": 2, "south": 1}
+    v2 = copy.deepcopy(spec)
+    v2.version += 1
+    v2.labels["Orders"].readers.remove("sales")
+    path = tmp_path / "v2.yaml"
+    path.write_text(v2.to_yaml(), encoding="utf-8")
+    before = b._run("MATCH (n) RETURN count(n) AS n")[0]["n"]
+    r = CliRunner().invoke(main, ["simulate", "--dsn", dsn, "--source", dsn, "--graph", "shopgraph",
+                                  "--spec", str(path), "--role", "sales_north", "--json"])
+    assert r.exit_code == 0, r.output
+    import json
+    orders = json.loads(r.output)["roles"]["sales_north"]["labels"]["Orders"]
+    assert orders["approved"] == 3 and orders["proposed"] == 0 and orders["lost"] == 3
+    assert b._run("MATCH (n) RETURN count(n) AS n")[0]["n"] == before
 
 
 # ---------------------------------------------------------------- Enterprise (opt-in)
@@ -622,3 +671,186 @@ def test_enterprise_cli_audit_passes(enterprise, plain_database, tmp_path):
     r = CliRunner().invoke(main, ["audit", "--dsn", plain_database, "--graph", "shopgraph", "--spec", str(path)])
     assert r.exit_code == 0, r.output
     assert "0 leaking probe(s)" in r.output and "0 grant drift(s)" in r.output
+
+
+def _at(b, cypher, role=None, **when):
+    import json
+    return sorted((json.loads(r[0]) for r in b.query(cypher, ["x"], graph="shopgraph", role=role, **when)),
+                  key=json.dumps)
+
+
+def _history(conn, spec, b) -> datetime:
+    """T2 changes Ada's email and moves Brook to the north; returns a wall-clock instant before that load."""
+    before = conn.execute("SELECT clock_timestamp()").fetchone()[0]
+    conn.execute("UPDATE shop.customers SET email = 'ada@new.example' WHERE id = 1")
+    conn.execute("UPDATE shop.customers SET region = 'north' WHERE id = 2")
+    b.load(conn, spec, T2)
+    return before
+
+
+@pytest.mark.integration
+def test_enterprise_as_of_and_known_at_read_a_slice_with_the_same_privileges(enterprise):
+    conn, spec, b = enterprise
+    before_t2 = _history(conn, spec, b)
+    north = lambda c, **w: _at(b, c, "sales_north", **w)  # noqa: E731
+    assert north("MATCH (c:Customers) RETURN c.name") == ["Ada", "Brook", "Cyd"]
+    # in January Brook was in the south: that version's _acl is region_south, which sales_north is not in
+    assert north("MATCH (c:Customers) RETURN c.name", as_of="2026-01-15") == ["Ada", "Cyd"]
+    assert north("MATCH (c:Customers {name: 'Ada'}) RETURN c.email", as_of="2026-01-15") == ["ada@example.com"]
+    assert "Brook" not in str(north("MATCH (n) RETURN properties(n)", as_of="2026-01-15"))
+    assert north("MATCH ()-[*1..3]-(m:Customers) RETURN DISTINCT m.name", as_of="2026-01-15") == ["Ada", "Cyd"]
+    assert north("MATCH (o:Orders)-[:ORDERS_CUSTOMER]->(c) RETURN o.id", as_of="2026-01-15") == [100, 102]
+    # known_at: what the graph held before the T2 load ran, whatever valid time
+    assert north("MATCH (c:Customers) RETURN c.email", known_at=before_t2.isoformat()) == ["ada@example.com", None]
+    with pytest.raises(backend.QueryError):
+        b.query("CREATE (x:Customers {name: 'Eve'}) RETURN x", ["x"], graph="shopgraph", role="sales_north",
+                as_of="2026-01-15")
+    assert _at(b, "MATCH (c:Customers) RETURN c.name", "finance", as_of="2026-01-15") == []  # no grant there either
+    # the probes of audit, run in the slice, against the rows valid then
+    results = b.audit(spec, READERS, as_of=datetime(2026, 1, 15, tzinfo=UTC))
+    results += b.audit_without_grants(spec, as_of=datetime(2026, 1, 15, tzinfo=UTC))
+    assert results and all(r.ok for r in results), [str(r) for r in results if not r.ok]
+    assert not [r for r in results if r.missing], [str(r) for r in results if r.missing]
+    assert b.grant_drift(spec) == []  # a slice's copied privileges are not drift
+    assert all(r.ok for r in b.audit(spec, READERS))
+
+
+@pytest.mark.integration
+def test_enterprise_time_slices_are_shared_rebuilt_and_dropped(enterprise, monkeypatch):
+    conn, spec, b = enterprise
+    _history(conn, spec, b)
+    q = "MATCH (c:Customers) RETURN count(c)"
+    assert _at(b, q, "sales_north", as_of="2026-01-10") == [2]
+    assert _at(b, q, "sales_north", as_of="2026-01-20") == [2]
+    assert len(b._slices("shopgraph")) == 1  # nothing changed between the two instants: one slice
+    assert _at(b, q, "sales_north", as_of=T2.isoformat()) == [3]
+    assert _at(b, q, "sales_north", as_of="2030-01-01") == [3]
+    assert len(b._slices("shopgraph")) == 1  # at or after the last change: the graph's own database
+    first = b._slices("shopgraph")[0]
+    conn.execute("INSERT INTO shop.customers VALUES (4, 'Dee', 'north', NULL)")
+    b.load(conn, spec, T3)
+    assert _at(b, q, "sales_north", as_of="2026-01-10") == [2]  # the load changed history: built again
+    assert first not in b._slices("shopgraph")[:1]
+    monkeypatch.setenv(neo4j_backend.ENV_SLICES, "1")
+    assert _at(b, q, "sales_north", as_of="2026-02-10") == [3]
+    assert len(b._slices("shopgraph")) == 1
+    # a slice dropped under a query is built again
+    b._drop_slices("shopgraph")
+    assert _at(b, q, "sales_north", as_of="2026-02-10") == [3]
+    b.grant(spec)
+    assert b._slices("shopgraph") == []  # apply drops them: their privileges were copied from the old ones
+
+
+def _record(conn, spec) -> None:
+    from psycopg.types.json import Jsonb
+    governance.install(conn)
+    conn.execute("INSERT INTO governed_ontology.ontology_version (graph, version, spec, status) "
+                 "VALUES (%s, %s, %s, 'certified')", (spec.graph, spec.version, Jsonb(spec.to_dict())))
+
+
+def _renamed(spec) -> Spec:
+    v2 = Spec.from_dict(spec.to_dict())
+    v2.version = spec.version + 1
+    customer = v2.labels.pop("Customers")
+    customer.name, customer.renamed_from = "Customer", "Customers"
+    placed = v2.labels.pop("ORDERS_CUSTOMER")
+    placed.name, placed.renamed_from, placed.to_label = "PLACED_BY", "ORDERS_CUSTOMER", "Customer"
+    v2.labels.update({"Customer": customer, "PLACED_BY": placed})
+    for l in v2.labels.values():
+        if l.is_edge and l.from_label == "Customers":
+            l.from_label = "Customer"
+        if l.is_edge and l.to_label == "Customers":
+            l.to_label = "Customer"
+    v2.validate()
+    return v2
+
+
+@pytest.mark.integration
+def test_enterprise_renamed_from_keeps_history_and_a_stopped_rename_is_finished(enterprise, monkeypatch):
+    conn, spec, b = enterprise
+    _record(conn, spec)
+    governance.record_apply(conn, spec)
+    _history(conn, spec, b)
+    v2 = _renamed(spec)
+    _record(conn, v2)
+    move, moved = neo4j_backend.Neo4jBackend._move, []
+
+    def stop_after_one(self, *a):  # the apply stops after the first label moved
+        if moved:
+            raise RuntimeError("connection lost")
+        moved.append(a)
+        return move(self, *a)
+    monkeypatch.setattr(neo4j_backend.Neo4jBackend, "_move", stop_after_one)
+    with pytest.raises(RuntimeError), conn.transaction():
+        b.apply(v2)
+        governance.record_apply(conn, v2)
+    monkeypatch.setattr(neo4j_backend.Neo4jBackend, "_move", move)
+    # half renamed, under v1 in PostgreSQL: readers, loads and narrowing grants are refused
+    with pytest.raises(backend.PermissionDenied, match="did not complete"):
+        b.query("MATCH (c) RETURN c.name", ["n"], graph="shopgraph", role="sales_north")
+    with pytest.raises(ValueError, match="stopped while renaming"):
+        b.load(conn, spec, T3)
+    with pytest.raises(backend.BackendError, match="stopped while renaming"):
+        b.grant(spec)
+    # the next apply finishes the recorded renames, whatever was moved before
+    with conn.transaction():
+        b.apply(v2)
+        governance.record_apply(conn, v2)
+    with conn.transaction():
+        b.apply(v2)  # renamed_from left in the spec: applying again changes nothing
+    north = lambda c, **w: _at(b, c, "sales_north", **w)  # noqa: E731
+    assert north("MATCH (c:Customer) RETURN c.name") == ["Ada", "Brook", "Cyd"]
+    assert north("MATCH (c:Customers) RETURN c.name") == []
+    assert north("MATCH (c:Customer) RETURN c.name", as_of="2026-01-15") == ["Ada", "Cyd"]  # history moved too
+    assert north("MATCH (o)-[:PLACED_BY]->(c:Customer) RETURN o.id", as_of="2026-01-15") == [100, 102]
+    assert _names(b, "MATCH (c:Customers__closed) RETURN c") == []
+    stats = b.load(conn, v2, T3)
+    assert not stats.retired and not stats.closed.get("Customer")
+    assert all(r.ok for r in b.audit(v2, READERS)), [str(r) for r in b.audit(v2, READERS) if not r.ok]
+
+
+@pytest.mark.integration
+def test_enterprise_rename_never_merges_two_labels(enterprise):
+    conn, spec, b = enterprise
+    v2 = Spec.from_dict(spec.to_dict())
+    v2.version = spec.version + 1
+    v2.labels["Products"].renamed_from = "Payments"  # both labels hold rows
+    with pytest.raises(ValueError, match="would merge them"), conn.transaction():
+        b.apply(v2)
+    assert b._pending("shopgraph") is None
+    assert _names(b, "MATCH (p:Products) RETURN count(p)") == [2]
+
+
+@pytest.mark.integration
+def test_enterprise_snapshot_is_a_database_with_the_same_privileges(enterprise, monkeypatch):
+    conn, spec, b = enterprise
+    _history(conn, spec, b)
+    target = b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shopjan")
+    assert target.graph == "shopjan"
+    with pytest.raises(ValueError, match="already exists"):
+        b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shopjan")
+    with pytest.raises(ValueError, match="lower case"):
+        b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "shop_jan")
+    monkeypatch.setenv(neo4j_backend.ENV_DATABASE, "shopjan")
+    snap = neo4j_backend.Neo4jBackend(conn)
+    rows = snap.query("MATCH (c:Customers) RETURN c.name, c._snapshot_of, c._valid_from", ["n", "s", "v"],
+                      graph="shopjan", role="sales_north")
+    assert sorted(r[0] for r in rows) == ['"Ada"', '"Cyd"']
+    assert {r[2] for r in rows} == {"null"} and all("2026-01-15" in r[1] for r in rows)
+    assert all(x.ok for x in snap.audit(target, READERS)), [str(x) for x in snap.audit(target, READERS) if not x.ok]
+    assert snap.grant_drift(target) == [] and b.grant_drift(spec) == []
+    b._run("DROP DATABASE shopjan IF EXISTS WAIT", system=True)
+
+
+def test_time_slice_helpers():
+    cmd = "GRANT MATCH {*} ON GRAPH `neo4j` FOR (n:Customers) WHERE n._acl = 'region_north' TO `go_shopgraph__sales`"
+    assert neo4j_backend._on_database(cmd, "neo4j") and not neo4j_backend._on_database(cmd, "neo4jx")
+    moved = neo4j_backend._moved(cmd, "neo4j", "go-at.abc.def")
+    assert moved.startswith("GRANT MATCH {*} ON GRAPH `go-at.abc.def` FOR") and moved.endswith("`go_shopgraph__sales`")
+    access = neo4j_backend._moved("GRANT ACCESS ON DATABASE neo4j TO `go_x__r`", "neo4j", "go-at.a.b")
+    assert access == "GRANT ACCESS ON DATABASE `go-at.a.b` TO `go_x__r`"
+    prefix = neo4j_backend.slice_prefix("shopgraph")
+    assert prefix.startswith("go-at.") and "_" not in prefix and prefix != neo4j_backend.slice_prefix("shopgraph2")
+    assert "$k" not in neo4j_backend._valid_at(False) and "_closed_at" in neo4j_backend._valid_at(True)
+    assert neo4j_backend._open_name("Customers__closed") == "Customers" == neo4j_backend._open_name("Customers")
+    assert neo4j_backend.DATABASE_NAME.match("shopjan") and not neo4j_backend.DATABASE_NAME.match("shop_jan")

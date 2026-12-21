@@ -527,9 +527,9 @@ class Spec:
             if l.is_edge and l.row_acl:
                 raise SpecError(f"edge {name}: a row ACL on an edge needs relationship property privileges, "
                                 "which Neo4j 5.26 does not have; edges already hide with either end")
-            if l.renamed_from:
-                # a rename commits in the graph store before apply_log does: a stopped apply would leave
-                # rows moved under the old version's privileges and loads
+            if l.renamed_from and store != "neo4j":
+                # a rename commits in the graph store before apply_log does; the neo4j store records it on
+                # the graph's marker first, so a stopped apply is finished by the next one
                 raise SpecError(f"label {name}: renamed_from is not available on the {store} store yet; "
                                 "add the label under its new name instead")
 
