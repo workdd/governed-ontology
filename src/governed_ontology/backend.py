@@ -11,8 +11,9 @@ Two stores live inside PostgreSQL, so row-level security enforces access in both
   ``_vertex`` and ``_edge``; queries are read-only SQL, plus neighbour and path
   lookups that walk ``_edge`` with recursive SQL.
 
-The third, ``neo4j``, keeps the graph in Neo4j Enterprise, whose privileges enforce access,
-and its governance in PostgreSQL (see ``neo4j_backend``).
+Two more keep the graph outside PostgreSQL and its governance in it: ``neo4j`` in Neo4j
+Enterprise (see ``neo4j_backend``) and ``memgraph`` in Memgraph Enterprise (see
+``memgraph_backend``), whose privileges enforce access.
 """
 
 from __future__ import annotations
@@ -351,20 +352,33 @@ def for_connection(conn: psycopg.Connection, graph: str | None = None, store: st
     """The backend of graph: the store it lives in, else store, else AGE when installed, else postgres.
 
     conn is PostgreSQL. A graph in neither PostgreSQL store is looked for in Neo4j when
-    GOVERNED_ONTOLOGY_NEO4J_URI is set.
+    GOVERNED_ONTOLOGY_NEO4J_URI is set, then in Memgraph when GOVERNED_ONTOLOGY_MEMGRAPH_URI is.
     """
-    from . import neo4j_backend
-    if store == "neo4j":
+    bolt = _bolt_stores()
+    if store in bolt:
         if graph is not None and (found := _in_postgres(conn, graph)):
-            raise ValueError(f"graph {graph} already exists in the {found} store, not neo4j")
-        return neo4j_backend.Neo4jBackend(conn)
-    if graph is not None and neo4j_backend.configured() and _in_postgres(conn, graph) is None:
-        b = neo4j_backend.Neo4jBackend(conn)
-        if b.holds(graph):
-            if store is not None:
-                raise ValueError(f"graph {graph} already exists in the neo4j store, not {store}")
-            return b
+            raise ValueError(f"graph {graph} already exists in the {found} store, not {store}")
+        if graph is not None:
+            for other, (configured, cls) in bolt.items():
+                if other != store and configured() and cls(conn).holds(graph):
+                    raise ValueError(f"graph {graph} already exists in the {other} store, not {store}")
+        return bolt[store][1](conn)
+    configured = [(name, cls) for name, (is_set, cls) in bolt.items() if is_set()]
+    if graph is not None and configured and _in_postgres(conn, graph) is None:
+        for name, cls in configured:
+            b = cls(conn)
+            if b.holds(graph):
+                if store is not None:
+                    raise ValueError(f"graph {graph} already exists in the {name} store, not {store}")
+                return b
     return BACKENDS[detect(conn, graph, store).name](conn)
+
+
+def _bolt_stores() -> dict[str, tuple[Any, type]]:
+    """The stores outside PostgreSQL: name -> (whether its settings are given, backend class)."""
+    from . import memgraph_backend, neo4j_backend
+    return {"neo4j": (neo4j_backend.configured, neo4j_backend.Neo4jBackend),
+            "memgraph": (memgraph_backend.configured, memgraph_backend.MemgraphBackend)}
 
 
 def for_spec(conn: psycopg.Connection, spec: Spec) -> Any:
@@ -376,4 +390,7 @@ def render(spec: Spec, store: str | None = None) -> str:
     if (store or spec.store) == "neo4j":
         from . import neo4j_backend
         return neo4j_backend.render(spec)
+    if (store or spec.store) == "memgraph":
+        from . import memgraph_backend
+        return memgraph_backend.render(spec)
     return policy.render(spec, dialect=DIALECTS[store or spec.store or "age"])

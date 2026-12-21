@@ -1,4 +1,4 @@
-"""Run one Cypher query on a neo4j-store graph as a PostgreSQL role, the way MCP and the API do.
+"""Run one Cypher query on a neo4j- or memgraph-store graph as a PostgreSQL role, the way MCP and the API do.
 
     python demos/neo4j/ask.py ROLE "MATCH (c:Customers) RETURN c.name" [--columns 1] [--as-of TIME]
 

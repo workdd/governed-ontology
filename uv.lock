@@ -398,6 +398,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+memgraph = [
+    { name = "neo4j" },
+]
 neo4j = [
     { name = "neo4j" },
 ]
@@ -417,11 +420,12 @@ requires-dist = [
     { name = "anthropic", specifier = ">=1.0" },
     { name = "click", specifier = ">=8" },
     { name = "mcp", specifier = ">=2" },
+    { name = "neo4j", marker = "extra == 'memgraph'", specifier = ">=5.26" },
     { name = "neo4j", marker = "extra == 'neo4j'", specifier = ">=5.26" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.1" },
     { name = "pyyaml", specifier = ">=6" },
 ]
-provides-extras = ["llm", "mcp", "neo4j"]
+provides-extras = ["llm", "mcp", "neo4j", "memgraph"]
 
 [package.metadata.requires-dev]
 dev = [

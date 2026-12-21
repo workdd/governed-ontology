@@ -152,3 +152,53 @@ def neo4j_ee_server():
         pytest.skip("set GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE and GOVERNED_ONTOLOGY_NEO4J_LICENSE (yes or eval) "
                     "to run the Neo4j Enterprise tests; doing so accepts Neo4j's licence")
     yield from _neo4j(image, {"NEO4J_ACCEPT_LICENSE_AGREEMENT": licence})
+
+
+# The memgraph store. Community runs everywhere; Enterprise only when GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE and
+# GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION hold a licence key and the organisation it was issued to:
+# Memgraph's Enterprise terms bind whoever holds the key, so CI does not run it.
+MEMGRAPH_IMAGE = os.environ.get("GOVERNED_ONTOLOGY_MEMGRAPH_IMAGE", "memgraph/memgraph:3.15.0")
+MEMGRAPH_USER, MEMGRAPH_PASSWORD = "admin", "test-password-1"
+
+
+def _memgraph(env: dict[str, str]):
+    if not _docker_ok():
+        pytest.skip("Docker is not available")
+    neo4j = pytest.importorskip("neo4j")
+    port = _free_port()
+    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    args = ["docker", "run", "-d", "--rm", "--name", name, "-p", f"127.0.0.1:{port}:7687"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    subprocess.run([*args, MEMGRAPH_IMAGE], check=True, capture_output=True)
+    uri = f"bolt://127.0.0.1:{port}"
+    try:
+        for _ in range(90):
+            try:
+                with neo4j.GraphDatabase.driver(uri, auth=("", "")) as d:
+                    d.verify_connectivity()
+                    # the first user is a superuser; from then on Memgraph asks for a login
+                    d.execute_query(f"CREATE USER {MEMGRAPH_USER} IDENTIFIED BY '{MEMGRAPH_PASSWORD}'")
+                break
+            except Exception:
+                time.sleep(1)
+        else:
+            pytest.fail(f"{MEMGRAPH_IMAGE} container did not start")
+        yield uri
+    finally:
+        subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
+
+
+@pytest.fixture(scope="session")
+def memgraph_server():
+    """Memgraph Community: users, but no privileges or impersonation."""
+    yield from _memgraph({})
+
+
+@pytest.fixture(scope="session")
+def memgraph_ee_server():
+    key, org = os.environ.get("GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE"), os.environ.get("GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION")
+    if not key or not org:
+        pytest.skip("set GOVERNED_ONTOLOGY_MEMGRAPH_LICENSE and GOVERNED_ONTOLOGY_MEMGRAPH_ORGANIZATION to run the "
+                    "Memgraph Enterprise tests under your own licence")
+    yield from _memgraph({"MEMGRAPH_ENTERPRISE_LICENSE": key, "MEMGRAPH_ORGANIZATION_NAME": org})

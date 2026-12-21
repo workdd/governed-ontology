@@ -21,7 +21,7 @@
 
 **범위.** 관계형 데이터를 권한이 걸린 그래프로 옮기는 도구입니다. 테이블과 키는 라벨과 엣지가 되고, 접근 권한, 이력, 변경 승인이 함께 따라옵니다. 이 매핑 위에 라벨의 의미와 라벨로 정의한 업무 용어를 함께 둡니다. LLM 이 초안을 쓰고 스펙의 다른 부분과 같이 승인을 거치며, 역할마다 읽을 수 있는 라벨의 의미만 받습니다. 클래스 계층이나 공리 같은 온톨로지 제약은 모델링하지 않습니다.
 
-**그래프 저장소.** 그래프는 Apache AGE(Cypher 로 조회)나 일반 PostgreSQL 테이블(읽기 전용 SQL 과 이웃, 경로 조회)에 둡니다. 일반 PostgreSQL 저장소는 확장이 필요 없어서 AGE 를 설치할 수 없는 관리형 PostgreSQL 서비스에서도 쓸 수 있습니다. 두 저장소 모두 같은 spec, 승인, 행 수준 보안, 이력, audit 을 씁니다. AGE 가 없는 DB 에서는 따로 설정하지 않아도 일반 PostgreSQL 저장소를 씁니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). 그래프를 Neo4j Enterprise 에 둘 수도 있습니다. 이때 접근은 Neo4j 자체 권한이 강제하고, 승인, 적재 기록, 역할 멤버십은 PostgreSQL 에 남습니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)). Memgraph 는 [로드맵](https://github.com/workdd/governed-ontology/issues/61)에 있습니다.
+**그래프 저장소.** 그래프는 Apache AGE(Cypher 로 조회)나 일반 PostgreSQL 테이블(읽기 전용 SQL 과 이웃, 경로 조회)에 둡니다. 일반 PostgreSQL 저장소는 확장이 필요 없어서 AGE 를 설치할 수 없는 관리형 PostgreSQL 서비스에서도 쓸 수 있습니다. 두 저장소 모두 같은 spec, 승인, 행 수준 보안, 이력, audit 을 씁니다. AGE 가 없는 DB 에서는 따로 설정하지 않아도 일반 PostgreSQL 저장소를 씁니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). 그래프를 Neo4j Enterprise 에 둘 수도 있습니다. 이때 접근은 Neo4j 자체 권한이 강제하고, 승인, 적재 기록, 역할 멤버십은 PostgreSQL 에 남습니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)). Memgraph Enterprise 에도 같은 방식으로 둘 수 있으며, 접근 제어는 라벨 단위까지입니다([가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#memgraph-enterprise)).
 
 | 저장소 | 조회 | 접근을 강제하는 곳 | `as_of`, `known_at` |
 | --- | --- | --- | --- |
@@ -29,9 +29,11 @@
 | 일반 PostgreSQL | 읽기 전용 SQL, 이웃, 경로 | PostgreSQL 행 수준 보안 | 지원 |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j 라벨, 속성 권한 | 미지원: 현재 그래프만 |
 | Neo4j Community | 미지원 | 없음: Community 는 역할이 없어 독자를 서로 분리하지 못합니다. `apply` 가 거부합니다 | |
+| Memgraph Enterprise 3.15 | Cypher, `CALL` 제외 | Memgraph 라벨, 엣지 타입 권한. 행 ACL 없음. 이 프로젝트가 실측하지 못함(라이선스). `apply` 가 사용 전에 사용자 인스턴스에서 모든 독자를 탐침 | 미지원: 현재 그래프만 |
+| Memgraph Community | 미지원 | 없음: 라이선스 키 없이는 권한과 대행이 없습니다. `apply` 가 거부합니다 | |
 | SQL Server 2022 그래프 테이블 | 미지원 | 행 수준 보안은 있지만, 독자가 자기 `WHERE` 절의 오류로 숨긴 행의 값을 알아낼 수 있습니다([조사 결과](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)) | |
 
-Neo4j 지원은 Enterprise 기준입니다. Neo4j Community Edition 은 역할 격리를 제공하지 않습니다.
+Neo4j 와 Memgraph 지원은 Enterprise 기준입니다. 두 제품의 Community 판은 역할 격리를 제공하지 않습니다.
 
 ## 필요한 이유
 
@@ -98,7 +100,7 @@ governed-ontology audit --graph shopgraph                                       
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north, sales_south, finance, support 네 칸이 같은 쇼핑몰 그래프에서 서로 다른 부분을 봄" width="100%"></a></p>
 
-일반 PostgreSQL 과 Neo4j Enterprise 위의 쇼핑몰, 문서 권한을 따르는 청크 등 다른 데모도 합성 데이터로 Docker 명령 하나에 돌아갑니다. **[데모 목록과 실행 방법](https://github.com/workdd/governed-ontology/tree/main/demos)**
+일반 PostgreSQL, Neo4j Enterprise, Memgraph 위의 쇼핑몰, 문서 권한을 따르는 청크 등 다른 데모도 합성 데이터로 Docker 명령 하나에 돌아갑니다. **[데모 목록과 실행 방법](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## NVIDIA Auto Ontology 와 비교
 

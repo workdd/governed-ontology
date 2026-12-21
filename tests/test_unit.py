@@ -167,8 +167,8 @@ def test_backend_lookup():
     from governed_ontology import backend
 
     assert set(backend.BACKENDS) == {"age", "postgres"}
-    with pytest.raises(ValueError, match="unknown graph store 'memgraph'; known: age, postgres"):
-        backend.for_connection(object(), "shopgraph", "memgraph")
+    with pytest.raises(ValueError, match="unknown graph store 'janusgraph'; known: age, postgres"):
+        backend.for_connection(object(), "shopgraph", "janusgraph")
     assert issubclass(backend.PermissionDenied, backend.BackendError)
     assert issubclass(backend.QueryError, backend.BackendError)
 

@@ -23,6 +23,7 @@ dependencies = ["psycopg[binary]>=3.1", "PyYAML>=6", "click>=8", "anthropic>=1.0
 llm = []  # kept so `governed-ontology[llm]` still installs; anthropic is a dependency now
 mcp = []  # kept so `governed-ontology[mcp]` still installs; mcp is a dependency now
 neo4j = ["neo4j>=5.26"]  # the neo4j store
+memgraph = ["neo4j>=5.26"]  # the memgraph store speaks Bolt through the same driver
 
 [project.urls]
 Homepage = "https://github.com/workdd/governed-ontology"

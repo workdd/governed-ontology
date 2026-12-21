@@ -23,7 +23,7 @@
 
 **Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. On top of that mapping it keeps what labels mean and the business terms defined on them, drafted by an LLM and approved like the rest of the spec; each role gets only the meaning of labels it can read. It does not model ontological constraints such as class hierarchies or axioms.
 
-**Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). A graph can also live in Neo4j Enterprise, where Neo4j's own privileges enforce access and approval, the load log and role membership stay in PostgreSQL ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)). Memgraph is on the [roadmap](https://github.com/workdd/governed-ontology/issues/61).
+**Graph stores.** The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)). A graph can also live in Neo4j Enterprise, where Neo4j's own privileges enforce access and approval, the load log and role membership stay in PostgreSQL ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)). It can live in Memgraph Enterprise the same way, with label-level access only ([guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#memgraph-enterprise)).
 
 | Store | Queries | Access enforced by | `as_of`, `known_at` |
 | --- | --- | --- | --- |
@@ -31,9 +31,11 @@
 | Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | No: the current graph only |
 | Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
+| Memgraph Enterprise 3.15 | Cypher, no `CALL` | Memgraph label and edge type privileges, no row ACL. Not measured by this project (licence); `apply` probes every reader on your instance before use | No: the current graph only |
+| Memgraph Community | Not supported | None: no privileges or impersonation without a licence key. `apply` refuses it | |
 | SQL Server 2022 graph tables | Not supported | Row-level security, but a reader can read hidden rows through errors in its own `WHERE` clause ([findings](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)) | |
 
-Neo4j support is Enterprise only: Neo4j Community Edition gives no isolation between readers.
+Neo4j and Memgraph support is Enterprise only: their Community editions give no isolation between readers.
 
 ## Why
 
@@ -100,7 +102,7 @@ The five-minute walkthrough with a synthetic shop database is in the [guide](htt
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north, sales_south, finance and support each see a different part of the same shop graph" width="100%"></a></p>
 
-More demos, each one Docker command on synthetic data: the shop on plain PostgreSQL and on Neo4j Enterprise, and chunks that follow their document's access. **[All demos and how to run them](https://github.com/workdd/governed-ontology/tree/main/demos)**
+More demos, each one Docker command on synthetic data: the shop on plain PostgreSQL, on Neo4j Enterprise and on Memgraph, and chunks that follow their document's access. **[All demos and how to run them](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## Compared with NVIDIA Auto Ontology
 
