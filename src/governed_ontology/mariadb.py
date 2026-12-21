@@ -333,10 +333,15 @@ def _grants(conn: Connection, schema: str) -> tuple[dict[str, set[str]], dict[st
 # --- values ----------------------------------------------------------------------------------------
 
 def measure_sql(child_from: str, columns: list[str], parent_from: str, parent_columns: list[str],
-                string_cols: list[bool]) -> str:
-    """Distinct child values, and how many of them a parent row has, compared exactly (BINARY for strings)."""
+                string_cols: list[bool], text_cols: list[bool] | None = None) -> str:
+    """Distinct child values, and how many of them a parent row has, compared exactly (BINARY for strings).
+
+    A child column marked in ``text_cols`` skips empty and whitespace-only values, as it skips NULL.
+    """
     sel = ", ".join(f"{qi(c)} AS v{i}" for i, c in enumerate(columns))
-    notnull = " AND ".join(f"{qi(c)} IS NOT NULL" for c in columns)
+    text_cols = text_cols or [False] * len(columns)
+    notnull = " AND ".join(f"{qi(c)} IS NOT NULL" + (f" AND {qi(c)} REGEXP '[^[:space:]]'" if t else "")
+                           for c, t in zip(columns, text_cols))
     match = " AND ".join(
         f"p.{qi(k)} = s.v{i}" + (f" AND BINARY p.{qi(k)} = BINARY s.v{i}" if string_cols[i] else "")
         for i, k in enumerate(parent_columns))
