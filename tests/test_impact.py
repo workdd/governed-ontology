@@ -12,8 +12,8 @@ from governed_ontology.introspect import Table
 from governed_ontology.spec import Spec
 
 ROOT = Path(__file__).resolve().parents[1]
-SHOP = Spec.load(ROOT / "examples/shop/ontology.yaml")
-NOTES = Spec.load(ROOT / "examples/notes/ontology.yaml")
+SHOP = Spec.load(ROOT / "demos/shop/ontology.yaml")
+NOTES = Spec.load(ROOT / "demos/notes/ontology.yaml")
 
 
 def kinds(report):
@@ -71,7 +71,7 @@ def test_statuses_tell_none_unknown_and_ambiguous_apart():
 
 
 def test_cli_prints_a_tree_and_json(tmp_path):
-    spec = str(ROOT / "examples/notes/ontology.yaml")
+    spec = str(ROOT / "demos/notes/ontology.yaml")
     out = CliRunner().invoke(main, ["impact", "--spec", spec, "--change", "note.team"])
     assert out.exit_code == 0, out.output
     lines = out.output.splitlines()

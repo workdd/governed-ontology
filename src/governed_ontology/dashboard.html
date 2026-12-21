@@ -682,9 +682,9 @@ if (STATIC) {
     "times. PostgreSQL applied the grants, row ACLs and time filters; each column shows the settings it ran with.";
   document.querySelector("main").prepend(el("div", { class: "card", style: "margin-bottom:16px" },
     el("b", {}, "Static copy of the shop demo. "),
-    "Built by CI from examples/shop/demo.sh on a fresh PostgreSQL with Apache AGE; every answer here came from the database. ",
+    "Built by CI from demos/shop/demo.sh on a fresh PostgreSQL with Apache AGE; every answer here came from the database. ",
     "View as offers the roles the scenarios use; times are fixed per scenario. To change them, run the demo yourself: ",
-    el("a", { href: "https://github.com/workdd/governed-ontology/blob/main/examples/shop/demo.sh" }, "demo.sh"), "."));
+    el("a", { href: "https://github.com/workdd/governed-ontology/blob/main/demos/shop/demo.sh" }, "demo.sh"), "."));
 }
 start();
 </script>

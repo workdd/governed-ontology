@@ -3,7 +3,7 @@
 #
 #   docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 #   export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
-#   examples/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
+#   demos/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
 #
 # Needs a superuser DSN on a database without the shop schema or shopgraph (a fresh container).
 # Shows the business terms each role is given, loads the shop four times, one change each month, writes the scenarios to demo-scenarios.json
@@ -20,6 +20,12 @@ out="${DEMO_SCENARIOS:-$PWD/demo-scenarios.json}"
 go=(governed-ontology)
 command -v governed-ontology >/dev/null || go=(uv run --project "$here/../.." governed-ontology)
 sql() { psql -qAtX -v ON_ERROR_STOP=1 "$ONTOLOGY_DSN" "$@"; }
+# the same DSN as the reviewer role, for a URI with or without parameters, or a key=value string
+case "$ONTOLOGY_DSN" in
+  postgres://*|postgresql://*) case "$ONTOLOGY_DSN" in *\?*) sep='&' ;; *) sep='?' ;; esac
+                               as_reviewer="$ONTOLOGY_DSN${sep}options=-c%20role%3Dreviewer" ;;
+  *) as_reviewer="$ONTOLOGY_DSN options='-c role=reviewer'" ;;
+esac
 
 sql -c 'CREATE EXTENSION IF NOT EXISTS age'
 if [ "$(sql -c "SELECT count(*) FROM pg_namespace WHERE nspname IN ('shop', 'shopgraph')")" != 0 ]; then
@@ -36,7 +42,7 @@ END \$\$"
 echo "== propose, approve as reviewer, apply"
 "${go[@]}" ontology install
 "${go[@]}" ontology propose "$here/ontology.yaml"
-"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
+"${go[@]}" ontology approve --graph shopgraph --version 1 --dsn "$as_reviewer"
 "${go[@]}" apply --graph shopgraph --indexes
 
 echo "== business terms each role is given (a term needs every label it reads)"

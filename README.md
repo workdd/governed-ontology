@@ -49,7 +49,7 @@ governed-ontology generates the policies that close the first two, revokes the f
 | --- | --- |
 | **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
 | **Relations nobody declared** | Columns that reference another table without a foreign key are found by the schema's own naming conventions, which Claude reads once or you write, and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
-| **Chunks that keep their document's access** | `row_acl: {from: EDGE}` gives each retrieval chunk the access of the document it came from, through an edge, with history: when a document is shared, its chunks follow from that time on. [Example](https://github.com/workdd/governed-ontology/tree/main/examples/notes) |
+| **Chunks that keep their document's access** | `row_acl: {from: EDGE}` gives each retrieval chunk the access of the document it came from, through an edge, with history: when a document is shared, its chunks follow from that time on. [Example](https://github.com/workdd/governed-ontology/tree/main/demos/notes) |
 | **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. With indexes, a reader's one-customer query on 2,000 customers and 10,000 orders takes 5 ms ([limits](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **Any point in time** | Each load keeps changed vertices and edges as new versions, starting at a source change-time column such as `updated_at` when the label names one. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
 | **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
@@ -92,13 +92,13 @@ governed-ontology audit --graph shopgraph                                       
 
 The five-minute walkthrough with a synthetic shop database is in the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes).
 
-## Live demo
+## Demos
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** runs one Cypher query side by side under different roles, `as_of` and `known_at`, on a synthetic shop loaded four times. CI rebuilds it from `examples/shop/demo.sh` on a fresh PostgreSQL with AGE on every push to main.
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** runs one Cypher query side by side under different roles, `as_of` and `known_at`, on a synthetic shop loaded four times. CI rebuilds it from `demos/shop/demo.sh` on a fresh PostgreSQL with AGE on every push to main.
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north, sales_south, finance and support each see a different part of the same shop graph" width="100%"></a></p>
 
-The same demo on your machine, with nothing installed but Docker: `docker compose -f examples/shop/compose.yaml up`, then open http://127.0.0.1:8765/#scenarios. What each scenario shows, and how to run the dashboard on your own graph: [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard).
+More demos, each one Docker command on synthetic data: the shop on plain PostgreSQL and on Neo4j Enterprise, and chunks that follow their document's access. **[All demos and how to run them](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## Compared with NVIDIA Auto Ontology
 

@@ -103,7 +103,7 @@ def test_inherited_chunk_access_on_the_notes_example(database):
     from pathlib import Path
 
     from governed_ontology import loader
-    root = Path(__file__).resolve().parents[1] / "examples/notes"
+    root = Path(__file__).resolve().parents[1] / "demos/notes"
     with db.connect(database) as conn, db.connect(database) as src:
         conn.execute((root / "source.sql").read_text(encoding="utf-8"))
         conn.execute("""DO $$ BEGIN

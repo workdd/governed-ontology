@@ -1,8 +1,8 @@
 """Load and query timings at growing sizes, on the synthetic shop schema.
 
-For each size N (orders), a fresh database gets the shop tables from examples/shop/source.sql,
+For each size N (orders), a fresh database gets the shop tables from demos/shop/source.sql,
 filled with generated rows: N orders, N/10 customers in two regions, 1,000 products, 0.8 N
-payments and N/2 reviews. All data is made up. Then, with examples/shop/ontology.yaml applied:
+payments and N/2 reviews. All data is made up. Then, with demos/shop/ontology.yaml applied:
 
   load_first     the first load
   load_same      a load with nothing changed
@@ -35,8 +35,8 @@ from governed_ontology.prune import prune
 from governed_ontology.spec import Spec
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "examples/shop/source.sql").read_text(encoding="utf-8")
-SPEC = ROOT / "examples/shop/ontology.yaml"
+SOURCE = (ROOT / "demos/shop/source.sql").read_text(encoding="utf-8")
+SPEC = ROOT / "demos/shop/ontology.yaml"
 RUNS = 20
 
 FILL = """

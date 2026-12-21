@@ -10,7 +10,7 @@ To only look first, one command with nothing installed but Docker starts AGE, lo
 
 ```bash
 git clone https://github.com/workdd/governed-ontology && cd governed-ontology
-docker compose -f examples/shop/compose.yaml up        # down --volumes removes it
+docker compose -f demos/shop/compose.yaml up        # down --volumes removes it
 ```
 
 To run each step yourself:
@@ -24,7 +24,7 @@ export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
 export ONTOLOGY_SOURCE_DSN=$ONTOLOGY_DSN
 
 # a small synthetic shop: customers, products, orders, payments, and team/region roles
-psql "$ONTOLOGY_DSN" -c 'CREATE EXTENSION IF NOT EXISTS age' -f examples/shop/source.sql
+psql "$ONTOLOGY_DSN" -c 'CREATE EXTENSION IF NOT EXISTS age' -f demos/shop/source.sql
 psql "$ONTOLOGY_DSN" -c 'CREATE ROLE reviewer IN ROLE ontology_owner' \
                      -c 'CREATE ROLE sales_north IN ROLE sales, region_north'
 ```
@@ -43,13 +43,13 @@ infer: reviews.written_by -> reviews.id [value_only, inclusion 100% of 3] reject
 infer: 1 relation(s) added: REVIEWS_PRODUCT
 ```
 
-The draft has every label and reader. Add what only you know, such as the row ACL and the approvers. `examples/shop/ontology.yaml` is the finished version used below.
+The draft has every label and reader. Add what only you know, such as the row ACL and the approvers. `demos/shop/ontology.yaml` is the finished version used below.
 
 **2. Review, approve, apply.** The approver must be a different role from the proposer:
 
 ```bash
 governed-ontology ontology install
-governed-ontology ontology propose examples/shop/ontology.yaml
+governed-ontology ontology propose demos/shop/ontology.yaml
 governed-ontology ontology approve --graph shopgraph --version 1 \
   --dsn "$ONTOLOGY_DSN?options=-c%20role%3Dreviewer"
 governed-ontology apply --graph shopgraph
@@ -129,7 +129,7 @@ Versions start at the load time unless a label names a source column with each r
 
 To rename a label without losing its history, give it the new name and `renamed_from: OLD_NAME`. `apply` renames the AGE label in place, `diff` shows `renamed`, and the next `load` changes nothing. A rename must keep the label's source, key and endpoints. After the rename, a query under the old name returns no rows rather than an error.
 
-A label can take its row ACL from a parent instead of a column of its own, as retrieval chunks take the access of their document: `row_acl: {from: PASSAGE_NOTE}` gives each passage the `_acl` its note gets, through the edge `PASSAGE_NOTE` read from the passage's own table. A passage whose note is missing follows its own `if_missing` (deny by default). When the note's access changes, the next load starts new passage versions, so `as_of` shows who could retrieve a passage at any time. `audit` judges each passage by its note's column, not by the passage's stored `_acl`. One level only: the parent must have a column row ACL. The example in `examples/notes` shows it end to end.
+A label can take its row ACL from a parent instead of a column of its own, as retrieval chunks take the access of their document: `row_acl: {from: PASSAGE_NOTE}` gives each passage the `_acl` its note gets, through the edge `PASSAGE_NOTE` read from the passage's own table. A passage whose note is missing follows its own `if_missing` (deny by default). When the note's access changes, the next load starts new passage versions, so `as_of` shows who could retrieve a passage at any time. `audit` judges each passage by its note's column, not by the passage's stored `_acl`. One level only: the parent must have a column row ACL. The example in `demos/notes` shows it end to end.
 
 `init` fills in everything except `row_acl`, `governance` and `policy`. A table without a primary key whose only two foreign keys reference vertices becomes an edge: it points from the foreign key whose first column comes first in the table to the other one. Other tables without a primary key are skipped, as are foreign keys that do not reference a primary key, and it warns about roles that can read only some columns: RLS hides rows, not properties, so such columns belong in a label of their own.
 
@@ -240,7 +240,7 @@ Each accepted relation is an edge label with its evidence (values below are illu
 
 ## Meaning and terms
 
-A label can say what it means, and a spec can define the business terms people use when they ask questions of the graph. Agents read both through `labels` and `terms`. `examples/shop/ontology.yaml` has both.
+A label can say what it means, and a spec can define the business terms people use when they ask questions of the graph. Agents read both through `labels` and `terms`. `demos/shop/ontology.yaml` has both.
 
 ```yaml
 labels:
@@ -496,7 +496,7 @@ One page, read-only, served on the loopback interface only. Every number is quer
 
 Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}`; `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
-To see all of this on the synthetic shop in one command, on a fresh database: `examples/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
+To see all of this on the synthetic shop in one command, on a fresh database: `demos/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
 
 **Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Export only what its viewers may see: the files hold the rows of every exported role.
 

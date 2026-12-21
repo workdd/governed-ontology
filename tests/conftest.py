@@ -12,7 +12,7 @@ import pytest
 IMAGE = "apache/age:release_PG16_1.6.0"
 # PostgreSQL without AGE, for the postgres store
 PLAIN_IMAGE = os.environ.get("GOVERNED_ONTOLOGY_PLAIN_IMAGE", "postgres:17-alpine")
-EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "shop"
+EXAMPLE = Path(__file__).resolve().parents[1] / "demos" / "shop"
 
 
 def _free_port() -> int:

@@ -1,6 +1,6 @@
 """Check that the demo's scenarios show what their descriptions say, and that terms follow access (run by CI after demo.sh).
 
-    python examples/shop/check_demo.py DSN demo-scenarios.json
+    python demos/shop/check_demo.py DSN demo-scenarios.json
 """
 
 import sys
