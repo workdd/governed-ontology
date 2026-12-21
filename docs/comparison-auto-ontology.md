@@ -51,7 +51,7 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 
 ## Where Auto Ontology is stronger
 
-- **More sources.** 11 database engines against PostgreSQL only.
+- **More sources.** 11 database engines against PostgreSQL and MariaDB/MySQL.
 - **A fuller semantic layer from one run.** Terms with synonyms for every table, column descriptions, SQL attributes mined from query history, bridge tables, term families for copied schemas. governed-ontology drafts label meaning, terms, rules and metrics, but does not read query history.
 - **It answers questions.** A text-to-SQL agent with chat, `check_answerable` and `ask_question` returns the answer, its SQL and its steps. governed-ontology serves the graph and its definitions; the agent that writes the query is yours. Auto Ontology's README reports first place on the BIRD-Interact and BEAVER leaderboards (**unverified** by us).
 - **No naming conventions needed.** On a private legacy dataset it found 7 or 8 of 10 relations with no help. governed-ontology 0.11.0 found 8 of 10 there only with naming conventions a person wrote after reading the column names, and 5 with a generic one (see Private datasets below).
@@ -74,7 +74,7 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 | --- | --- | --- |
 | Relation discovery, both tools, same model | 70 public BIRD databases, this repository's [bench](https://github.com/workdd/governed-ontology/blob/main/bench/README.md), Auto Ontology commit `3997bd8` | Table above |
 | Relation discovery on a private legacy PostgreSQL dataset | governed-ontology 0.10.1 and 0.11.0, run for this page on 2026-12-22; Auto Ontology app 1.3.0 runs from 2026-11-23 and 24, reused | Private datasets, below |
-| Relation discovery on a private MariaDB dataset | Auto Ontology runs from 2026-11, reused | Private datasets, below |
+| Relation discovery on a private MariaDB dataset | governed-ontology 0.13.0, run for this page on 2026-12-22; Auto Ontology runs from 2026-11, reused | Private datasets, below |
 
 The BIRD numbers come from public data. The private numbers are aggregates only; we cannot publish the data, so they cannot be reproduced from this repository. We did not run a new head-to-head on the `demos/shop` data for this page: the BIRD bench already compares both on public data, and shop's relations are all declared.
 
@@ -110,19 +110,33 @@ What this shows:
 - **With file B, it finds 8 of 10 at the default threshold, against Auto Ontology's 7, 8 and 7.** The two it drops have 26 of 31 (84%) and 13 of 14 (93%) distinct values in their key. At `--threshold 0.8` it finds all 10 and nothing wrong here. The default stays 0.95: what 0.8 adds on other data is not measured, and Auto Ontology's own value check rejected the 84% relation in at least one run.
 - **The weak spots are the naming file and thin evidence.** Auto Ontology needs no naming file; with file A alone governed-ontology finds 5, or 6 at 0.8. The two relations that point at one distinct value pass a name rule on 1 of 1 values, which is weak evidence for a reviewer.
 
-### Dataset B: MariaDB
+### Dataset B: MariaDB, every column a string, no declared keys
 
 | Trait | Value |
 | --- | --- |
-| Engine and size | MariaDB, 33 tables |
-| Answer list | 21 relations that use the source's columns as they are, and 14 relations with no key column in the source |
+| Engine and size | MariaDB 11.4; 33 tables in 3 databases, 474 columns, 2,674 rows (1 to 940 per table) |
+| Origin | An export of an operational database, loaded unchanged: every column is a string (`varchar` or `longtext`) and no table declares a primary, unique or foreign key. Auto Ontology read the same rows from a PostgreSQL copy in 2026-11; governed-ontology read them from MariaDB, which 0.13.0 supports ([#178](https://github.com/workdd/governed-ontology/pull/178)) |
+| Answer list | 21 relations that use the source's columns as they are and whose values link (checked against the data), and 14 relations with no key column in the source |
 
-| | Found | Wrong | Cost per run |
-| --- | --- | --- | --- |
-| Auto Ontology, Claude, 3 runs (2026-11; the exact commit is not in our notes) | 15, 9, 12 of 21; 0 of 14 | 0 | About 460 s and US$2.65 |
-| governed-ontology | Not run: it reads PostgreSQL only | | |
+| 21 relations in the answer list | Found | Wrong | LLM calls | Time per run |
+| --- | --- | --- | --- | --- |
+| Auto Ontology, Claude, 3 runs (2026-11; the exact commit is not in our notes) | 15, 9, 12; 0 of the 14 | 0 | Not in our notes | About 460 s and US$2.65 |
+| governed-ontology 0.13.0, the source as it is, naming file A / B | 0 / 0 | 0 | 0 | About 1 to 6 s |
+| governed-ontology 0.13.0, keys declared from the data (see below), naming file A / B | 0 / 12 | 4 / 6 | 0 | About 80 s |
+| The same, with `--threshold 0.8`, naming file A / B | 0 / 14 | 6 / 6 | 0 | About 80 s |
 
-Auto Ontology found between 9 and 15 of the same 21 relations from run to run on this dataset, which answers part of the run-to-run question above for private data. Neither tool recovered a relation that has no key column.
+- **As it is, governed-ontology finds nothing.** A table becomes a vertex only through a primary key, and none of the 33 declares one, so there is nothing to relate. Auto Ontology judges uniqueness from the data instead and needs no declared key.
+- **Keys declared from the data** is a copy of the 33 tables in which a script declared, without looking at the answer list, a primary key on the first column whose values are all distinct and non-null (conventional identifier names first), and a unique key on every other such column. Every table got a primary key. This is what a person preparing the source for governed-ontology would do, so it is an upper end for the tool as it is.
+- **Naming file A** is again only `{key}`. **File B** adds three patterns (`{table}_id`, `{table}_{key}`, `{table}`) and one alias, written by the maintainer after reading the column names and knowing the answer list existed.
+- **Wrong** counts accepted relations that are not real. With file A, 4 (6 at 0.8) take a column of the answer list to a table that shares its key values but is not the one referenced. With file B, 5 take a table to itself through a column that repeats its own row's key, and 1 matches on an empty string, the only value the two columns share. Besides these, 7 or 8 accepted relations with file B (8 or 9 with A) are outside the answer list but link by value; like Auto Ontology's extras on dataset A, they are not counted as wrong.
+- The time is the whole `init` over an SSH tunnel; most of it is the value check of candidates that have no name rule and are then rejected for want of a judge (`--llm`). The source was read by a login with `SELECT` only.
+
+What this shows:
+
+- **Without declared keys, governed-ontology needs the source prepared first; Auto Ontology does not.** Even prepared, with a hand-written naming file, it finds 12 of 21 at the default threshold and 14 at 0.8, within Auto Ontology's range of 9 to 15, but with 6 wrong relations against Auto Ontology's 0.
+- **The misses are evidence the tool asks for, not names.** Of the 7 misses at 0.8, 2 point at a column that is not unique in the data (so not a key), 2 have values that do not all link (67% and 79% of distinct values), 2 hold a list of ids in one string, and 1 fits no name rule in file B and needs a judge.
+- **Wrong relations come from data quirks a value check cannot see:** columns that copy their own row's key, empty strings taken as values, and two tables that share a key. A reviewer has to read these; the approval step exists for that, but here it would have work to do.
+- Neither tool recovered a relation that has no key column.
 
 
 ## Which to use
@@ -132,9 +146,10 @@ Auto Ontology found between 9 and 15 of the same 21 relations from run to run on
 | Analysts ask business questions in natural language over many sources, and answers should come with SQL | Auto Ontology |
 | Agents read data that different people may see differently, and a leak is the failure that matters | governed-ontology |
 | Auditors ask who approved a change, or what the data said on a past date | governed-ontology |
-| Sources are Snowflake, BigQuery, Databricks and others, not PostgreSQL | Auto Ontology |
+| Sources are Snowflake, BigQuery, Databricks and others, not PostgreSQL or MariaDB/MySQL | Auto Ontology |
 | No external LLM is allowed | governed-ontology with `--naming FILE --no-llm-describe`, or Auto Ontology with a self-hosted model |
 | Legacy PostgreSQL with code keys, no foreign keys, and nobody to write naming conventions | Auto Ontology: on dataset A it found 7 or 8 of 10 with no help, governed-ontology 5 with a generic naming file |
+| A source with no declared primary keys at all, such as an export loaded as strings | Auto Ontology: on dataset B governed-ontology found nothing until keys were declared, then 12 to 14 of 21 with a hand-written naming file and 6 wrong |
 | The same, and someone can write the schema's naming conventions | Either: governed-ontology 0.11.0 found 8 of 10 on dataset A with no LLM call, and the result is the same every run |
 | Keys are composite or point at non-key columns | Auto Ontology finds more of them; governed-ontology `--llm-propose` handles composite keys (measured on BIRD dev only) |
 
