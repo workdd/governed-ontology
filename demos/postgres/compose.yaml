@@ -1,0 +1,33 @@
+# The postgres-store demo with nothing installed but Docker:
+#
+#   docker compose -f demos/postgres/compose.yaml up --abort-on-container-exit
+#
+# It starts plain PostgreSQL 16 (no extension), runs demos/postgres/demo.sh and prints each role's
+# answers; the demo container exits 0 when every answer is the expected one.
+# `docker compose -f demos/postgres/compose.yaml down -v` removes it all.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: demo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 60
+  demo:
+    image: python:3.12-slim
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ../..:/src:ro
+    environment:
+      ONTOLOGY_DSN: postgresql://postgres:demo@postgres:5432/postgres
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    command:
+      - bash
+      - -euc
+      - |
+        apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+        pip install -q /src
+        /src/demos/postgres/demo.sh

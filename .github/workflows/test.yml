@@ -6,7 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uvx ruff check src tests examples
+      - run: uvx ruff check src tests demos
   test:
     runs-on: ubuntu-latest
     steps:
@@ -43,15 +43,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
-      - run: sleep 3 && examples/shop/demo.sh
-      - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
-      - run: DEMO_SCENARIOS=notes-scenarios.json examples/notes/demo.sh
-      - run: uv run python examples/notes/check_demo.py "$ONTOLOGY_DSN" notes-scenarios.json
+      - run: sleep 3 && demos/shop/demo.sh
+      - run: uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
+      - run: DEMO_SCENARIOS=notes-scenarios.json demos/notes/demo.sh
+      - run: uv run python demos/notes/check_demo.py "$ONTOLOGY_DSN" notes-scenarios.json
+      - name: The shop on the postgres store, in a database of its own
+        run: |
+          psql "$ONTOLOGY_DSN" -c 'CREATE DATABASE storedemo'
+          ONTOLOGY_DSN=postgresql://postgres:test@localhost:5432/storedemo demos/postgres/demo.sh
   compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose -f examples/shop/compose.yaml up -d
+      - run: docker compose -f demos/shop/compose.yaml up -d
       - name: The static dashboard serves the demo's scenarios
         run: |
           for i in $(seq 120); do
@@ -61,9 +65,13 @@ jobs:
           python3 -c "import json; s = json.load(open('scenarios.json'))['scenarios']; assert len(s) == 6, len(s); print(len(s), 'scenarios')"
           curl -fsS http://127.0.0.1:8765/ | grep -q 'data-static="1"'
       - if: failure()
-        run: docker compose -f examples/shop/compose.yaml logs
+        run: docker compose -f demos/shop/compose.yaml logs
       - if: always()
-        run: docker compose -f examples/shop/compose.yaml down --volumes
+        run: docker compose -f demos/shop/compose.yaml down --volumes
+      - name: The postgres-store demo passes in Docker
+        run: docker compose -f demos/postgres/compose.yaml up --abort-on-container-exit --exit-code-from demo
+      - if: always()
+        run: docker compose -f demos/postgres/compose.yaml down --volumes
   image:
     runs-on: ubuntu-latest
     services:

@@ -47,7 +47,7 @@ governed-ontology 는 앞의 두 경로를 막는 정책을 생성하고, 세 �
 | --- | --- |
 | **원본에서 온톨로지 생성** | 테이블은 버텍스 라벨, 외래 키는 엣지 라벨이 되고, 원본의 `SELECT` 권한이 각 라벨의 읽기 권한자가 됩니다. |
 | **선언되지 않은 관계** | 외래 키 없이 다른 테이블을 참조하는 컬럼을 스키마의 명명 관례(Claude 가 한 번 읽거나 사람이 씀)로 찾고 데이터로 확인합니다. 이름만으로 알 수 없는 컬럼은 Claude 가 판정할 수 있습니다. 추론한 엣지마다 근거가 검토 단계까지 따라갑니다. |
-| **문서의 권한을 따르는 청크** | `row_acl: {from: EDGE}` 로 검색용 청크가 원래 문서의 권한을 엣지를 통해 상속하고 이력도 남습니다. 문서가 공유되면 그 시점부터 청크도 따라 공개됩니다. [예제](https://github.com/workdd/governed-ontology/tree/main/examples/notes) |
+| **문서의 권한을 따르는 청크** | `row_acl: {from: EDGE}` 로 검색용 청크가 원래 문서의 권한을 엣지를 통해 상속하고 이력도 남습니다. 문서가 공유되면 그 시점부터 청크도 따라 공개됩니다. [예제](https://github.com/workdd/governed-ontology/tree/main/demos/notes) |
 | **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. 인덱스를 만들면 고객 2,000명, 주문 10,000건에서 읽기 역할의 고객 한 명 조회가 5 ms 입니다([한계](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. 라벨에 `updated_at` 같은 원본 변경 시각 컬럼을 지정하면 버전이 그 시각에 시작합니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
@@ -90,13 +90,13 @@ governed-ontology audit --graph shopgraph                                       
 
 합성 쇼핑몰 데이터베이스로 5분 안에 따라 하는 과정은 [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)에 있습니다.
 
-## 라이브 데모
+## 데모
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 에서는 네 번 적재한 합성 쇼핑몰에 같은 Cypher 쿼리를 역할, `as_of`, `known_at` 별로 나란히 실행한 결과를 봅니다. main 에 푸시할 때마다 CI 가 빈 PostgreSQL 과 AGE 에서 `examples/shop/demo.sh` 를 실행해 다시 만듭니다.
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 에서는 네 번 적재한 합성 쇼핑몰에 같은 Cypher 쿼리를 역할, `as_of`, `known_at` 별로 나란히 실행한 결과를 봅니다. main 에 푸시할 때마다 CI 가 빈 PostgreSQL 과 AGE 에서 `demos/shop/demo.sh` 를 실행해 다시 만듭니다.
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north, sales_south, finance, support 네 칸이 같은 쇼핑몰 그래프에서 서로 다른 부분을 봄" width="100%"></a></p>
 
-시나리오별 설명과 내 그래프에서 대시보드를 띄우는 방법: [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)
+일반 PostgreSQL 과 Neo4j Enterprise 위의 쇼핑몰, 문서 권한을 따르는 청크 등 다른 데모도 합성 데이터로 Docker 명령 하나에 돌아갑니다. **[데모 목록과 실행 방법](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## NVIDIA Auto Ontology 와 비교
 

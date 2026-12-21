@@ -1,0 +1,50 @@
+# The neo4j-store demo with nothing installed but Docker. Neo4j Enterprise Edition needs you to accept
+# its licence first (https://neo4j.com/terms/licensing/): set NEO4J_ACCEPT_LICENSE_AGREEMENT to yes or
+# eval yourself, then
+#
+#   NEO4J_ACCEPT_LICENSE_AGREEMENT=eval docker compose -f demos/neo4j/compose.yaml up --abort-on-container-exit
+#
+# It starts plain PostgreSQL 16 (spec, approval, load log, roles) and Neo4j 5.26 Enterprise (the
+# graph), runs demos/neo4j/demo.sh and prints each role's answers; the demo container exits 0 when
+# every answer is the expected one. `docker compose -f demos/neo4j/compose.yaml down -v` removes it all.
+# Nothing is published on the host. Not run in CI: whether Neo4j's evaluation terms cover it is open.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: demo
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 2s
+      retries: 60
+  neo4j:
+    image: neo4j:5.26-enterprise
+    environment:
+      NEO4J_AUTH: neo4j/demo-password
+      NEO4J_ACCEPT_LICENSE_AGREEMENT: ${NEO4J_ACCEPT_LICENSE_AGREEMENT:?read Neo4j's licence, then set NEO4J_ACCEPT_LICENSE_AGREEMENT to yes or eval}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:7474 >/dev/null || exit 1"]
+      interval: 3s
+      retries: 60
+  demo:
+    image: python:3.12-slim
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_healthy
+    volumes:
+      - ../..:/src:ro
+    environment:
+      ONTOLOGY_DSN: postgresql://postgres:demo@postgres:5432/postgres
+      GOVERNED_ONTOLOGY_NEO4J_URI: bolt://neo4j:7687
+      GOVERNED_ONTOLOGY_NEO4J_USER: neo4j
+      GOVERNED_ONTOLOGY_NEO4J_PASSWORD: demo-password
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    command:
+      - bash
+      - -euc
+      - |
+        apt-get update -qq && apt-get install -y -qq postgresql-client >/dev/null
+        pip install -q "/src[neo4j]"
+        /src/demos/neo4j/demo.sh

@@ -47,7 +47,7 @@ governed-ontology 生成策略封住前两条路径，收回第三条路径背�
 | --- | --- |
 | **从源数据生成本体** | 表成为顶点标签，外键成为边标签，源数据库的 `SELECT` 授权成为每个标签的读者。 |
 | **无人声明的关系** | 没有外键却引用另一张表的列，按模式自身的命名约定（由 Claude 读取一次或由你编写）找出并用数据确认；名称看不出含义的列可以交给 Claude 判定。每条推断出的边都带着证据进入审核。 |
-| **继承文档权限的分块** | `row_acl: {from: EDGE}` 让检索分块通过边继承其来源文档的访问权限，并保留历史：文档被共享后，其分块从那一刻起随之可见。[示例](https://github.com/workdd/governed-ontology/tree/main/examples/notes) |
+| **继承文档权限的分块** | `row_acl: {from: EDGE}` 让检索分块通过边继承其来源文档的访问权限，并保留历史：文档被共享后，其分块从那一刻起随之可见。[示例](https://github.com/workdd/governed-ontology/tree/main/demos/notes) |
 | **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 建立索引后，在 2,000 个客户和 10,000 个订单上，读者查询单个客户只需 5 ms（[限制](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)）。 |
 | **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本；若标签指定了源表的变更时间列（如 `updated_at`），版本从该时间开始。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
 | **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
@@ -90,13 +90,13 @@ governed-ontology audit --graph shopgraph                                       
 
 使用合成商店数据库的五分钟演练见[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes)。
 
-## 在线演示
+## 演示
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `examples/shop/demo.sh` 重新生成。
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `demos/shop/demo.sh` 重新生成。
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
 
-每个场景展示什么，以及如何在自己的图谱上运行仪表盘：[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#dashboard)。
+更多演示，均使用合成数据、一条 Docker 命令即可运行：普通 PostgreSQL 和 Neo4j Enterprise 上的商店，以及继承文档权限的分块。**[全部演示及运行方法](https://github.com/workdd/governed-ontology/tree/main/demos)**
 
 ## 与 NVIDIA Auto Ontology 的对比
 
