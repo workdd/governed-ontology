@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.14.0 (2026-12-22)
 
 - **Neo4j store, second phase** (#58): `as_of` and `known_at` work on `store: neo4j`. Neo4j privileges cannot filter by time, so a query at a past instant reads a time slice: a Neo4j database holding the versions valid then (with the row policies' `known_at` rules), under their current label names, with each reader's privileges copied from the graph's database. Readers see each version under its own `_acl`, as in the other stores. Slices are built on first use, shared by every instant that selects the same versions, rebuilt after a load, dropped by `apply` and beyond `GOVERNED_ONTOLOGY_NEO4J_SLICES` (default 4); an instant at or after the last change reads the graph itself. `audit --as-of` probes the slice. Needs Enterprise Edition and a login that may create databases (`admin` can). `renamed_from` works: `apply` records the renames on the graph's marker before it moves a row, refuses loads, readers and source-revoke grants until that version's `apply_log` row commits, and finishes the recorded renames when run again; it never merges two labels that both hold rows. `snapshot --target NAME` creates Neo4j database `NAME` with the spec's privileges; `prune` deletes closed versions and their edges; `simulate` runs a neo4j spec in throwaway plain PostgreSQL graphs, so Neo4j is not written; metrics read the caller's rows into temporary tables and run the plain store's SQL. Still not on this store: the `sql`, `neighbors` and `paths` tools, and row ACLs on edges. Test containers are named `go-test-*`.
 

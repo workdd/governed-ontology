@@ -3,7 +3,7 @@
   "name": "io.github.workdd/governed-ontology",
   "title": "governed-ontology",
   "description": "A PostgreSQL graph for AI agents that shows each agent only what its database role may read.",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "repository": {
     "url": "https://github.com/workdd/governed-ontology",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "governed-ontology",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
