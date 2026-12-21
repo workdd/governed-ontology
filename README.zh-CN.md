@@ -20,7 +20,16 @@
 
 **范围。** 把关系型数据投影为受治理的图谱：表和键成为标签和边，访问权限、历史和变更审批随之而来。在这一映射之上，它还保存标签的含义以及基于标签定义的业务术语：由 LLM 起草，与规格的其他部分一起审批；每个角色只能拿到自己可读标签的含义。类层次、公理等本体约束不在建模范围内。
 
-**图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。Neo4j 和 Memgraph 在[路线图](https://github.com/workdd/governed-ontology/issues/61)中。
+**图存储。** 图谱可以放在 Apache AGE 中（用 Cypher 查询），也可以放在普通 PostgreSQL 表中（用只读 SQL 以及邻居、路径查询）。普通 PostgreSQL 存储不需要任何扩展，因此也能用于无法安装 AGE 的托管 PostgreSQL 服务。两者使用相同的 spec、审批、行级安全、历史和 audit；没有 AGE 的数据库无需任何配置即使用普通存储（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#without-age-plain-postgresql)）。图谱也可以放在 Neo4j Enterprise 中：访问由 Neo4j 自身的权限强制执行，审批、加载记录和角色成员关系仍留在 PostgreSQL（[指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise)）。Memgraph 在[路线图](https://github.com/workdd/governed-ontology/issues/61)中。
+
+| 存储 | 查询 | 访问由谁强制 | `as_of`、`known_at` |
+| --- | --- | --- | --- |
+| Apache AGE | Cypher | PostgreSQL 行级安全 | 支持 |
+| 普通 PostgreSQL | 只读 SQL、邻居、路径 | PostgreSQL 行级安全 | 支持 |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j 标签与属性权限 | 不支持：仅当前图谱 |
+| Neo4j Community | 不支持 | 无：Community 没有角色，无法隔离读者，`apply` 会拒绝 | |
+
+Neo4j 支持以 Enterprise 为准：Neo4j Community Edition 不提供读者之间的角色隔离。
 
 ## 为什么需要
 

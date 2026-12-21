@@ -261,6 +261,10 @@ Descriptions and terms describe data, so they are handed out like it. `governed_
 
 The database cannot tell which labels free text talks about, so the spec does: a term whose key, name, definition, expression or synonyms name a label, or its source table, that is not in its `labels` is refused. An edge's table counts only when no vertex reads it, such as a link table like `order_items`. Adding the label narrows who sees the term. A label's meaning may name only the label itself and an edge's two ends, which its shape already shows. The check reads names, not paraphrases or plurals of them, and descriptions are free text a person approves: a description that spells out another label's rows in other words would still show them to whoever reads the described label.
 
+### The neo4j store
+
+Access is enforced by Neo4j Enterprise privileges written from the spec, not by row-level security; see the [guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#neo4j-enterprise). Readers see the current graph only. Role membership is copied into the privileges when `apply` runs, so a membership change takes effect at the next `apply` (`audit` reports it as drift until then). The names of relationship types are visible to every reader, as label names are on AGE. Neo4j Community Edition is refused: it has no privileges.
+
 ### The plain PostgreSQL store
 
 The same policy, on ordinary tables. Label tables inherit `_vertex` or `_edge`; the parents get the policy that re-checks the child's privilege through `tableoid`, as AGE's parents do, and an edge is visible only when both ends are. What changes:
