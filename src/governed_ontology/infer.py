@@ -41,7 +41,9 @@ COMPARABLE = {"N", "S", "U", "D"}  # numeric, string, uuid, date/time
 # or date and time (no equality operator) never become candidates.
 _FAMILIES = {
     "smallint": "int", "integer": "int", "bigint": "int",
-    "text": "text", "character varying": "text",
+    # char(n) too: the loader drops its padding, so 'A  ' in a char(3) key and 'A' in a varchar column
+    # become the same graph key, and measure() compares them the same way
+    "text": "text", "character varying": "text", "character": "text", "bpchar": "text",
 }
 
 
@@ -50,12 +52,21 @@ _FAMILIES = {
 _NO_KEY = ("numeric", "real", "double precision")
 
 
+def _base(t: str) -> str:
+    return re.sub(r"\(.*\)", "", t).strip()
+
+
 def key_compatible(child_type: str, parent_type: str) -> bool:
     def family(t: str) -> str:
-        return _FAMILIES.get(re.sub(r"\(.*\)", "", t).strip(), t)
-    if any(re.sub(r"\(.*\)", "", t).strip() in _NO_KEY for t in (child_type, parent_type)):
+        return _FAMILIES.get(_base(t), t)
+    if any(_base(t) in _NO_KEY for t in (child_type, parent_type)):
         return False
     return family(child_type) == family(parent_type)
+
+
+def is_padded(typ: str) -> bool:
+    """char(n): PostgreSQL pads its values with spaces that are not part of the value."""
+    return _base(typ) in ("character", "bpchar")
 
 
 @dataclass
@@ -348,10 +359,22 @@ def proposed_candidates(conn: psycopg.Connection, schema: str, tables: dict[str,
     return out
 
 
-def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int) -> None:
+def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
+            tables: dict[str, Table] | None = None) -> None:
+    """Count the distinct child values and how many of them the parent key has.
+
+    With ``tables``, a pair where either side is char(n) is compared as text, which drops the
+    padding (``'A  '::char(3)::text`` is ``'A'``), the same way the loader builds graph keys.
+    """
+    def padded(table: str, col: str) -> bool:
+        t = (tables or {}).get(table)
+        return bool(t) and is_padded(t.column_types.get(col, ("", ""))[0])
+
     sel = ", ".join(f"{qi(col)} AS v{i}" for i, col in enumerate(c.columns))
     notnull = " AND ".join(f"{qi(col)} IS NOT NULL" for col in c.columns)
-    match = " AND ".join(f"p.{qi(k)} = s.v{i}" for i, k in enumerate(c.parent_columns))
+    match = " AND ".join(
+        f"p.{qi(k)}::text = s.v{i}::text" if padded(c.child, col) or padded(c.parent, k) else f"p.{qi(k)} = s.v{i}"
+        for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
     row = conn.execute(
         f"""
         WITH s AS (SELECT DISTINCT {sel} FROM {qi(schema)}.{qi(c.child)} WHERE {notnull} LIMIT %s)
@@ -396,7 +419,7 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             continue
         try:
             with conn.transaction():  # a savepoint: one failed query must not end the run
-                measure(conn, schema, c, opts.sample)
+                measure(conn, schema, c, opts.sample, tables)
         except psycopg.Error as e:
             c.reason = f"could not compare: {type(e).__name__}"
             continue

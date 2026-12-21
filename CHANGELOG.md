@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **`char(n)` keys** (#171): `init --infer` now compares a `varchar` or `text` column with a `char(n)` key, and `char(n)` columns of different lengths with each other. Values are compared without the padding, and `load` drops the padding from `char(n)` values, so such an edge finds its end vertex instead of being counted in `dangling_edges`. Before, a `varchar` column was never a candidate for a `char(n)` key. Upgrading: on the first `load`, rows whose `char(n)` values had padding get one new version, as their keys and properties change.
+
 ## 0.10.1 (2026-12-22)
 
 - **`mcp` starts without a database**: when the database does not answer within 5 seconds, the stdio server starts anyway and lists the tools of every store, so MCP clients and registries (Glama) can list them. Each tool call connects again and, while the database is unreachable, fails with `cannot connect to the database: ...` and what to check, instead of a traceback at startup. The REST API answers 503 for the same case. Roles, read-only transactions and `--http` (which checks its login first) are unchanged.

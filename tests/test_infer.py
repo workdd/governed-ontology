@@ -201,6 +201,11 @@ def test_key_types_must_match_in_sql_and_in_the_graph():
     assert not infer.key_compatible("numeric(10,2)", "numeric")
     assert not infer.key_compatible("numeric", "numeric")  # fractional values collapse as JSON floats
     assert infer.key_compatible("uuid", "uuid") and infer.key_compatible("date", "date")
+    # char(n) holds text: its padding is dropped when comparing and when building graph keys
+    assert infer.key_compatible("character varying(20)", "character(5)")
+    assert infer.key_compatible("character(3)", "text") and infer.key_compatible("bpchar", "character(7)")
+    assert not infer.key_compatible("character(3)", "integer")
+    assert infer.is_padded("character(3)") and not infer.is_padded("character varying(3)")
 
 
 def test_threshold_is_not_rounded():
@@ -299,6 +304,42 @@ def test_declared_junction_table_is_drafted_as_an_edge():
     e = spec.labels["A_B"]
     assert e.is_edge and (e.from_label, e.to_label) == ("A", "B") and e.properties == ["since"]
     assert not warnings
+
+CHAR_KEYS = """
+CREATE SCHEMA codes;
+CREATE TABLE codes.dept (code char(5) PRIMARY KEY, name text);
+CREATE TABLE codes.staff (id int PRIMARY KEY, code varchar(10), parent_code char(7));
+INSERT INTO codes.dept VALUES ('D1', 'one'), ('D22', 'two'), ('D333', 'three');
+INSERT INTO codes.staff VALUES (1, 'D1', 'D22'), (2, 'D22', 'D1'), (3, 'D333', NULL), (4, 'D1', 'D333');
+GRANT USAGE ON SCHEMA codes TO support;
+GRANT SELECT ON ALL TABLES IN SCHEMA codes TO support;
+"""
+
+
+@pytest.mark.integration
+def test_char_keys_match_varchar_and_char_references(database):
+    """A varchar or a longer char(n) column referencing a char(n) key is found, and its edges load."""
+    from governed_ontology import loader
+    from governed_ontology.cli import apply_spec
+    with db.connect(database) as conn:
+        conn.execute(CHAR_KEYS)
+        tables = introspect.read_tables(conn, "codes")
+        naming = Naming(column_patterns=["{key}", "parent_{key}"])
+        cands = infer.infer(conn, "codes", tables, Options(naming=naming))
+        by = {(c.child, c.column, c.parent): c for c in cands}
+        for col in ("code", "parent_code"):
+            c = by[("staff", col, "dept")]
+            assert c.accepted and c.inclusion == 1.0, c
+        spec, _ = introspect.draft_spec(tables, "codegraph", "codes")
+        assert sorted(infer.add_to_spec(spec, tables, cands)) == ["STAFF_CODE", "STAFF_PARENT"]
+        apply_spec(conn, spec)
+        stats = loader.load(conn, conn, spec)
+        assert not stats.dangling_edges
+        rows = db.cypher(conn, "codegraph", "MATCH (s:Staff)-[:STAFF_CODE]->(d:Dept) RETURN d.code", ["c"])
+        # the padding is gone from the key and from the property
+        assert sorted(json.loads(r[0]) for r in rows) == ["D1", "D1", "D22", "D333"]
+        assert len(db.cypher(conn, "codegraph", "MATCH ()-[e:STAFF_PARENT]->() RETURN e", ["e"])) == 3
+
 
 @pytest.mark.integration
 def test_failed_comparison_skips_only_that_candidate(database):
