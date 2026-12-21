@@ -342,6 +342,25 @@ def test_char_keys_match_varchar_and_char_references(database):
 
 
 @pytest.mark.integration
+def test_char_key_comparison_follows_the_graph_keys(database):
+    """A varchar value with a trailing space would not find its char(n) key in the graph, so it does not count."""
+    with db.connect(database) as conn:
+        conn.execute(CHAR_KEYS)
+        conn.execute("CREATE TABLE codes.notes (id int PRIMARY KEY, code varchar(10), dept char(9));"
+                     "INSERT INTO codes.notes VALUES (1, 'D1', 'D22'), (2, 'D1 ', 'D333'), (3, 'D22', 'D333')")
+        tables = introspect.read_tables(conn, "codes")
+        c = Candidate("notes", "code", "dept", "code", "name_rule")
+        infer.measure(conn, "codes", c, 100, tables)
+        assert (c.distinct, c.contained) == (3, 2)
+        c = Candidate("staff", "parent_code", "dept", "code", "name_rule")  # char(7) -> char(5)
+        infer.measure(conn, "codes", c, 100, tables)
+        assert (c.distinct, c.contained) == (3, 3)
+        c = Candidate("notes", "dept", "staff", "code", "name_rule")  # char(9) -> a varchar column
+        infer.measure(conn, "codes", c, 100, tables)
+        assert (c.distinct, c.contained) == (2, 2)
+
+
+@pytest.mark.integration
 def test_failed_comparison_skips_only_that_candidate(database):
     with db.connect(database) as conn:
         tables = introspect.read_tables(conn, "shop")

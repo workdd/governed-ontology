@@ -381,23 +381,33 @@ def measure(conn: psycopg.Connection, schema: str, c: Candidate, sample: int,
             tables: dict[str, Table] | None = None) -> None:
     """Count the distinct child values and how many of them the parent key has.
 
-    With ``tables``, a pair where either side is char(n) is compared as text, which drops the
-    padding (``'A  '::char(3)::text`` is ``'A'``), the same way the loader builds graph keys.
+    With ``tables``, a pair where either side is char(n) is compared without the padding, the way the
+    loader builds graph keys: ``'A  '`` in a char(3) key matches ``'A'`` in a varchar column, and
+    ``'A '`` in a varchar column matches nothing. Only the child value is cast, so the parent key's
+    index still serves the lookup.
     """
     def padded(table: str, col: str) -> bool:
         t = (tables or {}).get(table)
         return bool(t) and is_padded(t.column_types.get(col, ("", ""))[0])
 
+    def match(i: int, col: str, k: str) -> str:
+        if padded(c.parent, k):
+            if padded(c.child, col):
+                return f"p.{qi(k)} = s.v{i}"  # char = char ignores the padding on both sides
+            # bpchar equality ignores trailing spaces, but the loader keeps them in a varchar value
+            return f"p.{qi(k)} = s.v{i}::bpchar AND s.v{i}::text NOT LIKE '%% '"
+        if padded(c.child, col):
+            return f"p.{qi(k)} = s.v{i}::text"  # ::text drops the padding
+        return f"p.{qi(k)} = s.v{i}"
+
     sel = ", ".join(f"{qi(col)} AS v{i}" for i, col in enumerate(c.columns))
     notnull = " AND ".join(f"{qi(col)} IS NOT NULL" for col in c.columns)
-    match = " AND ".join(
-        f"p.{qi(k)}::text = s.v{i}::text" if padded(c.child, col) or padded(c.parent, k) else f"p.{qi(k)} = s.v{i}"
-        for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
+    cond = " AND ".join(match(i, col, k) for i, (col, k) in enumerate(zip(c.columns, c.parent_columns)))
     row = conn.execute(
         f"""
         WITH s AS (SELECT DISTINCT {sel} FROM {_from(schema, tables, c.child)} WHERE {notnull} LIMIT %s)
         SELECT count(*),
-               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {_from(schema, tables, c.parent)} p WHERE {match}))
+               count(*) FILTER (WHERE EXISTS (SELECT 1 FROM {_from(schema, tables, c.parent)} p WHERE {cond}))
         FROM s
         """,
         (sample,),
