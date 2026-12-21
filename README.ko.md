@@ -29,6 +29,7 @@
 | 일반 PostgreSQL | 읽기 전용 SQL, 이웃, 경로 | PostgreSQL 행 수준 보안 | 지원 |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j 라벨, 속성 권한 | 미지원: 현재 그래프만 |
 | Neo4j Community | 미지원 | 없음: Community 는 역할이 없어 독자를 서로 분리하지 못합니다. `apply` 가 거부합니다 | |
+| SQL Server 2022 그래프 테이블 | 미지원 | 행 수준 보안은 있지만, 독자가 자기 `WHERE` 절의 오류로 숨긴 행의 값을 알아낼 수 있습니다([조사 결과](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)) | |
 
 Neo4j 지원은 Enterprise 기준입니다. Neo4j Community Edition 은 역할 격리를 제공하지 않습니다.
 

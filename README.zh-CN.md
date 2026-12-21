@@ -29,6 +29,7 @@
 | 普通 PostgreSQL | 只读 SQL、邻居、路径 | PostgreSQL 行级安全 | 支持 |
 | Neo4j Enterprise 5.26 | Cypher | Neo4j 标签与属性权限 | 不支持：仅当前图谱 |
 | Neo4j Community | 不支持 | 无：Community 没有角色，无法隔离读者，`apply` 会拒绝 | |
+| SQL Server 2022 图表 | 不支持 | 有行级安全，但读者可以通过自己 `WHERE` 子句中的错误读出被隐藏行的值（[调查结果](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)） | |
 
 Neo4j 支持以 Enterprise 为准：Neo4j Community Edition 不提供读者之间的角色隔离。
 
