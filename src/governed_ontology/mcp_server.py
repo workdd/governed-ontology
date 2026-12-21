@@ -426,6 +426,9 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         intro = (f"Read the graph '{graph}', kept in plain PostgreSQL tables, as the database role this server "
                  "logs in with. Each label is a table in the graph's schema with id and properties (jsonb); "
                  "edge tables add start_id and end_id. _vertex and _edge hold every vertex and edge. ")
+    elif store == "neo4j":
+        intro = (f"Read the Neo4j graph '{graph}' as the database role this server logs in with. It holds the "
+                 "current graph only: as_of and known_at are refused. ")
     else:
         intro = f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
     who = "the token's database role" if tokens is not None else "the database role this server logs in with"

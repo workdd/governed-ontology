@@ -1,0 +1,336 @@
+"""The neo4j store: governance in PostgreSQL, the graph in Neo4j, access by Neo4j Enterprise privileges.
+
+Unit tests check the privileges written for a spec. Community tests run in CI: loading, history,
+queries, and that apply refuses an edition without privileges. Enterprise tests run only when
+GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE and GOVERNED_ONTOLOGY_NEO4J_LICENSE are set (see conftest).
+"""
+
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+from click.testing import CliRunner
+from conftest import NEO4J_PASSWORD
+from test_e2e import T1, T2, roles
+
+from governed_ontology import backend, db, introspect, neo4j_backend
+from governed_ontology.cli import main
+from governed_ontology.mcp_server import ToolError, Tools
+from governed_ontology.spec import RowAcl, Spec, SpecError
+
+T3 = datetime(2026, 3, 1, tzinfo=UTC)
+READERS = ["sales", "sales_north", "support", "finance"]
+
+
+def drafted(conn) -> Spec:
+    spec, _ = introspect.draft_spec(introspect.read_tables(conn, "shop"), "shopgraph", "shop")
+    spec.labels["Customers"].row_acl = RowAcl(column="region", role="region_{value}")
+    spec.approvers = ["ontology_owner"]
+    spec.store = "neo4j"
+    return spec
+
+
+def small_spec(**extra) -> Spec:
+    labels = {
+        "Customers": {"kind": "vertex", "source": {"table": "customers", "key": ["id"]}, "properties": ["id", "region"],
+                      "readers": ["sales", "support"], "row_acl": {"column": "region", "role": "region_{value}"}},
+        "Notes": {"kind": "vertex", "source": {"table": "notes", "key": ["id"]}, "readers": ["support"],
+                  "row_acl": {"column": "team", "role": "{value}", "if_missing": "readers"}},
+        "Orders": {"kind": "vertex", "source": {"table": "orders", "key": ["id"]}, "readers": ["sales"]},
+        "ORDERS_CUSTOMER": {"kind": "edge", "source": {"table": "orders", "from": "Orders", "to": "Customers",
+                                                       "from_columns": ["id"], "to_columns": ["customer_id"]},
+                            "readers": ["sales"]},
+    }
+    return Spec.from_dict({"graph": "shopgraph", "version": 1, "store": "neo4j", "labels": labels} | extra)
+
+
+# ---------------------------------------------------------------- unit
+
+
+def test_spec_store_neo4j_is_checked():
+    assert small_spec().store == "neo4j"
+    with pytest.raises(SpecError, match="vle_roles applies to Apache AGE only"):
+        small_spec(policy={"vle_roles": ["graph_admin"]})
+    bad = small_spec().to_dict()
+    bad["labels"]["_Hidden"] = bad["labels"].pop("Orders")
+    with pytest.raises(SpecError, match="reserved in the neo4j store"):
+        Spec.from_dict(bad)
+    bad = small_spec().to_dict()
+    bad["labels"]["ORDERS_CUSTOMER"]["row_acl"] = {"column": "region", "role": "r_{value}"}
+    with pytest.raises(SpecError, match="row ACL on an edge"):
+        Spec.from_dict(bad)
+
+
+def test_privileges_are_grants_only_with_membership_resolved():
+    spec = small_spec()
+    sales = neo4j_backend.compile_role(spec, "neo4j", "sales_north", {"sales_north", "sales"},
+                                       {"sales_north", "sales", "region_north"})
+    assert sales == [
+        "GRANT ACCESS ON DATABASE `neo4j` TO `go_shopgraph__sales_north`",
+        "GRANT MATCH {*} ON GRAPH `neo4j` FOR (n:`Customers`) WHERE n._acl IN "
+        "['region_north', 'sales', 'sales_north'] TO `go_shopgraph__sales_north`",
+        "GRANT MATCH {*} ON GRAPH `neo4j` NODES `Orders` TO `go_shopgraph__sales_north`",
+        "GRANT MATCH {*} ON GRAPH `neo4j` RELATIONSHIPS `ORDERS_CUSTOMER` TO `go_shopgraph__sales_north`",
+    ]
+    support = neo4j_backend.compile_role(spec, "neo4j", "support", {"support"}, {"support"})
+    # if_missing: readers: a row without the column (no _acl) is visible to every reader
+    assert "GRANT MATCH {*} ON GRAPH `neo4j` FOR (n:`Notes`) WHERE n._acl IS NULL TO `go_shopgraph__support`" in support
+    assert not any("Orders" in c for c in support)
+    # a role that inherits no reader reads nothing but may enter the database
+    assert neo4j_backend.compile_role(spec, "neo4j", "nobody", {"nobody"}, {"nobody"}) == [
+        "GRANT ACCESS ON DATABASE `neo4j` TO `go_shopgraph__nobody`"]
+    text = backend.render(spec)
+    assert "DENY" not in text and "CREATE ROLE `go_shopgraph__sales`;" in text
+
+
+def test_privilege_spelling_matches_show_privileges():
+    ours = "GRANT MATCH {*} ON GRAPH `neo4j` FOR (n:`Customers`) WHERE n._acl IN ['a', 'b'] TO `go_g__sales`"
+    shown = "GRANT MATCH {*} ON GRAPH `neo4j` FOR (n:Customers) WHERE n._acl IN ['a', 'b'] TO `go_g__sales`"
+    assert neo4j_backend._norm(ours) == neo4j_backend._norm(shown)
+    # Neo4j keeps a one-element IN as =
+    assert neo4j_backend._norm("GRANT MATCH {*} ON GRAPH `n` FOR (n:`C`) WHERE n._acl IN ['f'] TO `r`") == \
+        neo4j_backend._norm("GRANT MATCH {*} ON GRAPH `n` FOR (n:C) WHERE n._acl = 'f' TO `r`")
+    assert neo4j_backend._norm("GRANT MATCH {*} ON GRAPH `neo4j` NODES `Orders` TO `r`") == \
+        neo4j_backend._norm("GRANT MATCH {*} ON GRAPH `neo4j` NODE Orders TO `r`")
+
+
+def test_properties_neo4j_cannot_hold_round_trip_as_json():
+    props = {"a": 1, "tags": ["x", "y"], "doc": {"k": [1, {"z": None}]}, "mixed": [1, "a"]}
+    stored = neo4j_backend._encode(props)
+    assert stored["tags"] == ["x", "y"] and isinstance(stored["doc"], str) and stored["_json"] == ["doc", "mixed"]
+    assert neo4j_backend._decode(stored) == props
+
+
+def test_backend_lookup_knows_neo4j(monkeypatch):
+    monkeypatch.delenv(neo4j_backend.ENV_URI, raising=False)
+    assert not neo4j_backend.configured()
+    with pytest.raises(backend.BackendError, match=neo4j_backend.ENV_URI):
+        neo4j_backend.Neo4jBackend(object()).driver  # noqa: B018
+
+
+# ---------------------------------------------------------------- Community (CI)
+
+
+def _wipe(uri: str) -> None:
+    import neo4j
+    with neo4j.GraphDatabase.driver(uri, auth=("neo4j", NEO4J_PASSWORD)) as d:
+        d.execute_query("MATCH (n) DETACH DELETE n")
+        if d.execute_query("CALL dbms.components() YIELD edition RETURN edition").records[0][0] == "enterprise":
+            for r in d.execute_query("SHOW USERS YIELD user RETURN user", database_="system").records:
+                if r[0].startswith("go_"):
+                    d.execute_query(f"DROP USER `{r[0]}`", database_="system")
+            for r in d.execute_query("SHOW ROLES YIELD role RETURN role", database_="system").records:
+                if r[0].startswith("go_"):
+                    d.execute_query(f"DROP ROLE `{r[0]}`", database_="system")
+            for r in d.execute_query("SHOW INDEXES YIELD name RETURN name").records:
+                if r[0].startswith("go_"):
+                    d.execute_query(f"DROP INDEX `{r[0]}`")
+
+
+def _use(monkeypatch, uri: str) -> None:
+    monkeypatch.setenv(neo4j_backend.ENV_URI, uri)
+    monkeypatch.setenv(neo4j_backend.ENV_USER, "neo4j")
+    monkeypatch.setenv(neo4j_backend.ENV_PASSWORD, NEO4J_PASSWORD)
+    monkeypatch.delenv(neo4j_backend.ENV_DATABASE, raising=False)
+    _wipe(uri)
+
+
+@pytest.fixture
+def community(plain_database, neo4j_server, monkeypatch):
+    _use(monkeypatch, neo4j_server)
+    with db.connect(plain_database) as conn:
+        roles(conn)
+        yield plain_database, conn, drafted(conn)
+    _wipe(neo4j_server)
+
+
+def _names(b, cypher, role=None):
+    import json
+    return sorted((json.loads(r[0]) for r in b.query(cypher, ["x"], graph="shopgraph", role=role)), key=json.dumps)
+
+
+@pytest.mark.integration
+def test_community_refuses_apply(community):
+    _, conn, spec = community
+    b = backend.for_spec(conn, spec)
+    assert isinstance(b, neo4j_backend.Neo4jBackend) and b.edition() == "community"
+    with pytest.raises(backend.BackendError, match="Community Edition has no roles"):
+        b.apply(spec)
+
+
+@pytest.mark.integration
+def test_community_load_keeps_history_out_of_the_current_graph(community):
+    _, conn, spec = community
+    b = backend.for_spec(conn, spec)
+    stats = b.load(conn, spec, T1)
+    assert stats.created["Customers"] == 3 and stats.created["ORDERS_CUSTOMER"] == 3
+    assert _names(b, "MATCH (c:Customers) RETURN c.name") == ["Ada", "Brook", "Cyd"]
+
+    conn.execute("UPDATE shop.customers SET email = 'ada@new.example' WHERE id = 1")
+    stats = b.load(conn, spec, T2)
+    assert stats.closed["Customers"] == 1 and stats.created["Customers"] == 1
+    # the old version moved to a label no reader is granted; its edge was re-created as a closed type
+    assert _names(b, "MATCH (c:Customers__closed) RETURN c.email") == ["ada@example.com"]
+    assert _names(b, "MATCH (c:Customers) RETURN c.name") == ["Ada", "Brook", "Cyd"]
+    assert _names(b, "MATCH (:Orders {id: 100})-[:ORDERS_CUSTOMER]->(c) RETURN c.email") == ["ada@new.example"]
+    assert _names(b, "MATCH ()-[e:ORDERS_CUSTOMER__closed]->() RETURN e._valid_to") == [T2.isoformat()]
+
+    conn.execute("DELETE FROM shop.reviews WHERE id = 4")
+    stats = b.load(conn, spec, T3)
+    assert stats.closed == {"Reviews": 1}
+    assert not stats.created.get("Customers")
+    assert b.labels_with_rows("shopgraph", ["Customers", "Reviews", "Nothing"]) == {"Customers", "Reviews"}
+    assert ("Customers", False) in b.readable_labels("shopgraph")  # as the superuser: every label
+    rows = conn.execute("SELECT stats FROM governed_ontology.load_log WHERE graph = 'shopgraph'").fetchall()
+    assert len(rows) == 3  # the load log stays in PostgreSQL
+
+
+@pytest.mark.integration
+def test_community_queries_are_read_only_and_current(community):
+    dsn, conn, spec = community
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    with pytest.raises(backend.QueryError, match="as_of and known_at"):
+        b.query("MATCH (n) RETURN n", ["n"], graph="shopgraph", as_of="2026-01-01")
+    with pytest.raises(backend.QueryError):
+        b.query("CREATE (x:Customers) RETURN x", ["x"], graph="shopgraph")
+    with pytest.raises(backend.QueryError, match="columns"):
+        b.query("MATCH (n) RETURN n, n", ["n"], graph="shopgraph")
+    with pytest.raises(backend.BackendError):
+        b.query("MATCH (n) RETURN count(n)", ["n"], graph="shopgraph", role="sales")  # no impersonation
+    # no store in the spec: found in Neo4j because PostgreSQL has no such graph
+    assert isinstance(backend.for_connection(conn, "shopgraph"), neo4j_backend.Neo4jBackend)
+    t = Tools(dsn, "shopgraph")
+    assert t.store() == "neo4j"
+    out = t.query("MATCH (o:Orders)-[e:ORDERS_CUSTOMER]->(c:Customers) RETURN o.id, c, e ORDER BY o.id",
+                  ["id", "c", "e"])
+    first = out["rows"][0]
+    assert first["id"] == 100 and first["c"]["label"] == "Customers" and first["c"]["properties"]["name"] == "Ada"
+    assert first["e"]["label"] == "ORDERS_CUSTOMER" and first["e"]["end_id"] == first["c"]["id"]
+    with pytest.raises(ToolError, match="as_of"):
+        t.query("MATCH (n) RETURN n", as_of="2026-01-01")
+
+
+@pytest.mark.integration
+def test_one_graph_per_neo4j_database(community):
+    _, conn, spec = community
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    other = Spec.from_dict(spec.to_dict() | {"graph": "othergraph"})
+    with pytest.raises(ValueError, match="already holds graph shopgraph"):
+        backend.for_spec(conn, other).load(conn, other, T1)
+
+
+@pytest.mark.integration
+def test_commands_not_on_the_neo4j_store_say_so(community):
+    dsn, conn, spec = community
+    backend.for_spec(conn, spec).load(conn, spec, T1)
+    runner = CliRunner()
+    r = runner.invoke(main, ["prune", "--dsn", dsn, "--graph", "shopgraph", "--before", "2026-01-01"])
+    assert r.exit_code == 1 and "not available on the neo4j store" in r.output
+    with pytest.raises(backend.BackendError, match="snapshot"):
+        backend.for_spec(conn, spec).snapshot(spec, T1, "shopcopy")
+    from governed_ontology import metrics
+    with pytest.raises(metrics.MetricError, match="neo4j"):
+        metrics._evaluate(conn, "shopgraph", SimpleNamespace(key="m", time_field=None), {}, None, None, None, None)
+
+
+# ---------------------------------------------------------------- Enterprise (opt-in)
+
+
+@pytest.fixture
+def enterprise(plain_database, neo4j_ee_server, monkeypatch):
+    _use(monkeypatch, neo4j_ee_server)
+    with db.connect(plain_database) as conn:
+        roles(conn)
+        spec = drafted(conn)
+        b = backend.for_spec(conn, spec)
+        b.apply(spec, indexes=True)
+        b.load(conn, spec, T1)
+        yield conn, spec, b
+    _wipe(neo4j_ee_server)
+
+
+@pytest.mark.integration
+def test_enterprise_audit_finds_no_leak_and_no_drift(enterprise):
+    conn, spec, b = enterprise
+    results = b.audit(spec, READERS) + b.audit_without_grants(spec)
+    assert results and all(r.ok for r in results), [str(r) for r in results if not r.ok]
+    assert not [r for r in results if r.missing], [str(r) for r in results if r.missing]
+    assert b.grant_drift(spec) == []
+    # what each role sees, written out
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == ["Ada", "Cyd"]
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales") == []  # belongs to no region
+    assert _names(b, "MATCH (c:Customers) RETURN c.name", "finance") == []
+    with pytest.raises(backend.PermissionDenied):
+        b.query("MATCH (n) RETURN n", ["n"], graph="shopgraph", role="no_such_role")
+
+
+@pytest.mark.integration
+def test_enterprise_hidden_rows_do_not_show_on_any_path(enterprise):
+    conn, spec, b = enterprise
+    q = lambda c: _names(b, c, "sales_north")  # noqa: E731
+    brook = _names(b, "MATCH (c:Customers {name: 'Brook'}) RETURN elementId(c)")[0]
+    assert "Brook" not in str(q("MATCH (n) RETURN properties(n)"))
+    assert q("MATCH (n:Customers) RETURN count(n)") == [2]
+    assert q(f"MATCH (n) WHERE elementId(n) = '{brook}' RETURN n") == []
+    assert q("MATCH (o:Orders)-[e]->(c:Customers) RETURN c.name") == ["Ada", "Cyd"]
+    assert q("MATCH (o:Orders {id: 101})-[e]->() RETURN type(e)") == ["ORDERS_PRODUCT"]  # not to Brook
+    assert q("MATCH ()-[*1..3]-(m:Customers) RETURN DISTINCT m.name") == ["Ada", "Cyd"]
+    assert q("MATCH p = shortestPath((a:Customers {name: 'Ada'})-[*..6]-(b:Customers {name: 'Brook'})) "
+             "RETURN length(p)") == []
+    with pytest.raises(backend.QueryError):
+        b.query("CREATE (x:Customers {name: 'Eve'}) RETURN x", ["x"], graph="shopgraph", role="sales_north")
+    # history is out of every reader's sight
+    conn.execute("UPDATE shop.customers SET email = 'ada@new.example' WHERE id = 1")
+    b.load(conn, spec, T2)
+    assert q("MATCH (c:Customers__closed) RETURN c.name") == []
+    assert q("MATCH (c:Customers) RETURN c.email") == ["ada@new.example", None]
+
+
+@pytest.mark.integration
+def test_enterprise_readable_labels_follow_the_session_role(enterprise):
+    conn, spec, b = enterprise
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE sales_north")
+        seen = dict(b.readable_labels("shopgraph"))
+    assert "Customers" in seen and "Orders" in seen and "Payments" not in seen
+    assert seen["ORDERS_CUSTOMER"] is True
+
+
+@pytest.mark.integration
+def test_enterprise_drift_and_fail_open_denies_are_reported(enterprise):
+    conn, spec, b = enterprise
+    b._run("GRANT MATCH {*} ON GRAPH `neo4j` NODES * TO PUBLIC", system=True)
+    try:
+        assert any(d.startswith("PUBLIC:") for d in b.grant_drift(spec))
+    finally:
+        b._run("REVOKE GRANT MATCH {*} ON GRAPH `neo4j` NODES * FROM PUBLIC", system=True)
+    b._run("GRANT MATCH {*} ON GRAPH `neo4j` NODES Payments TO `go_shopgraph__support`", system=True)
+    b._run("DENY MATCH {*} ON GRAPH `neo4j` FOR (n:Payments) WHERE n.card_last4 = '4242' TO `go_shopgraph__support`",
+           system=True)
+    drift = b.grant_drift(spec)
+    assert any("go_shopgraph__support" in d and "Payments" in d for d in drift)
+    lint = [r for r in b.audit(spec, ["support"]) if r.probe == "deny_with_property"]
+    assert lint and not lint[0].ok
+    # a member that leaves a region keeps its Neo4j privilege until the next apply: reported as drift
+    conn.execute("REVOKE region_north FROM sales_north")
+    try:
+        assert any("go_shopgraph__sales_north" in d for d in b.grant_drift(spec))
+        b.grant(spec)
+        assert not any("go_shopgraph__sales_north" in d for d in b.grant_drift(spec))
+        assert _names(b, "MATCH (c:Customers) RETURN c.name", "sales_north") == []
+    finally:
+        conn.execute("GRANT region_north TO sales_north")
+    b.grant(spec)
+    assert b.grant_drift(spec) == []
+
+
+@pytest.mark.integration
+def test_enterprise_cli_audit_passes(enterprise, plain_database, tmp_path):
+    conn, spec, b = enterprise
+    path = tmp_path / "ontology.yaml"
+    path.write_text(spec.to_yaml(), encoding="utf-8")
+    r = CliRunner().invoke(main, ["audit", "--dsn", plain_database, "--graph", "shopgraph", "--spec", str(path)])
+    assert r.exit_code == 0, r.output
+    assert "0 leaking probe(s)" in r.output and "0 grant drift(s)" in r.output

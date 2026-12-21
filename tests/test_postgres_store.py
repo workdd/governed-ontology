@@ -68,7 +68,7 @@ def test_spec_store_is_checked_and_kept_out_of_old_digests():
     assert "store" not in Spec.from_dict(base).to_dict()
     assert Spec.from_dict(base | {"store": "postgres"}).to_dict()["store"] == "postgres"
     with pytest.raises(SpecError, match="store must be"):
-        Spec.from_dict(base | {"store": "neo4j"})
+        Spec.from_dict(base | {"store": "memgraph"})
     with pytest.raises(SpecError, match="vle_roles applies to Apache AGE only"):
         Spec.from_dict(base | {"store": "postgres", "policy": {"vle_roles": ["graph_admin"]}})
 

@@ -383,7 +383,7 @@ class Spec:
     vle_roles: list[str] = field(default_factory=list)
     naming: dict[str, Any] = field(default_factory=dict)  # conventions inference used; see infer.Naming
     exclude: list[str] = field(default_factory=list)  # sources re-drafts leave out: `table` or `table:col,col`
-    store: str | None = None  # "age" or "postgres"; None: the graph's own, else AGE when installed
+    store: str | None = None  # "age", "postgres" or "neo4j"; None: the graph's own, else AGE when installed
     terms: dict[str, Term] = field(default_factory=dict)
     rules: dict[str, Rule] = field(default_factory=dict)
     metrics: dict[str, Metric] = field(default_factory=dict)
@@ -477,14 +477,29 @@ class Spec:
             roles |= set(l.readers)
         return roles
 
+    def _validate_neo4j(self) -> None:
+        """What the neo4j store cannot enforce or would confuse with its own names."""
+        if self.vle_roles:
+            raise SpecError("policy.vle_roles applies to Apache AGE only: Neo4j enforces its privileges on "
+                            "variable-length paths too; remove it")
+        for name, l in self.labels.items():
+            if name.startswith("_") or name.endswith("__closed"):
+                raise SpecError(f"label {name}: names starting with _ or ending in __closed are reserved "
+                                "in the neo4j store")
+            if l.is_edge and l.row_acl:
+                raise SpecError(f"edge {name}: a row ACL on an edge needs relationship property privileges, "
+                                "which Neo4j 5.26 does not have; edges already hide with either end")
+
     def validate(self) -> None:
         if not IDENT.match(self.graph) or len(self.graph) < 3:
             # AGE rejects very short graph names
             raise SpecError(f"graph name {self.graph!r} must be an identifier of 3+ characters")
         if self.min_approvals < 1:
             raise SpecError("governance.min_approvals must be >= 1")
-        if self.store not in (None, "age", "postgres"):
-            raise SpecError(f"store must be age or postgres, not {self.store!r}")
+        if self.store not in (None, "age", "postgres", "neo4j"):
+            raise SpecError(f"store must be age, postgres or neo4j, not {self.store!r}")
+        if self.store == "neo4j":
+            self._validate_neo4j()
         if self.store == "postgres":
             if self.vle_roles:
                 raise SpecError("policy.vle_roles applies to Apache AGE only: the postgres store has no "

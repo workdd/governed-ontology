@@ -103,3 +103,52 @@ def database(server):
     # drop it again so a long run does not fill the container's disk
     with psycopg.connect(server, autocommit=True) as c:
         c.execute(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+
+
+# The neo4j store. Community runs everywhere; Enterprise only when GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE
+# names an image and GOVERNED_ONTOLOGY_NEO4J_LICENSE says how its licence is accepted (yes or eval):
+# whoever runs it accepts Neo4j's licence, so CI does not.
+NEO4J_IMAGE = os.environ.get("GOVERNED_ONTOLOGY_NEO4J_IMAGE", "neo4j:5.26-community")
+NEO4J_PASSWORD = "test-password-1"
+
+
+def _neo4j(image: str, env: dict[str, str]):
+    if not _docker_ok():
+        pytest.skip("Docker is not available")
+    neo4j = pytest.importorskip("neo4j")
+    port = _free_port()
+    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    args = ["docker", "run", "-d", "--rm", "--name", name, "-e", f"NEO4J_AUTH=neo4j/{NEO4J_PASSWORD}",
+            "-p", f"127.0.0.1:{port}:7687"]
+    for k, v in env.items():
+        args += ["-e", f"{k}={v}"]
+    subprocess.run([*args, image], check=True, capture_output=True)
+    uri = f"bolt://127.0.0.1:{port}"
+    try:
+        for _ in range(90):
+            try:
+                with neo4j.GraphDatabase.driver(uri, auth=("neo4j", NEO4J_PASSWORD)) as d:
+                    d.verify_connectivity()
+                break
+            except Exception:
+                time.sleep(1)
+        else:
+            pytest.fail(f"{image} container did not start")
+        yield uri
+    finally:
+        subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
+
+
+@pytest.fixture(scope="session")
+def neo4j_server():
+    """Neo4j Community Edition: no roles or privileges."""
+    yield from _neo4j(NEO4J_IMAGE, {})
+
+
+@pytest.fixture(scope="session")
+def neo4j_ee_server():
+    image, licence = os.environ.get("GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE"), os.environ.get("GOVERNED_ONTOLOGY_NEO4J_LICENSE")
+    if not image or licence not in ("yes", "eval"):
+        pytest.skip("set GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE and GOVERNED_ONTOLOGY_NEO4J_LICENSE (yes or eval) "
+                    "to run the Neo4j Enterprise tests; doing so accepts Neo4j's licence")
+    yield from _neo4j(image, {"NEO4J_ACCEPT_LICENSE_AGREEMENT": licence})

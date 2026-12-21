@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -381,7 +382,7 @@ def apply(dsn: str, graph: str, indexes: bool, reapply: bool) -> None:
             raise click.ClickException(_relabel_message(spec, relabeled))
         try:
             made = apply_spec(conn, spec, indexes=indexes)
-        except ValueError as e:
+        except (ValueError, backend.BackendError) as e:
             raise click.ClickException(str(e)) from e
         governance.record_apply(conn, spec)
     click.echo(f"applied {graph} v{spec.version}" + (f", {made} indexes created" if indexes else ""))
@@ -394,7 +395,7 @@ def policy_cmd() -> None:
 
 @policy_cmd.command()
 @click.argument("spec_file", type=click.Path(exists=True, dir_okay=False))
-@click.option("--store", type=click.Choice(["age", "postgres"]),
+@click.option("--store", type=click.Choice(["age", "postgres", "neo4j"]),
               help="Graph store to render for. Default: the spec's store, else age.")
 def render(spec_file: str, store: str | None) -> None:
     """Print the policy SQL for a spec without applying it."""
@@ -422,10 +423,18 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
         tables = introspect.read_tables(src, spec.schema)
         _check_source_schema(spec, tables)
         _follow_source_revokes(conn, tables, spec)
-        stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
+        try:
+            stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
+        except backend.BackendError as e:
+            raise click.ClickException(str(e)) from e
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+
+
+def _not_on_neo4j(conn, graph: str, what: str) -> None:
+    if backend.for_connection(conn, graph).name == "neo4j":
+        raise click.ClickException(f"{what} is not available on the neo4j store yet")
 
 
 def _check_source_schema(spec: Spec, tables) -> None:
@@ -448,6 +457,16 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
     """
     from .sqltext import qi
     lost, gained = introspect.source_access_changes(spec, tables)
+    if lost and backend.for_spec(conn, spec).name == "neo4j":
+        narrowed = copy.deepcopy(spec)
+        for name, roles in lost.items():
+            narrowed.labels[name].readers = [r for r in narrowed.labels[name].readers if r not in roles]
+        backend.for_spec(conn, spec).grant(narrowed)
+        for name, roles in sorted(lost.items()):
+            click.echo(f"revoked {name} from {sorted(roles)} in Neo4j: they lost SELECT on "
+                       f"{spec.schema}.{spec.labels[name].table} in the source. Propose a version without them "
+                       "to record it.", err=True)
+        lost = {}
     for name, roles in sorted(lost.items()):
         table = f"{qi(spec.graph)}.{qi(name)}"
         holding = [r for r in roles if conn.execute(
@@ -481,9 +500,12 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
         store = backend.for_spec(conn, spec)
-        results = store.audit(spec, targets, _ts(as_of))
-        results += store.audit_without_grants(spec, _ts(as_of))
-        drift = store.grant_drift(spec)
+        try:
+            results = store.audit(spec, targets, _ts(as_of))
+            results += store.audit_without_grants(spec, _ts(as_of))
+            drift = store.grant_drift(spec)
+        except backend.BackendError as e:
+            raise click.ClickException(str(e)) from e
     for r in results:
         click.echo(str(r))
     for d in drift:
@@ -506,7 +528,10 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
     """Copy the graph as of one instant into a new graph with the same policy."""
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
-        backend.for_spec(conn, spec).snapshot(spec, _ts(as_of), target)
+        try:
+            backend.for_spec(conn, spec).snapshot(spec, _ts(as_of), target)
+        except backend.BackendError as e:
+            raise click.ClickException(str(e)) from e
     click.echo(f"created {target} as of {as_of}")
 
 
@@ -651,6 +676,8 @@ def simulate(dsn: str, source: str, graph: str, spec_file: str, roles: tuple[str
     proposed = Spec.load(spec_file)
     if proposed.graph != graph:
         raise click.UsageError(f"{spec_file} is for graph {proposed.graph}, not {graph}")
+    if proposed.store == "neo4j":
+        raise click.ClickException("simulate is not available on the neo4j store yet")
     with db.connect(dsn) as conn, db.connect(source) as src:
         try:
             approved = governance.applied_spec(conn, graph)
@@ -921,6 +948,7 @@ def prune(dsn: str, graph: str, before: str, yes: bool) -> None:
     from . import prune as prune_mod
     at = _ts(before)
     with db.connect(dsn) as conn:
+        _not_on_neo4j(conn, graph, "prune")
         try:
             counts = prune_mod.prune(conn, graph, at, apply=yes)
         except ValueError as e:
