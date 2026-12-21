@@ -532,17 +532,22 @@ def test_enterprise_a_load_narrows_the_applied_spec_after_apply(enterprise, plai
     # the load read v1, from a spec file that also gives support Payments: never granted from it
     stale = copy.deepcopy(spec)
     stale.labels["Payments"].readers.append("support")
+    stale.labels.pop("PAYMENTS_ORDER", None)  # a label the file leaves out, revoked from the applied spec
     assert any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))
     assert _count_as(b, removed, "support") > 0
     conn.execute("REVOKE SELECT ON shop.payments FROM finance")
+    failed: list[Exception] = []
     try:
         tables = introspect.read_tables(conn, spec.schema)
         with db.connect(plain_database) as applier, applier.transaction():
             governance.lock(applier, "shopgraph")  # apply of v2 starts
 
             def load() -> None:
-                with db.connect(plain_database) as lc:
-                    cli._follow_source_revokes(lc, tables, stale)
+                try:
+                    with db.connect(plain_database) as lc:
+                        cli._follow_source_revokes(lc, tables, stale)
+                except Exception as e:  # noqa: BLE001 - reported by the assertion below
+                    failed.append(e)
 
             t = threading.Thread(target=load)
             t.start()
@@ -553,7 +558,7 @@ def test_enterprise_a_load_narrows_the_applied_spec_after_apply(enterprise, plai
             neo4j_backend.Neo4jBackend(applier).grant(v2)
             governance.record_apply(applier, v2)
         t.join(60)
-        assert not t.is_alive()
+        assert not t.is_alive() and not failed, failed
     finally:
         conn.execute("GRANT SELECT ON shop.payments TO finance")
     assert not any("Payments" in c for c in _role_grants(b, "shopgraph", "finance"))

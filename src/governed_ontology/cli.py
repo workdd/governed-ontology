@@ -473,9 +473,9 @@ def _follow_source_revokes(conn, tables, spec: Spec) -> None:
                 for name, roles in lost.items():
                     narrowed.labels[name].readers = [r for r in narrowed.labels[name].readers if r not in roles]
                 backend.for_spec(conn, applied).grant(narrowed)
-        for name, roles in sorted(lost.items()):
+        for name, roles in sorted(lost.items()):  # labels of the applied spec, which --spec may lack
             click.echo(f"revoked {name} from {sorted(roles)} in Neo4j: they lost SELECT on "
-                       f"{spec.schema}.{spec.labels[name].table} in the source. Propose a version without them "
+                       f"{applied.schema}.{applied.labels[name].table} in the source. Propose a version without them "
                        "to record it.", err=True)
         lost = {}
     for name, roles in sorted(lost.items()):
