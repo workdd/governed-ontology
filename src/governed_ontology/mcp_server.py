@@ -21,6 +21,7 @@ import hmac
 import json
 import os
 import re
+import sys
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -111,6 +112,22 @@ def check_http_login(conn: psycopg.Connection, roles: list[str]) -> None:
 MAX_ROWS = 1000
 
 
+class Unreachable(psycopg.OperationalError):
+    """The database did not accept a connection, with a message that says what to check.
+
+    Still an OperationalError, so callers that handled a failed connection before keep doing so.
+    """
+
+    def __init__(self, error: psycopg.OperationalError):
+        first = (str(error).strip().splitlines() or ["connection failed"])[0]
+        super().__init__(f"cannot connect to the database: {first}. Check ONTOLOGY_DSN and that the server "
+                         "is reachable; the tool was not run.")
+
+
+# at startup, how long to wait for the database before serving the tools of every store
+STARTUP_CONNECT_TIMEOUT = 5
+
+
 class ToolError(ValueError):
     """A problem the agent can fix by changing its call."""
 
@@ -152,12 +169,16 @@ class Tools:
         self._store: str | None = None
 
     @contextmanager
-    def _connect(self, role: str | None = None) -> Iterator[psycopg.Connection]:
+    def _connect(self, role: str | None = None, connect_timeout: int | None = None) -> Iterator[psycopg.Connection]:
         if self.role_of is not None and role is None:
             role = self.role_of()
             if role is None or not _IDENT.match(role):
                 raise ToolError("no authenticated role for this request")
-        with db.connect(self.dsn) as conn:
+        try:
+            conn = db.connect(self.dsn, connect_timeout=connect_timeout)
+        except psycopg.OperationalError as e:
+            raise Unreachable(e) from e
+        with conn:
             if role is not None:
                 conn.execute(f"SET ROLE {qi(role)}")
             yield conn
@@ -166,10 +187,10 @@ class Tools:
         if self.role_of is not None and _ROLE_SWITCH.search(text):
             raise ToolError("set_config and U& escapes are refused on a shared server: they could switch role")
 
-    def store(self) -> str:
-        """The store the graph lives in: age (Cypher) or postgres (SQL)."""
+    def store(self, connect_timeout: int | None = None) -> str:
+        """The store the graph lives in: age (Cypher), postgres (SQL) or neo4j. Unreachable without a database."""
         if self._store is None:
-            with self._connect() as conn:
+            with self._connect(connect_timeout=connect_timeout) as conn:
                 self._store = backend.for_connection(conn, self.graph).name
         return self._store
 
@@ -421,7 +442,12 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         store = t._store
     else:
         t = Tools(dsn, graph, allow_propose)
-        store = t.store()
+        try:
+            store = t.store(connect_timeout=STARTUP_CONNECT_TIMEOUT)
+        except Unreachable as e:
+            # start anyway so a client can list the tools; each call connects again and reports the error
+            print(f"governed-ontology mcp: {e} Serving the tools of every store until it answers.", file=sys.stderr)
+            store = None
     if store == "postgres":
         intro = (f"Read the graph '{graph}', kept in plain PostgreSQL tables, as the database role this server "
                  "logs in with. Each label is a table in the graph's schema with id and properties (jsonb); "
@@ -429,6 +455,11 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
     elif store == "neo4j":
         intro = (f"Read the Neo4j graph '{graph}' as the database role this server logs in with. It holds the "
                  "current graph only: as_of and known_at are refused. ")
+    elif store is None:
+        intro = (f"Read the graph '{graph}' as the database role this server logs in with. The database did not "
+                 "answer when this server started, so the tools of every store are listed: query takes Cypher "
+                 "(Apache AGE, Neo4j), sql, neighbors and paths take the plain PostgreSQL store. A tool that does "
+                 "not fit the graph's store says so. ")
     else:
         intro = f"Read the Apache AGE graph '{graph}' as the database role this server logs in with. "
     who = "the token's database role" if tokens is not None else "the database role this server logs in with"
@@ -453,7 +484,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             def inner(*a, **k):
                 try:
                     return fn(*a, **k)
-                except ToolError as e:
+                except (ToolError, Unreachable) as e:
                     raise McpToolError(str(e)) from e
             return server.tool(annotations=annotations)(inner)
         return wrap
@@ -474,7 +505,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         and the labels it reads. Only terms whose labels you can all read are listed."""
         return t.terms()
 
-    if store == "postgres":
+    if store in ("postgres", None):
         @tool()
         def sql(sql: str, as_of: str | None = None, max_rows: int = 200,
                 known_at: str | None = None) -> dict[str, Any]:
@@ -504,7 +535,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             incomplete is true and some paths may be missing: set end_id or lower max_hops.
             """
             return t.paths(start_id, end_id, max_hops, direction, as_of, known_at, limit, max_expanded)
-    elif store == "neo4j":
+    if store == "neo4j":
         @tool()
         def query(cypher: str, columns: list[str] | None = None, max_rows: int = 200) -> dict[str, Any]:
             """Run a read-only Cypher query on the current graph, e.g. MATCH (c:Customers) RETURN c.name.
@@ -514,7 +545,7 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             Write clauses are refused and the session is read-only.
             """
             return t.query(cypher, columns, None, max_rows)
-    else:
+    elif store != "postgres":  # age, or not known yet
         @tool()
         def query(cypher: str, columns: list[str] | None = None, as_of: str | None = None,
                   max_rows: int = 200, known_at: str | None = None) -> dict[str, Any]:

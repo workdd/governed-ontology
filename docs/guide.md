@@ -582,6 +582,7 @@ Claude Desktop (`claude_desktop_config.json`):
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
 - Agent skills: copy `skills/governed-ontology-query` (querying over MCP) and `skills/governed-ontology-build` (building and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
+- If the database does not answer within 5 seconds at startup, the stdio server starts anyway and lists the tools of every store (`query`, `sql`, `neighbors`, `paths`), so a client or a registry can still see them. Each call then connects again and, while the database is still unreachable, fails with `cannot connect to the database` and what to check; nothing runs without the database. `--http` still refuses to start without it, as it checks the login first.
 
 ### One server for a team (HTTP)
 

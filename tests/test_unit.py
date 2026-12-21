@@ -643,3 +643,16 @@ def test_readme_status_names_no_release():
                       if re.match(r"\*\*(Status|상태|状态)", l))
         assert "alpha" in status or "알파" in status
         assert not re.search(r"\b0\.\d+", status), f"{name}: {status[:60]}"
+
+
+def test_the_sdist_holds_every_demo_folder_the_tests_read():
+    """The sdist ships tests/, so it must ship the demo files they open (0.10.0 left out demos/notes)."""
+    import re
+    import tomllib
+    root = Path(__file__).resolve().parents[1]
+    include = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["hatch"]["build"][
+        "targets"]["sdist"]["include"]
+    used = {m for p in root.glob("tests/*.py")
+            for m in re.findall(r"demos/[a-z0-9_]+", p.read_text(encoding="utf-8"))}
+    assert used and used <= set(include)
+    assert "docs/blog" in include  # test_blog.py renders the posts with docs/blog/build.py

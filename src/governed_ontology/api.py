@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 import psycopg
 
 from . import __version__, db
-from .mcp_server import MAX_ROWS, ToolError, Tools
+from .mcp_server import MAX_ROWS, ToolError, Tools, Unreachable
 
 MAX_BODY = 1 << 20  # 1 MiB: a query or a spec, not a data upload
 MAX_REQUESTS = 32  # requests served at once; more get 503 instead of a thread each
@@ -236,6 +236,8 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                                                                        else f"{method} not allowed here"})
             try:
                 self._send(200, fn())
+            except Unreachable as e:
+                self._send(503, {"error": str(e)})
             except ToolError as e:
                 self._send(403 if str(e).startswith("permission denied") else 400, {"error": str(e)})
             except (KeyError, ValueError, TypeError) as e:

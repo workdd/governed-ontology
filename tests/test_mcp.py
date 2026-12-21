@@ -8,7 +8,7 @@ from test_e2e import T1, T2, drafted, roles
 
 from governed_ontology import db, governance, loader
 from governed_ontology.cli import apply_spec
-from governed_ontology.mcp_server import _WRITE, ToolError, Tools, _strip_comments, build
+from governed_ontology.mcp_server import _WRITE, ToolError, Tools, Unreachable, _strip_comments, build
 from governed_ontology.spec import Meaning, Term
 
 
@@ -145,6 +145,57 @@ def test_mcp_server_lists_tools_without_approve(served):
         return await server.call_tool("query", {"cypher": "MATCH (c:Customers) RETURN c.name"})
     result = asyncio.run(call())
     assert not getattr(result, "is_error", False)
+
+
+NO_DATABASE = "postgresql://nobody@127.0.0.1:1/none"  # nothing listens on port 1: refused at once
+
+
+def test_without_a_database_the_server_starts_and_lists_the_tools_of_every_store():
+    async def names_of(server):
+        return sorted(t.name for t in await server.list_tools())
+
+    tools = asyncio.run(names_of(build(NO_DATABASE, "shopgraph")))
+    assert tools == ["definitions", "diff", "labels", "metric", "neighbors", "paths", "query", "spec", "sql",
+                     "terms", "versions", "whoami"]
+    assert "propose" not in tools  # still only with --allow-propose
+    assert "propose" in asyncio.run(names_of(build(NO_DATABASE, "shopgraph", allow_propose=True)))
+
+
+def test_without_a_database_a_tool_call_says_what_to_check():
+    with pytest.raises(Unreachable, match="cannot connect to the database.*Check ONTOLOGY_DSN"):
+        Tools(NO_DATABASE, "shopgraph").labels()
+    # still an OperationalError, so the dashboard, the REST API and the CLI handle it as before
+    assert issubclass(Unreachable, psycopg.OperationalError)
+
+    async def call():
+        return await build(NO_DATABASE, "shopgraph").call_tool("query", {"cypher": "MATCH (n) RETURN n"})
+    with pytest.raises(Exception, match="cannot connect to the database"):
+        asyncio.run(call())
+
+
+def test_stdio_without_a_database_lists_tools_and_fails_calls_clearly():
+    """What a registry's introspection does: start `governed-ontology mcp` with no reachable database."""
+    import shutil
+    import sys
+
+    from mcp import ClientSession, StdioServerParameters
+    from mcp.client.stdio import stdio_client
+
+    exe = shutil.which("governed-ontology") or str(__import__("pathlib").Path(sys.executable).parent / "governed-ontology")
+    params = StdioServerParameters(command=exe, args=["mcp", "--graph", "shopgraph"],
+                                   env={"ONTOLOGY_DSN": NO_DATABASE})
+
+    async def run():
+        async with stdio_client(params) as (read, write), ClientSession(read, write) as session:
+            init = await session.initialize()
+            tools = sorted(t.name for t in (await session.list_tools()).tools)
+            called = await session.call_tool("labels", {})
+            return init, tools, called
+
+    init, tools, called = asyncio.run(run())
+    assert "did not answer" in (init.instructions or "")
+    assert {"query", "sql", "labels", "whoami"} <= set(tools)
+    assert called.is_error and "Check ONTOLOGY_DSN" in " ".join(c.text for c in called.content)
 
 
 @pytest.mark.integration
