@@ -197,6 +197,7 @@ It never widens access. A label keeps only the readers that still have SELECT on
 | `--llm-propose` | Relations Claude proposes after reading the schema, to primary, unique or composite keys | One per table |
 | `--llm-describe` (on by default; `--no-llm-describe` skips it) | Descriptions, synonyms and business terms ([meaning and terms](#meaning-and-terms)) | One per 30 tables, plus one for terms |
 | `--llm` (optional) | Adds values contained in a key; Claude judges these name-less ones | One per name-less candidate that passes the data check |
+| `--vector` (optional) | Adds values contained in a key; a local embedding model decides among these name-less ones ([vector candidates](#vector-candidates-no-llm)) | None |
 
 Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
 
@@ -220,6 +221,7 @@ An empty or whitespace-only string is not a value: the check skips it as it skip
 | `name_rule` | The column fits a pattern in `naming`, e.g. `cust_no` for `tb_customer.no` under `{table}_{key}` with the alias `cust` | At least `--threshold` (default 95%) of its distinct values exist in the key |
 | `value_only` | Same type category and values contained in the key, name unrelated | As above, at least `--min-distinct` (default 3) distinct values, **and** a judge says the columns mean the same thing |
 | `llm_proposed` | The LLM reads the table and a catalog of all tables (names, types, keys, comments) | As above, and the proposal's confidence is at least 0.5. The target must be a primary or unique key |
+| `vector` | A `value_only` pair scored by a local embedding model (`--vector`) | As above, more similar than the average pair, and the target is not a dense integer key |
 
 Whatever its source, a candidate from a table to itself is rejected when the column equals its own row's key in at least half of the rows where it has a value. Such a column is a second copy of the key (exports often keep one), so all its values are in the key, yet it points at its own row; a parent column points at other rows, except for the occasional root that points at itself.
 
@@ -282,6 +284,49 @@ Each accepted relation is an edge label with its evidence (values below are illu
 ```
 
 `diff` and `ontology propose` mark these `[INFERRED]`, so the approver sees which edges come from evidence rather than from the schema.
+
+### Vector candidates (no LLM)
+
+When no LLM may see the schema, the name-less candidates have no judge and are all left out. `--vector` decides among them with an embedding model that runs where `init` runs, and makes no LLM call:
+
+```bash
+governed-ontology init --schema legacy --graph legacygraph --naming naming.yaml --no-llm-describe --vector -o ontology.yaml
+```
+
+For each `value_only` pair (a column whose values sit in a key of a compatible type), both sides are described in two short texts and embedded:
+
+- **name text**: the table name (without a `naming` prefix), the column name and its comment;
+- **value text**: up to 200 distinct values of the column: their type, count, length range, the three most common shapes (`AA99` for `AB1234`) and eight samples.
+
+The pair's `similarity` is the mean of the two cosines. A pair becomes a `vector` candidate when all of these hold:
+
+| Rule | Option | Default | Why |
+| --- | --- | --- | --- |
+| At least `--threshold` of the column's distinct values are in the key | `--threshold` | 0.95 | Containment decides, as for every candidate |
+| More similar than the average pair: `z`, the distance from the mean similarity of all scored pairs in standard deviations | `--vector-min-z` | 0 | Models put similarities on different scales; `z` does not depend on the scale. With fewer than 10 pairs there is no floor |
+| The column has enough distinct values | `--vector-min-distinct` | 1 | A code column with one value can be a real reference; its evidence shows `values_checked: 1` |
+| An integer key does not fill most of its range: distinct keys / (max − min + 1) below the option | `--vector-max-density` | 0.5 | A serial id holds every small number, so a count, a length or a page number is contained in it by construction |
+
+When one column fits several keys, the most similar one is kept; a `name_rule` or `llm_proposed` candidate for the same column wins over it. Pairs that fail a vector rule stay `value_only` and still go to the judge when `--llm` is also on. The edge records the evidence:
+
+```yaml
+    inferred: {method: vector, inclusion: 1.0, values_checked: 81, similarity: 0.8412, name_similarity: 0.7301,
+               value_similarity: 0.9523, embedder: hash, z: 1.84}
+```
+
+Like every inferred edge it is marked `[INFERRED]` and reaches the graph only in a version a person approves.
+
+| `--vector-model` | Runs | Install |
+| --- | --- | --- |
+| `hash` (default) | Built in: hashed character 3-grams. Deterministic, no download. Sees shared spellings and value shapes, not meaning | Nothing |
+| `st:<model or path>`, e.g. `st:intfloat/multilingual-e5-small` | sentence-transformers on this machine, on a GPU when there is one | `pip install sentence-transformers` |
+| `http://host:port[#model]` | An OpenAI-compatible `/v1/embeddings` server you run, such as text-embeddings-inference on a GPU host | Nothing |
+
+The value text contains sample values. With `hash` and `st:` they never leave the machine. With `http` they go to that server: point it only at a server you run, not at a third-party API, when the data is private. Texts and vectors are kept in memory for the run and not stored.
+
+What it does not do: it cannot find a relation that no column holds, the target must be a primary or unique key, and it compares single columns only. The dense-key rule also drops real references to serial ids; name them with a naming pattern, or raise `--vector-max-density` and review the extra candidates.
+
+Measured on a private legacy PostgreSQL dataset with no LLM, the generic naming file `{key}` found 5 of 10 relations and `{key}` with `--vector` found 9 of 10 (10 at `--threshold 0.8`), with none wrong; see the [comparison](comparison-auto-ontology.md#private-datasets).
 
 ## Meaning and terms
 
