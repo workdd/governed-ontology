@@ -29,7 +29,7 @@ flowchart LR
 
 `row_acl` 은 행 단위 권한입니다. 예를 들어 `{column: region, role: "region_{value}"}` 이면 `region='north'` 인 행은 `region_north` 역할의 멤버만 봅니다. 그 컬럼이 NULL 인 행은 기본(`if_missing: deny`)으로 아무도 보지 못하고, `if_missing: readers` 이면 라벨의 readers 가 모두 봅니다.
 
-`row_acl: {from: PASSAGE_NOTE}` 처럼 쓰면 행이 자기 컬럼 대신 부모 행의 권한을 상속합니다. RAG 청크가 원래 문서의 권한을 따르는 경우입니다. 각 passage 는 `PASSAGE_NOTE` 엣지로 연결된 note 가 받는 `_acl` 을 그대로 받고, 연결된 note 가 없으면 passage 자신의 `if_missing` 을 따릅니다. note 의 권한이 바뀌면 다음 load 에서 passage 도 새 버전이 생겨 `as_of` 로 과거 권한을 조회할 수 있습니다. `audit` 은 passage 에 저장된 `_acl` 이 아니라 note 의 컬럼으로 기대값을 계산합니다. 상속은 한 단계만 되고, 엣지는 passage 자신의 테이블에서 읽는 참조여야 합니다. 예제는 `examples/notes` 에 있습니다.
+`row_acl: {from: PASSAGE_NOTE}` 처럼 쓰면 행이 자기 컬럼 대신 부모 행의 권한을 상속합니다. RAG 청크가 원래 문서의 권한을 따르는 경우입니다. 각 passage 는 `PASSAGE_NOTE` 엣지로 연결된 note 가 받는 `_acl` 을 그대로 받고, 연결된 note 가 없으면 passage 자신의 `if_missing` 을 따릅니다. note 의 권한이 바뀌면 다음 load 에서 passage 도 새 버전이 생겨 `as_of` 로 과거 권한을 조회할 수 있습니다. `audit` 은 passage 에 저장된 `_acl` 이 아니라 note 의 컬럼으로 기대값을 계산합니다. 상속은 한 단계만 되고, 엣지는 passage 자신의 테이블에서 읽는 참조여야 합니다. 예제는 `demos/notes` 에 있습니다.
 
 # 03. 변경 승인: propose, approve, apply
 

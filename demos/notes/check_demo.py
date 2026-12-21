@@ -1,6 +1,6 @@
 """Check that the notes demo's scenarios show what their descriptions say (run by CI after demo.sh).
 
-    python examples/notes/check_demo.py DSN demo-scenarios.json
+    python demos/notes/check_demo.py DSN demo-scenarios.json
 """
 
 import sys

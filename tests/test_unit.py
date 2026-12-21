@@ -598,7 +598,7 @@ def test_text_files_are_read_and_written_as_utf8():
     root = Path(__file__).resolve().parents[1]
     loose = []
     for p in [*root.glob("src/**/*.py"), *root.glob("tests/*.py"), *root.glob("bench/**/*.py"),
-              *root.glob("examples/**/*.py")]:
+              *root.glob("demos/**/*.py")]:
         for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
             if not isinstance(node, ast.Call) or any(k.arg == "encoding" for k in node.keywords):
                 continue

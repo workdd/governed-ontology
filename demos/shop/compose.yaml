@@ -1,10 +1,10 @@
 # The shop demo in one command, with nothing installed but Docker:
 #
-#   docker compose -f examples/shop/compose.yaml up
+#   docker compose -f demos/shop/compose.yaml up
 #
 # then open http://127.0.0.1:8765/#scenarios. It starts PostgreSQL with AGE, loads the synthetic
-# shop four times (examples/shop/demo.sh), and serves a static copy of the dashboard, the same one
-# as the live demo. `docker compose -f examples/shop/compose.yaml down -v` removes it all.
+# shop four times (demos/shop/demo.sh), and serves a static copy of the dashboard, the same one
+# as the live demo. `docker compose -f demos/shop/compose.yaml down -v` removes it all.
 # For the live dashboard on your own graph, see docs/guide.md#dashboard.
 services:
   age:
@@ -41,7 +41,7 @@ services:
             if psql "$$ONTOLOGY_DSN" -qAtc 'SELECT 1' >/dev/null 2>&1; then ok=$$((ok + 1)); [ $$ok -ge 2 ] && break; else ok=0; fi
             sleep 2
           done
-          /src/examples/shop/demo.sh
+          /src/demos/shop/demo.sh
           governed-ontology dashboard --graph shopgraph --scenarios /tmp/demo-scenarios.json --export /site
         fi
         echo "open http://127.0.0.1:8765/#scenarios"

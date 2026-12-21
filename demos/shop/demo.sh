@@ -3,7 +3,7 @@
 #
 #   docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 #   export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
-#   examples/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
+#   demos/shop/demo.sh          # then open http://127.0.0.1:8765/#scenarios
 #
 # Needs a superuser DSN on a database without the shop schema or shopgraph (a fresh container).
 # Shows the business terms each role is given, loads the shop four times, one change each month, writes the scenarios to demo-scenarios.json

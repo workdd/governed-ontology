@@ -3,7 +3,7 @@ name: demo-pages
 on:
   push:
     branches: [main]
-    paths: ["src/governed_ontology/**", "examples/shop/**", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,8 +30,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
-      - run: sleep 3 && examples/shop/demo.sh
-      - run: uv run python examples/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
+      - run: sleep 3 && demos/shop/demo.sh
+      - run: uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
       - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site
       - uses: actions/upload-pages-artifact@v3
         with:
