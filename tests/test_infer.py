@@ -388,6 +388,74 @@ def test_blank_strings_are_not_values(database):
     assert (eip.distinct, eip.accepted, eip.reason) == (0, False, "no values")
 
 
+NO_KEYS = """
+CREATE SCHEMA nokeys;
+CREATE TABLE nokeys.declared (id int PRIMARY KEY, other int);
+CREATE TABLE nokeys.item (name text, id varchar(10), code varchar(5), note text, qty int, price numeric(8,2),
+                          made date, long_text text);
+CREATE TABLE nokeys.one (label text, n int);
+CREATE TABLE nokeys.empty (id int);
+CREATE TABLE nokeys.link (a int REFERENCES nokeys.declared (id), b int);
+CREATE TABLE nokeys.dup (id int, item_id varchar(10));
+INSERT INTO nokeys.declared VALUES (1, 1), (2, 1);
+INSERT INTO nokeys.item VALUES ('big box', 'i1', 'A', 'x', 1, 1.5, '2026-01-01', repeat('a', 200)),
+                               ('cup', 'i2', '', 'y', 2, 2.5, '2026-01-02', repeat('b', 200)),
+                               ('mug', 'i3', 'C', NULL, 3, 3.5, '2026-01-03', repeat('c', 200));
+INSERT INTO nokeys.one VALUES ('only', 1);
+INSERT INTO nokeys.link VALUES (1, 1), (2, 2);
+INSERT INTO nokeys.dup VALUES (1, 'i1'), (1, 'i2'), (2, 'i3'), (3, 'i3');
+"""
+
+
+@pytest.mark.integration
+def test_keys_from_data(database):
+    """A table without any declared key gets one from its rows; declared keys and link tables are left alone."""
+    with db.connect(database) as conn:
+        conn.execute(NO_KEYS)
+        tables = introspect.read_tables(conn, "nokeys")
+        notes = introspect.keys_from_data(conn, tables, "nokeys")
+        item, one = tables["item"], tables["one"]
+        # id first by its name; name has spaces but is still unique; code has '', note a NULL, price is numeric,
+        # made is a date and long_text is too long to be an identifier
+        assert item.primary_key == ["id"] and item.unique_keys == [["name"], ["qty"]]
+        assert item.data_key_columns == {"id", "name", "qty"}
+        assert item.key_evidence["method"] == "data_key" and item.key_evidence["values_checked"] == 3
+        assert one.primary_key == ["label"] and one.unique_keys == []  # one row: every column is distinct
+        for name in ("empty", "link", "dup"):
+            assert tables[name].primary_key == [] and not tables[name].key_evidence, name
+        assert tables["declared"].primary_key == ["id"] and not tables["declared"].key_evidence
+        assert any(n.startswith("item: no declared key; key id found in the data (3 rows") for n in notes)
+        spec, _ = introspect.draft_spec(tables, "nokeysgraph", "nokeys")
+        assert spec.labels["Item"].inferred["method"] == "data_key" and spec.labels["Declared"].inferred is None
+        # a relation to a key from the data says so in its evidence
+        cands = infer.infer(conn, "nokeys", tables, Options(naming=Naming(column_patterns=["{table}_id"])))
+    c = next(x for x in cands if (x.child, x.column, x.parent) == ("dup", "item_id", "item"))
+    assert c.accepted and c.evidence()["target_key"] == "from data, not declared"
+
+
+def test_unique_key_from_data_is_no_owner_of_a_key_name():
+    """A side table with one row per owner has a distinct copy of the owner's id; `{key}` must not point at it."""
+    def t(name, cols, pk, uniques=(), data=()):
+        return Table(name, list(cols), list(pk), unique_keys=[[u] for u in uniques],
+                     column_types={c: ("character varying(5)", "S") for c in cols}, data_key_columns=set(data))
+    tables = {"owner": t("owner", ["owner_id", "name"], ["owner_id"]),
+              "side": t("side", ["id", "owner_id"], ["id"], ["owner_id"], ["id", "owner_id"]),
+              "thing": t("thing", ["id", "owner_id"], ["id"])}
+    got = {(c.child, c.column, c.parent) for c in infer.find_candidates(tables, Naming(column_patterns=["{key}"]),
+                                                                       value_only=False)}
+    # owner_id is owned by owner alone: the side table's copy, unique only in the data, does not count
+    assert got == {("thing", "owner_id", "owner"), ("side", "owner_id", "owner")}
+    # a pattern that names the table may still point at a unique key from the data
+    got = {(c.child, c.column, c.parent) for c in infer.find_candidates(
+        tables, Naming(column_patterns=["{table}_{key}"]), value_only=False)}
+    assert ("thing", "owner_id", "side") not in got
+    tables["thing"].columns.append("side_owner_id")
+    tables["thing"].column_types["side_owner_id"] = ("character varying(5)", "S")
+    got = {(c.child, c.column, c.parent, c.parent_key) for c in infer.find_candidates(
+        tables, Naming(column_patterns=["{table}_{key}"]), value_only=False)}
+    assert ("thing", "side_owner_id", "side", "owner_id") in got
+
+
 @pytest.mark.integration
 def test_failed_comparison_skips_only_that_candidate(database):
     with db.connect(database) as conn:

@@ -225,7 +225,8 @@ PROPOSE_SCHEMA = {
 
 
 def catalog_entry(t: Table) -> str:
-    keys = [f"primary key ({', '.join(t.primary_key)})"] if t.primary_key else []
+    keys = [f"primary key ({', '.join(t.primary_key)})" + (" found in the data, not declared" if t.key_evidence else "")
+            ] if t.primary_key else []
     keys += [f"unique ({', '.join(k)})" for k in t.unique_keys]
     cols = ", ".join(f"{c} {t.column_types.get(c, ('?', ''))[0]}" for c in t.columns)
     fks = [f"declared fk ({', '.join(f.columns)}) -> {f.ref_table}" for f in t.foreign_keys]
