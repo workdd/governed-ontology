@@ -16,6 +16,9 @@ Two kinds of candidate, both checked against the data:
   tables, business keys), so this finds what naming patterns cannot. The parent side
   may be a primary key, a unique key or a composite key. Every proposal is
   still checked against the data and kept only above the inclusion threshold.
+* ``vector``: a ``value_only`` pair that a local embedding model (:mod:`.vector`) finds more similar
+  than the average pair, whose parent key is not a dense integer range. No LLM is involved; the
+  similarity and the containment both go into the evidence for the reviewer.
 
 Every accepted relation becomes an edge label carrying its evidence, so the
 approver of the ontology version decides with the numbers in front of them.
@@ -76,7 +79,7 @@ class Candidate:
     column: str
     parent: str
     parent_key: str
-    method: str  # name_rule | value_only | llm_proposed
+    method: str  # name_rule | value_only | llm_proposed | vector
     distinct: int = 0
     contained: int = 0
     verdict: Verdict | None = None
@@ -87,6 +90,9 @@ class Candidate:
     proposed: Verdict | None = None  # an LLM proposal that agrees with a rule candidate
     pattern: str = ""  # the naming pattern a name_rule candidate fits
     target_key_from_data: bool = False  # the parent key was found in the data (keys_from_data), not declared
+    vec: Any = None  # vector.Score of a value_only pair, when --vector scored it
+    z: float | None = None  # its similarity's distance from the mean of all scored pairs, in standard deviations
+    embedder: str = ""
 
     def __post_init__(self) -> None:
         self.columns = list(self.columns) or [self.column]
@@ -110,6 +116,11 @@ class Candidate:
             ev["pattern"] = self.pattern
         if self.target_key_from_data:
             ev["target_key"] = "from data, not declared"
+        if self.method == "vector" and self.vec is not None:
+            ev.update({"similarity": self.vec.similarity, "name_similarity": self.vec.name_similarity,
+                       "value_similarity": self.vec.value_similarity, "embedder": self.embedder})
+            if self.z is not None:
+                ev["z"] = round(self.z, 2)
         v = self.verdict or self.proposed
         if v:
             ev.update({"judge": v.judge, "confidence": v.confidence, "reason": v.reason})
@@ -119,8 +130,9 @@ class Candidate:
 
     def __str__(self) -> str:
         state = "accepted" if self.accepted else f"rejected ({self.reason})"
+        sim = f", similarity {self.vec.similarity:.2f}" if self.method == "vector" and self.vec is not None else ""
         return (f"{self.child}.{'+'.join(self.columns)} -> {self.parent}.{'+'.join(self.parent_columns)} "
-                f"[{self.method}, inclusion {self.inclusion:.0%} of {self.distinct}] {state}")
+                f"[{self.method}, inclusion {self.inclusion:.0%} of {self.distinct}{sim}] {state}")
 
 
 @dataclass
@@ -163,6 +175,10 @@ class Options:
     naming: Naming | None = None  # the only source of name candidates
     proposer: Proposer | None = None  # --llm-propose: an LLM proposes candidates; no value_only scan
     send_samples: bool = False  # send example values to the LLM; off by default
+    vector: Any = None  # a vector.Embedder: --vector scores value_only pairs locally
+    vector_min_z: float = 0.0  # a vector pair must be at least this far above the mean similarity
+    vector_min_distinct: int = 1
+    vector_max_density: float = 0.5  # an integer parent key filling this share of its range proves nothing
     errors: list[str] = field(default_factory=list)
     candidates: list[Candidate] = field(default_factory=list)
 
@@ -462,6 +478,75 @@ NOT_CHECKED = "needs a judge (--llm); values not checked"
 SAME_ROW_MAX = 0.5  # a self-reference that equals its own row's key at least this often is a copy of the key
 
 
+VALUES_FOR_TEXT = 200  # distinct values read per column for its value text
+
+
+def column_values(conn: psycopg.Connection, schema: str, table: str, column: str, n: int = VALUES_FOR_TEXT) -> list[str]:
+    """Up to n distinct values of a column as text, in order (char(n) padding dropped)."""
+    if source.is_mariadb(conn):
+        sql = (f"SELECT DISTINCT LEFT(CAST({mariadb.qi(column)} AS CHAR), 40) AS v FROM {mariadb.qi(schema)}."
+               f"{mariadb.qi(table)} WHERE {mariadb.qi(column)} IS NOT NULL ORDER BY v LIMIT %s")
+    else:
+        sql = (f"SELECT DISTINCT left({qi(column)}::text, 40) AS v FROM {qi(schema)}.{qi(table)} "
+               f"WHERE {qi(column)} IS NOT NULL ORDER BY v LIMIT %s")
+    try:
+        with conn.transaction():
+            rows = conn.execute(sql, (n,)).fetchall()
+    except source.errors():
+        return []
+    return [str(r[0]) for r in rows if str(r[0]).strip()]  # blank strings are not values, as in measure()
+
+
+def score_pairs(conn: psycopg.Connection, schema: str, tables: dict[str, Table], pairs: list[Candidate],
+                opts: Options) -> None:
+    """Set vec and z on each pair: the similarity of the child column and the parent key."""
+    from . import vector  # noqa: PLC0415
+
+    if not pairs:
+        return
+    prefixes = opts.naming.table_prefixes if opts.naming else []
+    texts: dict[tuple[str, str], tuple[str, str]] = {}
+    for c in pairs:
+        for table, col in ((c.child, c.column), (c.parent, c.parent_key)):
+            if (table, col) in texts:
+                continue
+            t = tables[table]
+            stem = t.relname
+            for p in prefixes:
+                if stem.lower().startswith(p.lower()) and len(stem) > len(p):
+                    stem = stem[len(p):]
+                    break
+            values = column_values(conn, *t.source(schema), col)
+            texts[(table, col)] = (vector.name_text(stem, col, t.comments.get(col, "")),
+                                   vector.value_text(t.column_types.get(col, ("", ""))[1], values))
+    sides = vector.embed_sides(opts.vector, texts)
+    for c in pairs:
+        c.vec = vector.score(sides[(c.child, c.column)], sides[(c.parent, c.parent_key)])
+        c.embedder = opts.vector.name
+    sims = [c.vec.similarity for c in pairs]
+    if len(sims) >= 10:  # too few pairs for a mean to say anything: no floor
+        mean = sum(sims) / len(sims)
+        sd = (sum((x - mean) ** 2 for x in sims) / len(sims)) ** 0.5
+        for c in pairs:
+            c.z = (c.vec.similarity - mean) / sd if sd else 0.0
+
+
+def key_density(conn: psycopg.Connection, schema: str, tables: dict[str, Table], table: str, key: str) -> float | None:
+    """Distinct values of an integer key over the size of its range; None when it cannot be read."""
+    t = tables[table]
+    s, rel = t.source(schema)
+    q = (lambda n: mariadb.qi(n)) if source.is_mariadb(conn) else qi
+    try:
+        with conn.transaction():
+            n, lo, hi = conn.execute(f"SELECT COUNT(DISTINCT {q(key)}), MIN({q(key)}), MAX({q(key)}) "
+                                     f"FROM {q(s)}.{q(rel)}").fetchone()
+    except source.errors():
+        return None
+    if not n:
+        return None
+    return int(n) / (int(hi) - int(lo) + 1)
+
+
 def same_row_share(conn: psycopg.Connection, schema: str, tables: dict[str, Table], table: str, column: str,
                    key: str) -> float | None:
     """Of the rows where the column has a value (not NULL, not blank), the share where it equals the row's own key.
@@ -489,9 +574,27 @@ def same_row_share(conn: psycopg.Connection, schema: str, tables: dict[str, Tabl
     return int(same or 0) / int(n) if n else None
 
 
+def _vector_rejects(conn: psycopg.Connection, schema: str, tables: dict[str, Table], c: Candidate, opts: Options,
+                    densities: dict[tuple[str, str], float | None]) -> str:
+    """Why a measured value_only pair above the threshold is not a vector candidate; empty when it is."""
+    if c.z is not None and c.z < opts.vector_min_z:
+        return f"similarity {c.vec.similarity:.2f} not above the others (z {c.z:.2f} < {opts.vector_min_z})"
+    if c.distinct < opts.vector_min_distinct:
+        return f"fewer than {opts.vector_min_distinct} distinct values"
+    if tables[c.parent].column_types.get(c.parent_key, ("", ""))[1] == "N":
+        k = (c.parent, c.parent_key)
+        if k not in densities:
+            densities[k] = key_density(conn, schema, tables, *k)
+        d = densities[k]
+        if d is None or d >= opts.vector_max_density:
+            return (f"{c.parent}.{c.parent_key} fills {d:.0%} of its range, so containment proves little"
+                    if d is not None else f"could not read the range of {c.parent}.{c.parent_key}")
+    return ""
+
+
 def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts: Options) -> list[Candidate]:
     """Measure every candidate and decide which ones become relations."""
-    cands = find_candidates(tables, opts.naming, value_only=opts.proposer is None)
+    cands = find_candidates(tables, opts.naming, value_only=opts.proposer is None or opts.vector is not None)
     if opts.proposer is not None:
         by_pair = {c.pair: c for c in cands}
         for p in proposed_candidates(conn, schema, tables, opts):
@@ -501,12 +604,15 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
             else:
                 cands.append(p)
                 by_pair[p.pair] = p
+    if opts.vector is not None:
+        score_pairs(conn, schema, tables, [c for c in cands if c.method == "value_only"], opts)
+    densities: dict[tuple[str, str], float | None] = {}
     for c in cands:
         parent = tables.get(c.parent)
         c.target_key_from_data = bool(parent) and bool(set(c.parent_columns) & parent.data_key_columns)
         if c.reason.startswith("proposal rejected"):
             continue
-        if c.method == "value_only" and opts.judge is None:
+        if c.method == "value_only" and opts.judge is None and c.vec is None:
             # only a judge can accept it, so its values are not read: on keyless or large tables this check was
             # most of the run, for candidates that were all rejected
             c.reason = NOT_CHECKED
@@ -530,6 +636,10 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
                 c.accepted = True
             else:
                 c.reason = f"proposal confidence {c.verdict.confidence:.2f} below {opts.min_confidence}"
+        elif c.vec is not None and not (why := _vector_rejects(conn, schema, tables, c, opts, densities)):
+            c.method, c.accepted = "vector", True
+        elif c.vec is not None and opts.judge is None:
+            c.reason = f"vector: {why}"
         elif c.distinct < opts.min_distinct:
             c.reason = f"fewer than {opts.min_distinct} distinct values"
         elif opts.judge is None:
@@ -546,14 +656,18 @@ def infer(conn: psycopg.Connection, schema: str, tables: dict[str, Table], opts:
 
     # one target per column: keep the best accepted candidate
     best: dict[tuple[str, tuple[str, ...]], Candidate] = {}
-    rank = {"name_rule": 2, "llm_proposed": 2, "value_only": 1}
+    rank = {"name_rule": 2, "llm_proposed": 2, "vector": 1.5, "value_only": 1}
+
+    def strength(c: Candidate) -> tuple[float, float, float]:
+        conf = c.verdict.confidence if c.verdict else c.vec.similarity if c.method == "vector" else 1.0
+        return rank[c.method], conf, c.inclusion
+
     for c in cands:
         if not c.accepted:
             continue
         k = (c.child, tuple(c.columns))
         cur = best.get(k)
-        score = (rank[c.method], c.verdict.confidence if c.verdict else 1.0, c.inclusion)
-        if cur is None or score > (rank[cur.method], cur.verdict.confidence if cur.verdict else 1.0, cur.inclusion):
+        if cur is None or strength(c) > strength(cur):
             if cur:
                 cur.accepted, cur.reason = False, f"another target fits better ({c.parent})"
             best[k] = c

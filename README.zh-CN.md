@@ -199,7 +199,7 @@ stateDiagram-v2
 
 | | |
 | --- | --- |
-| [指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 演练、本体规格、关系推断（`--llm-naming`、`--llm`、`--llm-propose`）、命令、仪表盘、MCP |
+| [指南](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 演练、本体规格、关系推断（`--llm-naming`、`--llm`、`--llm-propose`、不用 LLM 的 `--vector`）、命令、仪表盘、MCP |
 | [访问控制与版本管理](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
 | [基准测试](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 对比如何运行和评分 |
 | [设计笔记](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 韩文 |

@@ -111,6 +111,16 @@ def main() -> None:
                    "credentials (an API key, `ant auth login`, or --llm-backend claude-code). Column comments "
                    "are used first; with --from-spec only empty slots are filled. --no-llm-describe skips it.")
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
+@click.option("--vector", "vector_on", is_flag=True,
+              help="Also accept value-only candidates by local vector similarity (no LLM). Off by default.")
+@click.option("--vector-model", default="hash", show_default=True,
+              help="hash (built in), st:<sentence-transformers model or path>, or http(s)://host/v1/embeddings[#model] "
+                   "(a server you run; values are sent to it).")
+@click.option("--vector-min-z", default=0.0, show_default=True,
+              help="A vector pair must be this many standard deviations above the mean similarity of all pairs.")
+@click.option("--vector-min-distinct", default=1, show_default=True, help="Distinct values a vector candidate needs.")
+@click.option("--vector-max-density", default=0.5, show_default=True,
+              help="Skip integer parent keys that fill at least this share of their range: anything small fits them.")
 @click.option("--from-spec", "from_spec", type=click.Path(exists=True, dir_okay=False),
               help="A reviewed spec of the same source: keep its label names, directions, row ACLs, governance and "
                    "`exclude` list, matching labels by source table and columns. Never adds readers or properties.")
@@ -125,7 +135,9 @@ def main() -> None:
 def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
          llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
-         strict: bool, llm_describe: bool, keys_from_data: bool = True) -> None:
+         strict: bool, llm_describe: bool, keys_from_data: bool = True, vector_on: bool = False,
+         vector_model: str = "hash", vector_min_z: float = 0.0, vector_min_distinct: int = 1,
+         vector_max_density: float = 0.5) -> None:
     """Draft an ontology spec from one or more source schemas and their grants."""
     if tuple(schemas) == ("public",) and source_mod.default_schema(source):
         schemas = (source_mod.default_schema(source),)  # a MariaDB database plays the part of the schema
@@ -150,7 +162,7 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
         key_notes = introspect.keys_from_data(conn, tables, schema) if keys_from_data else []
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
         warnings[:0] = getattr(conn, "notes", []) + key_notes
-        if infer or llm or llm_propose or naming_file or llm_naming:
+        if infer or llm or llm_propose or naming_file or llm_naming or vector_on:
             from .judge import make_client
             try:
                 client = make_client(llm_backend) if (llm or llm_propose or llm_naming) else None
@@ -167,7 +179,15 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
                 from .judge import ClaudeProposer
                 proposer = ClaudeProposer(model=llm_model, client=client)
             opts = infer_mod.Options(threshold=threshold, min_distinct=min_distinct, sample=sample, naming=naming,
-                                     judge=judge, proposer=proposer, send_samples=llm_samples)
+                                     judge=judge, proposer=proposer, send_samples=llm_samples,
+                                     vector_min_z=vector_min_z, vector_min_distinct=vector_min_distinct,
+                                     vector_max_density=vector_max_density)
+            if vector_on:
+                from .vector import make_embedder
+                try:
+                    opts.vector = make_embedder(vector_model)
+                except (ValueError, RuntimeError) as e:
+                    raise click.UsageError(str(e)) from e
             cands = infer_mod.infer(conn, schema, tables, opts)
             for e in opts.errors:
                 click.echo(f"infer: {e}", err=True)

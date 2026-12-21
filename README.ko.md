@@ -199,7 +199,7 @@ stateDiagram-v2
 
 | | |
 | --- | --- |
-| [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`), 명령, 대시보드, MCP |
+| [가이드](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 따라 하기, 온톨로지 스펙, 관계 추론(`--llm-naming`, `--llm`, `--llm-propose`, LLM 없는 `--vector`), 명령, 대시보드, MCP |
 | [접근 제어와 버전 관리](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
 | [벤치마크](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 비교 실행과 채점 방법 |
 | [NVIDIA Auto Ontology 와 비교](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md) | 목적, 접근, 이력, 승인, LLM 의존을 나란히 비교, 각자 나은 점, 같이 쓰는 방법 |

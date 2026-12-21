@@ -201,7 +201,7 @@ Where permissions come from, how access is taken away, and the `as_of` timeline:
 
 | | |
 | --- | --- |
-| [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--llm-naming`, `--llm`, `--llm-propose`), commands, dashboard, MCP |
+| [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, the ontology spec, relation inference (`--llm-naming`, `--llm`, `--llm-propose`, `--vector` without an LLM), commands, dashboard, MCP |
 | [Access control and versioning](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
 | [Benchmark](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | How the BIRD comparison is run and scored |
 | [Compared with NVIDIA Auto Ontology](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md) | Purpose, access, history, approval and LLM use side by side; where each is stronger; using both |
