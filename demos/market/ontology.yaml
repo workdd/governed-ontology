@@ -1,0 +1,183 @@
+# The market demo's ontology: version 2. demo.py starts from version 1, the same without Suppliers.
+graph: marketgraph
+version: 1
+source:
+  schema: market
+governance:
+  approvers:
+  - ontology_owner
+  min_approvals: 1
+labels:
+  Customers:
+    meaning:
+      description: A person who buys from the market. Their region decides which sales team sees them.
+      properties:
+        tier: basic, plus or gold
+    kind: vertex
+    source:
+      table: customers
+      key:
+      - id
+    properties:
+    - id
+    - name
+    - region
+    - tier
+    readers:
+    - finance
+    - sales
+    - support
+    row_acl:
+      column: region
+      role: region_{value}
+  Orders:
+    meaning:
+      description: One purchase by one customer. Seen by whoever may see the customer.
+    kind: vertex
+    source:
+      table: orders
+      key:
+      - id
+    properties:
+    - id
+    - quantity
+    - status
+    - placed_on
+    readers:
+    - finance
+    - sales
+    row_acl:
+      from: ORDERED_BY
+  Products:
+    meaning:
+      description: An item the market sells.
+    kind: vertex
+    source:
+      table: products
+      key:
+      - id
+    properties:
+    - id
+    - name
+    - category
+    - price
+    readers:
+    - finance
+    - sales
+    - support
+  Reviews:
+    meaning:
+      description: A star rating a shopper gave a product.
+    kind: vertex
+    source:
+      table: reviews
+      key:
+      - id
+    properties:
+    - id
+    - title
+    - stars
+    readers:
+    - sales
+    - support
+  Payments:
+    meaning:
+      description: A card payment for one order. Only finance reads it.
+    kind: vertex
+    source:
+      table: payments
+      key:
+      - id
+    properties:
+    - id
+    - method
+    - amount
+    readers:
+    - finance
+  Suppliers:
+    meaning:
+      description: A company the market buys from. In the graph since version 2.
+    kind: vertex
+    source:
+      table: suppliers
+      key:
+      - id
+    properties:
+    - id
+    - name
+    - country
+    readers:
+    - sales
+  ORDERED_BY:
+    meaning:
+      description: The customer who placed the order.
+    kind: edge
+    source:
+      table: orders
+      from: Orders
+      to: Customers
+      from_columns:
+      - id
+      to_columns:
+      - customer_id
+    readers:
+    - finance
+    - sales
+  CONTAINS:
+    meaning:
+      description: The product that was ordered.
+    kind: edge
+    source:
+      table: orders
+      from: Orders
+      to: Products
+      from_columns:
+      - id
+      to_columns:
+      - product_id
+    readers:
+    - finance
+    - sales
+  RATES:
+    meaning:
+      description: The product the review is about.
+    kind: edge
+    source:
+      table: reviews
+      from: Reviews
+      to: Products
+      from_columns:
+      - id
+      to_columns:
+      - product_id
+    readers:
+    - sales
+    - support
+  PAYS_FOR:
+    meaning:
+      description: The order the payment is for.
+    kind: edge
+    source:
+      table: payments
+      from: Payments
+      to: Orders
+      from_columns:
+      - id
+      to_columns:
+      - order_id
+    readers:
+    - finance
+  SUPPLIED_BY:
+    meaning:
+      description: Where the item comes from.
+    kind: edge
+    source:
+      table: products
+      from: Products
+      to: Suppliers
+      from_columns:
+      - id
+      to_columns:
+      - supplier_id
+    readers:
+    - sales

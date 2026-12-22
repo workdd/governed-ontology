@@ -1,12 +1,13 @@
-# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard under /demo/,
-# with the README's first steps, the posts in docs/blog and the comparison pages in docs. Pull requests that touch these build the site without deploying it.
+# Build the market and the shop on a fresh PostgreSQL with AGE and publish static copies of their dashboards under /demo/ and /demo/shop/,
+# with a first page, the posts in docs/blog and the comparison pages in docs. A browser opens every page before the site is published.
+# Pull requests that touch these build and check the site without deploying it.
 name: demo-pages
 on:
   push:
     branches: [main]
-    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", "docs/comparison-*.md", "README.md", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", "demos/market/**", "docs/blog/**", "docs/comparison-*.md", "README.md", ".github/workflows/pages.yml"]
   pull_request:
-    paths: ["src/governed_ontology/**", "demos/shop/**", "docs/blog/**", "docs/comparison-*.md", "README.md", ".github/workflows/pages.yml"]
+    paths: ["src/governed_ontology/**", "demos/shop/**", "demos/market/**", "docs/blog/**", "docs/comparison-*.md", "README.md", ".github/workflows/pages.yml"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -27,6 +28,7 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     env:
       ONTOLOGY_DSN: postgresql://postgres:demo@localhost:5432/postgres
+      MARKET_DSN: postgresql://postgres:demo@localhost:5432/market
       DEMO_SERVE: "0"
       DEMO_SCENARIOS: demo-scenarios.json
     steps:
@@ -35,8 +37,19 @@ jobs:
       - run: uv sync
       - run: sleep 3 && demos/shop/demo.sh
       - run: uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
-      - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo
+      - run: psql "$ONTOLOGY_DSN" -c 'CREATE DATABASE market'
+      - run: uv run python demos/market/demo.py "$MARKET_DSN" market-scenarios.json
+      - run: uv run governed-ontology dashboard --dsn "$MARKET_DSN" --graph marketgraph --scenarios market-scenarios.json --export site/demo
+      - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo/shop
       - run: uv run python docs/blog/build.py site
+      - run: uv run playwright install --with-deps chromium
+      - run: uv run python docs/blog/check_site.py site site-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: site-screenshots
+          path: site-screenshots
+          if-no-files-found: ignore
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

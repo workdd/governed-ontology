@@ -1,15 +1,18 @@
-"""Build the project's site: a first page, the demo's data for Loads, the posts in docs/blog/*.md and the comparisons.
+"""Build the project's site: a first page, the demos' extra data, the posts in docs/blog/*.md and the comparisons.
 
-    uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo
+    uv run governed-ontology dashboard --graph marketgraph --scenarios market-scenarios.json --export site/demo
+    uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo/shop
     uv run python docs/blog/build.py site
+    uv run python docs/blog/check_site.py site    # takes the first page's picture of the demo, and checks the site
 
-Writes site/index.html from the README's one-line introduction, "Quick start" and "Pick by goal" sections, so the site
-and the README stay the same text; site/blog/<slug>/index.html for each post and site/blog/index.html listing them; and
-site/<name>.html for the comparison pages docs/comparison-*.md (no front matter).
+Writes site/index.html from landing.html and the README's one-line introduction, "Quick start" and "Pick by goal"
+sections, so the site and the README stay the same text; site/blog/<slug>/index.html for each post and
+site/blog/index.html listing them; and site/<name>.html for the comparison pages docs/comparison-*.md (no front matter).
 A post starts with front matter holding `title:` and `date:` (YYYY-MM-DD), then Markdown.
 
-The demo in site/demo shows the Loads screen with the made-up runs of loads_sample.py, and says so: readers, whose view
-the demo shows, see no load runs. Links to the site from before the demo had a page of its own lead to it.
+The demos show the Loads screen with the made-up runs of loads_sample.py, and say so: readers, whose view a demo shows,
+see no load runs. The market in site/demo also gets its tour. Links from before the demos had pages of their own lead to
+them.
 """
 
 from __future__ import annotations
@@ -28,12 +31,7 @@ import loads_sample  # noqa: E402
 
 SITE = "https://workdd.github.io/governed-ontology/"
 START_SECTIONS = ("## Quick start", "## Pick by goal")
-# the demo was the first page once: links to its sections still open them
-MOVED = """<script>
-if (/^#(overview|loads|scenarios|access|versions|time|query)$/.test(location.hash) || /[?&]scenario=/.test(location.search))
-  location.replace("demo/" + location.search + location.hash);
-</script>
-"""
+TOUR = HERE.parents[1] / "demos" / "market" / "tour.json"
 # links from one comparison page to another stay on the site
 DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
 
@@ -44,7 +42,7 @@ PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{title}</title>
 <style>
-  :root {{ --bg: #ffffff; --panel: #fbfbfa; --line: #e9e9e7; --text: #37352f; --muted: #787774; --link: #2563c9; }}
+  :root {{ --bg: #ffffff; --panel: #f5f7f5; --line: #dfe3e0; --text: #24292b; --muted: #5f6866; --link: #1f6f78; }}
   body {{ margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
          color: var(--text); background: var(--bg); }}
   header {{ border-bottom: 1px solid var(--line); background: var(--panel); padding: 10px 24px; font-size: 14px; }}
@@ -115,17 +113,27 @@ def build_docs(site: Path, docs_dir: Path = HERE.parent) -> list[str]:
 
 
 def first_page(readme: Path = HERE.parents[1] / "README.md") -> str:
-    """The README's first steps and its table of goals, with a way to the demo."""
+    """What the project does, a picture of the demo, then the README's first steps and its table of goals."""
     text = readme.read_text(encoding="utf-8")
-    intro = re.search(r"^\*\*.+\n(?=\n## Quick start\n)", text, re.M)
-    parts = ["# governed-ontology", intro.group(0) if intro else "", "[Open the live demo](demo/)"]
+    parts = []
     for heading in START_SECTIONS:
-        found = re.search(rf"^{re.escape(heading)}\n.*?(?=^## |^<p |^\*\*Status|\Z)", text, re.M | re.S)
+        found = re.search(rf"^{re.escape(heading)}\n.*?(?=^## |^<p |^\*\*Status|^\*\*\[Live demo|\Z)", text, re.M | re.S)
         if not found:
             raise ValueError(f"{readme.name} has no {heading!r} section for the site's first page")
         parts.append(found.group(0))
-    body = render("\n\n".join(parts)).replace(f'href="{SITE}', 'href="')
-    return PAGE.format(title="governed-ontology", root="", lang="en", body=MOVED + body)
+    intro = re.search(r"^\*\*.+\n(?=\n## Quick start\n)", text, re.M)
+    start, goals = (render(p).replace(f'href="{SITE}', 'href="') for p in parts)
+    values = {"intro": render(intro.group(0)) if intro else "", "site": SITE, "goals": goals,
+              "start": start.replace("<h2>", '<h2 id="start">', 1)}
+    page = (HERE / "landing.html").read_text(encoding="utf-8")
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], page)
+
+
+def add_tour(demo: Path) -> None:
+    """Give the demo its tour, whose steps are views of the market's graph."""
+    static = demo / "data" / "static.json"
+    known = json.loads(static.read_text(encoding="utf-8"))
+    static.write_text(json.dumps(known | {"tour": json.loads(TOUR.read_text(encoding="utf-8"))}), encoding="utf-8")
 
 
 def add_loads_sample(demo: Path) -> list[str]:
@@ -136,7 +144,7 @@ def add_loads_sample(demo: Path) -> list[str]:
     for name in names:
         (demo / name).write_text(json.dumps(loads_sample.loads(), default=lambda t: t.isoformat()), encoding="utf-8")
     static.write_text(json.dumps(known | {"sample_loads": True}), encoding="utf-8")
-    return [f"{demo.name}/{name}" for name in names]
+    return names
 
 
 def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> list[str]:
@@ -167,8 +175,11 @@ def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> l
     written.append("blog/index.html")
     (site / "index.html").write_text(first_page(), encoding="utf-8")
     written.append("index.html")
+    for demo in ("demo", "demo/shop"):
+        if (site / demo / "data" / "static.json").exists():
+            written += [f"{demo}/{name}" for name in add_loads_sample(site / demo)]
     if (site / "demo" / "data" / "static.json").exists():
-        written += add_loads_sample(site / "demo")
+        add_tour(site / "demo")
     return written
 
 

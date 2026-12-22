@@ -7,9 +7,9 @@ export const idOf = (label, key) => `${label}|${key}`;
 
 const STYLE = [
   { selector: "node", style: {
-    label: "data(text)", "font-size": 11, "font-family": "-apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif", color: "#24292b", "text-valign": "bottom", "text-margin-y": 4,
+    label: "data(text)", "font-size": "data(font)", "font-family": "-apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif", color: "#24292b", "text-valign": "bottom", "text-margin-y": 4,
     "text-background-color": "#fff", "text-background-opacity": 0.75, "text-background-padding": 1, "min-zoomed-font-size": 7,
-    "text-max-width": 110, "text-wrap": "ellipsis", width: "data(size)", height: "data(size)", "background-color": "data(color)", shape: "data(shape)",
+    "text-max-width": "data(room)", "text-wrap": "ellipsis", width: "data(size)", height: "data(size)", "background-color": "data(color)", shape: "data(shape)",
     "border-width": 1.5, "border-color": "#fff" } },
   { selector: "edge", style: {
     width: 1.3, "line-color": "#bcc5c1", "target-arrow-color": "#bcc5c1", "target-arrow-shape": "triangle", "arrow-scale": 0.8, "curve-style": "bezier" } },
@@ -49,7 +49,8 @@ export class Graph {
     this.cy.on("mouseover", "node", (e) => this.#focus(e.target));
     this.cy.on("mouseout", "node", () => this.#focus(this.cy.$("node:selected")));
     this.cy.on("free", "node", (e) => this.places.set(e.target.id(), { ...e.target.position() }));
-    new ResizeObserver(() => this.cy.resize()).observe(root);
+    this.cy.on("dragpan scrollzoom pinchzoom", () => { this.moved = true; });
+    new ResizeObserver(() => { this.cy.resize(); if (!this.moved) this.fit(); }).observe(root);  // the timeline grows once its bars are there
   }
 
   #focus(n) {
@@ -74,7 +75,8 @@ export class Graph {
     const nodes = new Map(vertices.map((v) => {
       const i = this.kinds.indexOf(v.label), id = idOf(v.label, v.key);
       return [id, { group: "nodes", data: { id, label: v.label, key: v.key, text: v.text, color: COLORS[i] || OTHER, shape: SHAPES[Math.max(0, i)] || "octagon",
-        size: 18 + Math.min(22, 5 * Math.sqrt(degree.get(id) || 0)) } }];
+        size: 18 + Math.min(22, 5 * Math.sqrt(degree.get(id) || 0)),
+        ...(vertices.length > 60 && degree.get(id) > 4 ? { font: 32, room: 320 } : { font: 11, room: 110 }) } }];  // names of the hubs stay readable from afar
     }));
     for (const [id, e] of links) if (!nodes.has(e.data.source) || !nodes.has(e.data.target)) links.delete(id);
     const first = this.mode !== "data";
@@ -131,8 +133,15 @@ export class Graph {
     const shown = this.cy.elements().filter((e) => e.style("display") !== "none");
     // start from a circle, not from random places: the same graph is then drawn the same way every time
     shown.nodes().layout({ name: "circle", animate: false }).run();
-    shown.layout({ name: "cose", animate: false, randomize: false, nodeRepulsion: () => 14000, idealEdgeLength: () => 62, edgeElasticity: () => 90,
-      gravity: 0.6, numIter: 900, componentSpacing: 60, nodeDimensionsIncludeLabels: true, padding: 50, fit: false }).run();
+    const lone = shown.nodes().filter((n) => !n.connectedEdges().intersection(shown).length), linked = shown.not(lone);
+    linked.layout({ name: "cose", animate: false, randomize: false, nodeRepulsion: () => 14000, idealEdgeLength: () => 62, edgeElasticity: () => 90,
+      gravity: 0.6, numIter: 900, componentSpacing: 60, nodeDimensionsIncludeLabels: linked.nodes().length <= 60, padding: 50, fit: false }).run();
+    const b = linked.length ? linked.nodes().boundingBox({ includeLabels: false }) : { x1: 0, x2: 700, y1: 0, y2: -70, w: 700, h: 0 };
+    // names run sideways, so a wide canvas is filled by widening the drawing
+    const wide = linked.length ? Math.min(1.8, Math.max(1, (this.cy.width() / Math.max(1, this.cy.height() - 144)) * (b.h / Math.max(1, b.w)))) : 1;
+    linked.nodes().positions((n) => ({ x: b.x1 + (n.position("x") - b.x1) * wide, y: n.position("y") }));
+    const across = Math.max(1, Math.min(lone.length, Math.floor((b.w * wide) / 80) + 1)), step = across > 1 ? Math.max(80, (b.w * wide) / (across - 1)) : 0;
+    lone.positions((n, i) => ({ x: b.x1 + (i % across) * step, y: b.y2 + 70 + 60 * Math.floor(i / across) }));  // nodes without a link: rows below
     this.cy.nodes().forEach((n) => { this.places.set(n.id(), { ...n.position() }); });
     this.fit();
   }
@@ -144,7 +153,7 @@ export class Graph {
     for (const l of labels.filter((x) => x.kind === "vertex")) {
       const on = l.visible !== null, i = this.kinds.indexOf(l.label);
       this.cy.add({ group: "nodes", classes: `model${on ? "" : " denied"}`,
-        data: { id: l.label, label: l.label, model: true, text: on ? `${l.label}\n${l.visible.toLocaleString("en-US")}` : `${l.label}\n🔒`, color: COLORS[i] || OTHER, shape: "round-rectangle", size: 50 } });
+        data: { id: l.label, label: l.label, model: true, text: on ? `${l.label}\n${l.visible.toLocaleString("en-US")}` : `${l.label}\n🔒`, color: COLORS[i] || OTHER, shape: "round-rectangle", size: 50, font: 13, room: 140 } });
     }
     for (const l of labels.filter((x) => x.kind === "edge")) {
       if (this.cy.getElementById(l.from).length && this.cy.getElementById(l.to).length) {
@@ -176,15 +185,20 @@ export class Graph {
     n.select();
     this.#focus(n);
     const at = n.length ? n.renderedPosition() : null;
-    if (at && (at.x < 30 || at.y < 30 || at.x > this.cy.width() - 30 || at.y > this.cy.height() - 30)) this.cy.animate({ center: { eles: n }, zoom: Math.max(this.cy.zoom(), 0.9) }, { duration: calm ? 0 : 250 });
+    if (at && (at.x < 30 || at.y < 30 || at.x > this.cy.width() - 30 || at.y > this.cy.height() - 30)) {
+      this.moved = true;
+      this.cy.animate({ center: { eles: n }, zoom: Math.max(this.cy.zoom(), 0.9) }, { duration: calm ? 0 : 250 });
+    }
     return n.length > 0;
   }
   has(id) { return this.cy.getElementById(id).length > 0; }
   zoom(by) {
+    this.moved = true;
     const at = { x: this.cy.width() / 2, y: this.cy.height() / 2 };
     this.cy.zoom({ level: this.cy.zoom() * by, renderedPosition: at });
   }
   fit() {
+    this.moved = false;
     const shown = this.cy.nodes().filter((n) => n.style("display") !== "none");
     if (!shown.length) return;
     const b = shown.boundingBox(), top = 84, side = 40, bottom = 60;  // the title and the legend lie over the canvas

@@ -15,6 +15,13 @@ const TEXT = {
     explore: "Explore", compare: "Compare roles", changes: "Changes", access: "Access", versions: "Versions", loads: "Loads", query: "Query",
     label: "Screens",
   },
+  tour: {  // for the public demo's data, demos/market
+    label: "Tour", open: "Take the tour", step: "{n} of {all}", next: "Next", back: "Back", close: "Close the tour", done: "Explore on your own",
+    title_1: "One graph, and who is looking at it", text_1: "This is a made-up market as sales_all sees it, a role that works in both regions. Every dot is a row of the database: a customer, an order, a product.",
+    title_2: "Another role, the same graph", text_2: "Now it is sales_north. Customers of the south are gone, and so are their orders. The database leaves them out, so an AI agent that asks as this role cannot get them either.",
+    title_3: "Any date in the past", text_3: "What sales_south saw on May 1, compared with March 1. Nora moved to the south in April, so Nora counts as added for this team. Drag the handles on the timeline to compare other dates.",
+    title_4: "Why a node is visible", text_4: "Nora, today. The panel names the grant and the row rule that let sales_south read this customer, and what has changed since. Click any other node to ask the same.",
+  },
   explore: {
     title_now: "What {role} sees now", title_at: "What {role} saw on {at}", title_known: ", as known {known}",
     data: "Data", model: "Model", fit: "Fit", tidy: "Tidy up", zoom_in: "Zoom in", zoom_out: "Zoom out", mode: "Show",

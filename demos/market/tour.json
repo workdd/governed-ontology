@@ -1,0 +1,6 @@
+[
+  {},
+  {"role": "sales_north"},
+  {"role": "sales_south", "at": "2026-05-01T00:00:00+00:00", "from": "2026-03-01T00:00:00+00:00"},
+  {"role": "sales_south", "node": "Customers|[1]"}
+]

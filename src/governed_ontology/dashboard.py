@@ -711,15 +711,16 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
         suffix = f"-{role}" if role else ""
         try:
             line = data.timeline(role, STATIC_INSTANTS)
-            graphs = [data.graph_at(role, at) for at in dict.fromkeys(e["as_of"] for e in line["events"])]
+            instants = dict.fromkeys(e["as_of"] for e in line["events"])
+            graphs = [(data.graph_at(role, at), data.overview(role, at)) for at in instants]
             files[f"activity{suffix}"] = data.activity(role)
         except DashboardError as e:  # no past instants (memgraph), or a role that may open none
             graphs = []
             line = {"events": [], "more": False, "note": str(e)}
         files[f"timeline{suffix}"] = line
         files[f"graph{suffix}-now"] = data.graph_at(role)
-        for i, g in enumerate(graphs):
-            files[f"graph{suffix}-{i}"] = g
+        for i, (g, o) in enumerate(graphs):
+            files[f"graph{suffix}-{i}"], files[f"overview{suffix}-{i}"] = g, o
         # the page offers these pairs, older first; approvals and applies change no row
         pairs = list(dict.fromkeys(e["as_of"] for e in line["events"] if e["kind"] in ("load", "tag")))[:STATIC_COMPARED]
         for j, b in enumerate(pairs):

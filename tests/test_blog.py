@@ -53,15 +53,16 @@ def test_comparison_pages_render_with_their_language_and_links_between_them(tmp_
     assert 'href="../../comparison-auto-ontology.html"' in post
 
 
-def test_the_first_page_opens_with_the_readme_and_leads_to_the_demo(tmp_path):
+def test_the_first_page_shows_the_demo_and_opens_with_the_readme(tmp_path):
     blog.build(tmp_path)
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "governed-ontology quickstart --dsn" in page and "claude mcp add" in page
-    assert "<h2>Pick by goal</h2>" in page and "<table>" in page
-    assert "Status" not in page and "&lt;p" not in page  # only the two sections
+    assert "<h2>Pick by goal</h2>" in page and "<table>" in page and '<h2 id="start">Quick start</h2>' in page
+    assert "Connect AI agents to your PostgreSQL" in page and '<img src="img/demo.png"' in page and "{{" not in page
+    assert "Status:" not in page and "&lt;p" not in page  # only the two sections
     assert 'href="demo/"' in page and 'href="demo/#loads"' in page and 'href="blog/"' in page
-    assert blog.SITE not in page  # links to the site stay on it
-    assert '"demo/" + location.search + location.hash' in page  # links from before the demo had its own page
+    assert page.count(blog.SITE) == 1 and f'content="{blog.SITE}img/demo.png"' in page  # links to the site stay on it
+    assert "<video" not in page and page.count("<script>") == 1  # a still picture; the script only follows old links
 
 
 def test_a_readme_without_the_first_steps_is_refused(tmp_path):
@@ -70,13 +71,18 @@ def test_a_readme_without_the_first_steps_is_refused(tmp_path):
         blog.first_page(tmp_path / "README.md")
 
 
-def test_the_demo_shows_sample_loads_and_says_so(tmp_path):
+def test_the_demos_show_sample_loads_and_say_so_and_the_market_has_its_tour(tmp_path):
     data = tmp_path / "demo" / "data"
-    data.mkdir(parents=True)
-    (data / "static.json").write_text('{"roles": ["sales", "support"]}', encoding="utf-8")
+    for folder in (data, tmp_path / "demo" / "shop" / "data"):
+        folder.mkdir(parents=True)
+        (folder / "static.json").write_text('{"roles": ["sales", "support"]}', encoding="utf-8")
     blog.build(tmp_path)
     written = blog.build(tmp_path)
-    assert json.loads((data / "static.json").read_text(encoding="utf-8")) == {"roles": ["sales", "support"], "sample_loads": True}
+    told = json.loads((data / "static.json").read_text(encoding="utf-8"))
+    assert told.pop("tour") == json.loads(blog.TOUR.read_text(encoding="utf-8"))
+    assert told == {"roles": ["sales", "support"], "sample_loads": True}
+    assert json.loads((tmp_path / "demo" / "shop" / "data" / "static.json").read_text(encoding="utf-8")) == told
+    assert "demo/shop/data/loads-support.json" in written
     answers = [(data / f"loads-{role}.json").read_text(encoding="utf-8") for role in ("sales", "support")]
     assert answers[0] == answers[1] and "demo/data/loads-sales.json" in written
     graphs = json.loads(answers[0])["graphs"]
