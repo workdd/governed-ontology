@@ -161,19 +161,11 @@ class Start:
     def _graphs(self) -> list[dict[str, Any]]:
         """Applied graphs of the database; anyone who may use governed_ontology may read this list."""
         with self._conn() as conn:
-            if not self._has(conn, "governed_ontology.apply_log"):
+            if not introspect.may_read(conn, "governed_ontology.apply_log"):
                 return []
             rows = conn.execute("SELECT graph, max(version), max(applied_at) FROM governed_ontology.apply_log "
                                 "GROUP BY graph ORDER BY graph").fetchall()
         return [{"graph": g, "version": v, "applied_at": t.isoformat()} for g, v, t in rows]
-
-    @staticmethod
-    def _has(conn, table: str) -> bool:
-        try:
-            return conn.execute("SELECT to_regclass(%s) IS NOT NULL AND has_table_privilege(to_regclass(%s), 'SELECT')",
-                                (table, table)).fetchone()[0]
-        except psycopg.errors.InsufficientPrivilege:  # the schema is closed to this login
-            return False
 
     def open(self, body: dict) -> dict[str, Any]:
         self._not_while_building()
@@ -192,7 +184,7 @@ class Start:
         with self._conn() as conn:
             i = conn.info
             out["where"] = {"user": i.user, "host": i.host, "port": i.port, "database": i.dbname}
-            out["schemas"] = self._schemas(conn, [g["graph"] for g in graphs])
+            out["schemas"] = [{"schema": s, "tables": n} for s, n in introspect.readable_schemas(conn).items()]
         return out | {"graphs": graphs}
 
     # ---- building
@@ -208,29 +200,17 @@ class Start:
             return "superuser rights, which Apache AGE asks for to make a graph"
         return None if create and role else "CREATEROLE" if create else "CREATE on the database"
 
-    def _schemas(self, conn, graphs: list[str]) -> list[dict[str, Any]]:
-        """Schemas with tables this login can read, without the ones that hold graphs."""
-        if self._has(conn, "ag_catalog.ag_graph"):
-            graphs = graphs + [g for g, in conn.execute("SELECT name::text FROM ag_catalog.ag_graph")]
-        rows = conn.execute(
-            "SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
-            "WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND NOT starts_with(n.nspname, 'pg_') "
-            "AND n.nspname <> ALL (%s) AND has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT') "
-            "GROUP BY 1 ORDER BY 2 DESC, 1", (["information_schema", "ag_catalog", "governed_ontology", *graphs],)).fetchall()
-        return [{"schema": s, "tables": n} for s, n in rows]
-
     def preview(self, body: dict) -> dict[str, Any]:
         """The graph that would be built and who could read what in it. Writes nothing."""
         self._not_while_building()
         schema, graph = str(body.get("schema") or ""), str(body.get("graph") or "")
         if not IDENT.match(graph):
             raise DashboardError("A graph name has only letters, digits and _, and starts with a letter or _.")
-        taken = [g["graph"] for g in self._graphs()]
         with self._conn() as conn:
-            if schema not in {s["schema"] for s in self._schemas(conn, taken)}:
+            if schema not in introspect.readable_schemas(conn):
                 raise DashboardError(f"There is no schema {schema} with tables this login can read.")
             if conn.execute("SELECT 1 FROM pg_namespace WHERE nspname = %s", (graph,)).fetchone() or (
-                    self._has(conn, "governed_ontology.ontology_version") and governance.versions(conn, graph)):
+                    introspect.may_read(conn, "governed_ontology.ontology_version") and governance.versions(conn, graph)):
                 raise DashboardError(f"The name {graph} is taken in this database. Pick another one.")
             lacks = self._cannot_build(conn)
             try:

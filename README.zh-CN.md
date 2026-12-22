@@ -22,11 +22,13 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 # 然后在 Claude Code 中提出：fill in the descriptions for mygraph
 ```
 
+需要 Python 3.11 或更高版本：在更低的版本上，pip 只会提示 `No matching distribution found`。用 [uv](https://docs.astral.sh/uv/) 运行 `uv tool install --python 3.12 governed-ontology` 会自带合适的 Python。
+
 不需要 API 密钥：由你自己的代理提出描述，由人来批准。如果希望在 `quickstart` 期间由模型撰写，请设置 `ANTHROPIC_API_KEY`；要使用任何兼容 OpenAI 的端点（包括你在本地运行的），请设置 `ONTOLOGY_LLM_ENDPOINT` 和 `ONTOLOGY_LLM_MODEL`（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)）。
 
 更习惯用浏览器？只需运行 `governed-ontology start`：它会询问连接信息，展示谁能读到什么，然后就地构建图谱（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)）。
 
-普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建角色（否则用 `--approver` 指定），对表拥有 `SELECT` 权限的角色成为图谱的读者。
+普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建模式和角色（角色也可用 `--approver` 指定）。在安装了 Apache AGE 扩展的数据库中，构建图谱需要超级用户，读取则不需要。对表拥有 `SELECT` 权限的角色成为图谱的读者。
 
 **[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？克隆本仓库后运行 `docker compose up`，即可打开带示例数据的应用。
 

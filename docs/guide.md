@@ -4,7 +4,7 @@ The full walkthrough and reference. Back to the [README](../README.md). The over
 
 ## Try it in five minutes
 
-On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command. It ends with a `governed-ontology start` command, to look at the graph in the browser, and a `claude mcp add` command for one of the reader roles. It needs no API key. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
+On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command. It ends with a `governed-ontology start` command, to look at the graph in the browser, and a `claude mcp add` command for the reader role that may read the most labels. It needs Python 3.11 or newer (on an older one, pip says only `No matching distribution found`) and no API key. The login must be able to create a schema and a role, or be a superuser where Apache AGE is installed. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
 
 To only look first, with nothing installed but Docker, this starts the app on a made-up market and prints a link to open:
 
@@ -461,8 +461,8 @@ governed-ontology quickstart --dsn postgresql://... --schema public --graph mygr
 
 **Or let your own agent write them.** Start the graph's MCP server with `--allow-propose` and ask, in Claude Code for instance: "fill in the descriptions for mygraph". The agent calls `missing_descriptions`, reads a few rows, and sends its text with `propose_descriptions`. The server also offers this as a prompt, `fill_in_descriptions`.
 
-- It can only propose. The text becomes a new version in review; readers see it after an approver runs `ontology approve` and the owner runs `apply`. Whoever proposed cannot approve.
-- It works as the agent's role: only labels that role may read are listed and accepted, only empty slots are filled, and nothing else in the spec changes. The role does not get to read the spec. Text that names a label its readers may not see is refused.
+- It can only propose. The text becomes a new version in review; readers see it after an approver runs `ontology approve` and the owner runs `apply`. Run `load` after that: until then `status` reports the graph as stale, because its rows were loaded under the version before. Whoever proposed cannot approve.
+- It works as the agent's role, so connect it as one that reads many labels, and once more as another role for the rest; `quickstart` prints how many each reader reads. Only labels that role may read are listed and accepted, only empty slots are filled, and nothing else in the spec changes. The role does not get to read the spec. Text that names a label its readers may not see is refused.
 - `ontology show --graph mygraph --version 2` prints the proposed version, and `-o mygraph.yaml` brings your file up to date with it.
 - After an upgrade, run `ontology install` once more to add the database function this uses.
 
@@ -714,16 +714,18 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 
 ## Commands
 
+An error you can fix, such as a wrong password or a missing right, is printed as one line. `governed-ontology --debug COMMAND`, or `GOVERNED_ONTOLOGY_DEBUG=1`, shows the Python traceback.
+
 | Command | What it does |
 | --- | --- |
-| `quickstart` | Init, propose, approve as a separate approver role, apply and load in one command, then print a `claude mcp add` command for a reader role. For trying it on your own data |
+| `quickstart` | Init, propose, approve as a separate approver role, apply and load in one command, then print a `claude mcp add` command for the reader role with the most labels. A schema with no table to read, or a login that lacks a right, stops it before anything is proposed. For trying it on your own data |
 | `init` | Draft a spec from a source schema. `--llm-naming` or `--naming` adds relations whose names fit the schema's conventions, `--llm` lets Claude judge name-less ones, `--llm-propose` lets Claude propose them. `--from-spec` keeps the decisions of a reviewed spec |
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges, `--store memgraph` for the Memgraph ones |
 | `ontology install`, `propose`, `approve`, `status`, `show` | Versioned, approved ontology changes. `show` prints a version's spec, `-o FILE` writes it |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
-| `load` | Load the source as a new point-in-time version. Every run is recorded, failed ones too |
+| `load` | Load the source as a new point-in-time version. `--source` (or `ONTOLOGY_SOURCE_DSN`) is always needed: give the `--dsn` address again when the tables are in the same database. Every run is recorded, failed ones too |
 | `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `timeline` | The instants that can be read again: loads, approvals and tags. `--since`, `--until`, `--json`. See [past instants](#keeping-and-reading-past-instants) |
@@ -1092,7 +1094,7 @@ Claude Desktop (`claude_desktop_config.json`):
 | `labels` | Labels this role can read, with properties, edge endpoints, row ACL column and their meaning |
 | `terms` | Business terms whose labels this role can all read: name, definition, expression and labels |
 | `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000). On a graph in plain PostgreSQL: `sql`, `neighbors` and `paths` instead ([without AGE](#without-age-plain-postgresql)) |
-| `versions` | Ontology versions with status, proposer, approvers and apply time |
+| `versions` | Ontology versions with status, proposer, approvers and apply time. Only the ones this role proposed, approved or may approve: a stored version names labels and readers that a plain reader may not know, so a reader gets an empty list. `timeline` (not on Memgraph) shows every role which versions were applied, and when |
 | `timeline` | The instants that can be read again: loads, approved and applied versions, and tags |
 | `changes` | Vertices and edges added, removed and changed between two instants, as this role sees them |
 | `spec` | A spec version as YAML, the applied one by default |
@@ -1156,7 +1158,7 @@ curl -s -H "Authorization: Bearer $GOVERNED_ONTOLOGY_API_TOKEN" localhost:8080/v
 | `POST /v1/metric` | Compute an approved metric: `{"name", "since"?, "until"?, "as_of"?, "known_at"?}` |
 | `POST /v1/query` | Read-only Cypher: `cypher`, `columns`, `as_of`, `known_at`, `max_rows` (up to 1000) |
 | `POST /v1/sql`, `/v1/neighbors`, `/v1/paths` | The same for a graph in plain PostgreSQL ([without AGE](#without-age-plain-postgresql)) |
-| `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed |
+| `GET /v1/versions`, `GET /v1/spec?version=N`, `GET /v1/diff?from=A&to=B` | Ontology versions, a spec as YAML, and what changed; only versions the login proposed, approved or may approve |
 | `POST /v1/propose` | A spec in YAML, for review. Only with `--allow-propose`; a person approves |
 
 A permission error is 403, a refused or malformed request 400, a missing or wrong token 401. There is no "view as": a caller cannot ask for another role. Put TLS in front of it (an ingress or a reverse proxy); the server speaks plain HTTP. The server serves 32 requests at once and cuts a connection off after 30 seconds, so many slow clients can still fill it: when it is reachable beyond trusted callers, let the proxy limit connections per client.
@@ -1166,7 +1168,7 @@ A permission error is 403, a refused or malformed request 400, a missing or wron
 The image holds the CLI, the REST API and the MCP server; releases push it to `ghcr.io/workdd/governed-ontology`, and `docker build -t governed-ontology .` builds it from a checkout. It runs as a non-root user.
 
 ```bash
-docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.2.0 status --graph shopgraph
+docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.19.0 status --graph shopgraph
 ```
 
 `charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL, and a Neo4j or Memgraph if the graph is there, that run elsewhere:

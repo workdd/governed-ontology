@@ -41,6 +41,8 @@ def ready(page) -> None:
     page.wait_for_timeout(700)  # the layout and the timeline's bars settle
     if page.query_selector("#main .err"):
         raise AssertionError(f"{page.url}: {page.inner_text('#main .err')}")
+    if {"null", "undefined"} & set(page.inner_text("#top").split()):
+        raise AssertionError(f"{page.url}: the top bar says {page.inner_text('#top')!r}")
 
 
 def main(site: Path, shots: Path | None) -> list[str]:

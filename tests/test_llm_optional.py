@@ -153,6 +153,7 @@ def test_an_agent_proposes_descriptions_and_an_approver_decides(served):  # noqa
     assert set(lacks) == set(before) and "Payments" not in lacks and "awaiting_approval" not in found
     said = nina.propose_descriptions(fill(synonyms=["buyer"]))
     assert "v2" in said and "ontology approve --graph shopgraph --version 2" in said
+    assert "load --graph shopgraph" in said and "stale" in said  # until the load, status fails
     # proposed is all it is: the graph's readers see no change, and its proposer cannot read the spec
     assert {l["label"]: l for l in nina.labels()} == before and nina.missing_descriptions()["awaiting_approval"] == 2
     assert nina.versions() == []

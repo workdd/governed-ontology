@@ -485,7 +485,9 @@ class Tools:
                 raise ToolError(str(e)) from e
         return (f"proposed {self.graph} v{v}. Nothing has changed yet: an approver reviews it and runs "
                 f"`governed-ontology ontology approve --graph {self.graph} --version {v}`, then "
-                f"`governed-ontology apply --graph {self.graph}`")
+                f"`governed-ontology apply --graph {self.graph}` and "
+                f"`governed-ontology load --graph {self.graph} --source SOURCE_DSN`. "
+                "Between those two, `status` calls the graph stale")
 
     def propose(self, spec_yaml: str) -> str:
         if not self.allow_propose:
@@ -503,7 +505,8 @@ class Tools:
                 raise ToolError(str(e)) from e
             except psycopg.errors.InsufficientPrivilege as e:
                 raise ToolError(f"permission denied: {e.diag.message_primary}") from e
-        return f"proposed {s.graph} v{s.version}; a member of the approver roles must approve it"
+        return (f"proposed {s.graph} v{s.version}; a member of the approver roles must approve it, "
+                "then it is applied and the graph loaded again")
 
 
 FILL_IN = """Fill in the missing descriptions of the graph {graph}.
@@ -514,7 +517,7 @@ FILL_IN = """Fill in the missing descriptions of the graph {graph}.
    not its type). Leave out what the names and values do not show; do not guess.
    Do not name other labels or tables in a label's text, except an edge's two ends. Quote no value that names a person.
 4. Show me the text. When I agree, send it all in one propose_descriptions call.
-5. Tell me the version number and the approve and apply commands it returns. Do not run them yourself."""
+5. Tell me the version number and the approve, apply and load commands it returns. Do not run them yourself."""
 
 
 def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile | None = None,
@@ -718,7 +721,11 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
 
     @tool()
     def versions() -> list[dict[str, Any]]:
-        """Ontology versions with status, proposer, approvers and when each was applied."""
+        """Ontology versions with status, proposer, approvers and when each was applied.
+
+        Lists only versions you proposed, approved or may approve. An empty list does not mean that there are none:
+        for the versions applied to the graph, use timeline where it is offered.
+        """
         return t.versions()
 
     @tool()

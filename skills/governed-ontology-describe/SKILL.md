@@ -26,5 +26,6 @@ is not among your tools, tell the user to add that option.
    - Do not quote values that identify a person.
 4. Show the text to the user. When they agree, send all of it in one `propose_descriptions` call. Only empty slots are
    filled; approved text is never replaced.
-5. Give the user the version number and the two commands the tool returns: approve, then apply. Do not run them. The
-   text reaches readers after both, and someone other than the proposing role has to approve.
+5. Give the user the version number and the commands the tool returns: approve, apply, then load. Do not run them. The
+   text reaches readers after the apply, and `status` calls the graph stale until the load. Someone other than the
+   proposing role has to approve.
