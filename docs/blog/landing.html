@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>governed-ontology: one graph, and each role sees its own part</title>
+<meta name="description" content="Turns a PostgreSQL schema into a graph that AI agents read through MCP. Each role sees only the rows it may read, on any date.">
+<meta property="og:title" content="governed-ontology">
+<meta property="og:description" content="One graph. Each role sees its own part, on any date.">
+<meta property="og:image" content="{{site}}img/demo.png">
+<link rel="icon" href="demo/app/icon.svg" type="image/svg+xml">
+<script>
+// the demo was this page once: links to its screens still open them, and the scenarios are the small shop's
+if (/[?&]scenario=/.test(location.search) || location.hash === "#scenarios")
+  location.replace("demo/shop/" + location.search + location.hash);
+else if (/^#(overview|loads|access|versions|time|query)$/.test(location.hash)) location.replace("demo/" + location.hash);
+</script>
+<style>
+  :root { color-scheme: light; --ink: #24292b; --mute: #5f6866; --line: #dfe3e0; --ground: #f5f7f5; --lens: #1f6f78; --deep: #123f45; --tint: #e3f0f1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.6 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--ink); background: #fff; }
+  a { color: var(--lens); text-underline-offset: 3px; }
+  :focus-visible { outline: 3px solid #f2a600; outline-offset: 3px; }
+  .wrap { max-width: 1240px; margin: 0 auto; padding: 0 28px; }
+  header { background: var(--deep); color: #fff; }
+  header nav { display: flex; flex-wrap: wrap; gap: 4px 26px; padding-top: 20px; font-size: 15px; }
+  header nav a { color: #d3e6e8; text-decoration: none; padding: 4px 0; }
+  header nav a:hover { color: #fff; text-decoration: underline; }
+  header nav a:first-child { color: #fff; font-weight: 700; margin-right: auto; }
+  .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 28px 64px; align-items: end; padding-top: 64px; padding-bottom: 196px; }
+  h1 { font-size: clamp(34px, 5vw, 62px); line-height: 1.06; letter-spacing: -.022em; margin: 0; font-weight: 700; text-wrap: balance; }
+  .hero p { margin: 0 0 22px; color: #d3e6e8; } .hero p strong { color: #fff; font-weight: 600; }
+  .go { display: flex; flex-wrap: wrap; gap: 12px; }
+  .go a { border-radius: 6px; padding: 11px 20px; font-weight: 600; text-decoration: none; border: 1px solid #6fa3a9; color: #fff; }
+  .go a:first-child { background: #fff; border-color: #fff; color: var(--deep); }
+  .go a:hover { border-color: #fff; text-decoration: underline; }
+  #show { margin-top: -148px; }
+  #show a { display: block; border-radius: 8px; overflow: hidden; background: var(--ground); box-shadow: 0 0 0 1px #24292b24, 0 22px 60px #123f4540; }
+  #show img { display: block; width: 100%; height: auto; }
+  figure { margin: 0; } figcaption { font-size: 15px; color: var(--mute); margin-top: 16px; max-width: 80ch; }
+  main { padding-bottom: 88px; }
+  .text { max-width: 860px; }
+  h2 { font-size: 30px; line-height: 1.2; letter-spacing: -.012em; margin: 76px 0 12px; scroll-margin-top: 20px; }
+  code { font: 14px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--ground); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+  pre { background: var(--ground); border-left: 3px solid var(--lens); padding: 16px 18px; overflow-x: auto; } pre code { padding: 0; background: none; overflow-wrap: normal; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { text-align: left; vertical-align: top; padding: 11px 24px 11px 0; border-bottom: 1px solid var(--line); }
+  td:first-child { font-weight: 600; min-width: 190px; } th { color: var(--mute); font-weight: 600; }
+  footer { border-top: 1px solid var(--line); padding: 22px 0 44px; font-size: 15px; color: var(--mute); }
+  @media (max-width: 860px) {
+    .wrap { padding: 0 18px; } .hero { grid-template-columns: 1fr; padding-top: 40px; padding-bottom: 110px; } #show { margin-top: -78px; }
+    h2 { margin-top: 56px; font-size: 26px; }
+    table, tbody, tr, td { display: block; } thead { display: none; } tr { border-bottom: 1px solid var(--line); padding: 12px 0; } td { border: 0; padding: 2px 0; }
+  }
+</style>
+</head>
+<body>
+<header>
+<nav class="wrap" aria-label="Site"><a href="./">governed-ontology</a><a href="demo/">Demo</a><a href="blog/">Blog</a><a href="comparison-auto-ontology.html">Compared with Auto Ontology</a><a href="https://github.com/workdd/governed-ontology">GitHub</a></nav>
+<div class="wrap hero">
+<h1>One graph. Each role sees its own part, on any date.</h1>
+<div>{{intro}}<div class="go"><a href="demo/">Open the demo</a><a href="#start">Run it on your data</a></div></div>
+</div>
+</header>
+<main class="wrap">
+<figure id="show">
+<a href="demo/"><img src="img/demo.png" width="1440" height="860" alt="The demo's Explore screen: a graph of customers, orders and products as the role sales_all sees it, the rows it may read per label, and a timeline of twelve monthly loads"></a>
+<figcaption>The demo, on made-up data: what the role sales_all sees today. Switch the role or move along the timeline, and the graph shows what that role may read on that date.</figcaption>
+</figure>
+<div class="text">
+{{start}}
+</div>
+{{goals}}
+</main>
+<footer><div class="wrap">Apache-2.0. Alpha: read the <a href="https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model">threat model</a> before you rely on it.</div></footer>
+</body>
+</html>

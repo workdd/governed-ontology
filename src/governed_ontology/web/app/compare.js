@@ -65,7 +65,7 @@ function column(r, all) {
     tag(r.as_of ? t("compare.as_of", { at: r.as_of.slice(0, 10) }) : t("compare.as_of_now")), r.known_at ? tag(t("compare.known", { at: full(r.known_at) }), "warn") : ""),
   r.graph ? draw(r, all) : "", denied ? el("div", { class: "note" }, icon("lock"), " ", t("compare.denied", { label: denied[1] })) : r.error ? fail({ message: r.error })
     : muted(t("compare.returned", { n: r.rows.length }), r.truncated ? t("compare.cut") : "", cut),
-  !r.error && r.rows.length ? el("details", {}, el("summary", {}, t("compare.rows")), rowsTable(r.rows)) : "", el("details", {}, el("summary", {}, t("compare.settings")), el("pre", {}, r.settings.join("\n"))));
+  !r.error && r.rows.length ? el("details", { open: !r.graph }, el("summary", {}, t("compare.rows")), rowsTable(r.rows)) : "", el("details", {}, el("summary", {}, t("compare.settings")), el("pre", {}, r.settings.join("\n"))));
 }
 
 function draw(run, all) {

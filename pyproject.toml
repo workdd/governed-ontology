@@ -44,6 +44,7 @@ include = [  # the tests ship in the sdist, so do the files they read
   "tests",
   "demos/shop",
   "demos/notes",
+  "demos/market",
   "docs/blog",
   "skills",
   "bench/graph_compare.py",

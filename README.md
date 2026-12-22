@@ -25,7 +25,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 
 Plain PostgreSQL is enough, with no extension to install. The login must be able to create a role (or pass `--approver`), and the roles that hold `SELECT` on your tables become the graph's readers.
 
-**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: the same query under different roles and dates. No database at hand? [Run the demo with one Docker command](https://github.com/workdd/governed-ontology/tree/main/demos).
+**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? [Run the demo with one Docker command](https://github.com/workdd/governed-ontology/tree/main/demos).
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 

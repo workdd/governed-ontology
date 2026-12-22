@@ -6,6 +6,7 @@ import { explore } from "./explore.js";
 import { access, changes, loads, query, versions } from "./screens.js";
 import { t } from "./strings.js";
 import { Timeline, stopsOf } from "./timeline.js";
+import { tour } from "./tour.js";
 
 const SCREENS = { explore, compare, changes, access, versions, loads, query };
 const OLD = { overview: "explore", scenarios: "compare", time: "changes" };  // links to the page before 0.19
@@ -120,7 +121,7 @@ function shell(info) {
   const role = el("select", { id: "role", onchange: (e) => go({ role: e.target.value === (session.start_as || "") ? null : e.target.value, known: null }) },
     session.roles.map((r) => el("option", { value: r }, r)), STATIC && session.roles.length ? null : el("option", { value: "" }, t("app.login_option", { login: session.login })));
   $("top").replaceChildren(el("a", { class: "brand", href: "#explore" }, "governed-ontology"), el("span", { class: "pill", id: "graph-name" }, session.graph),
-    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })));
+    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })));
   $("nav").setAttribute("aria-label", t("nav.label"));
   $("nav").replaceChildren(...Object.keys(SCREENS).map((v) => el("a", { href: `#${v}`, "data-view": v, onclick: (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -139,6 +140,7 @@ async function start() {
   addEventListener("hashchange", () => { state = parse(); render(); });
   addEventListener("popstate", () => { state = parse(); render(); });
   addEventListener("resize", () => { if (!$("time").hidden && timeline.ctx) timeline.draw(timeline.ctx); });
+  if (info.tour) tour($("tour"), $("tour-open"), info.tour, (patch) => go({ ...EMPTY, ...patch }), !location.hash && !location.search);
   render();
 }
 start();

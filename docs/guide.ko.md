@@ -287,9 +287,9 @@ governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-
 
 ## 데모
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/demo/)** 에서는 네 번 적재한 합성 쇼핑몰에 같은 Cypher 쿼리를 역할, `as_of`, `known_at` 별로 나란히 실행한 결과를 봅니다. main 에 푸시할 때마다 CI 가 빈 PostgreSQL 과 AGE 에서 `demos/shop/demo.sh` 를 실행해 다시 만듭니다.
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/demo/)** 에서는 열두 번 적재한 합성 마켓의 그래프를 역할과 날짜를 바꿔 가며 봅니다. 짧은 둘러보기가 함께 나옵니다. 아래 그림의 작은 쇼핑몰은 [workdd.github.io/governed-ontology/demo/shop/](https://workdd.github.io/governed-ontology/demo/shop/) 에 있습니다. main 에 푸시할 때마다 CI 가 빈 PostgreSQL 과 AGE 에서 둘 다 다시 만듭니다.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north, sales_south, finance, support 네 칸이 같은 쇼핑몰 그래프에서 서로 다른 부분을 봄" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/shop/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north, sales_south, finance, support 네 칸이 같은 쇼핑몰 그래프에서 서로 다른 부분을 봄" width="100%"></a></p>
 
 일반 PostgreSQL, Neo4j Enterprise, Memgraph 위의 쇼핑몰, 문서 권한을 따르는 청크 등 다른 데모도 합성 데이터로 Docker 명령 하나에 돌아갑니다. **[데모 목록과 실행 방법](https://github.com/workdd/governed-ontology/tree/main/demos)**
 

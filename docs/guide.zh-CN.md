@@ -274,9 +274,9 @@ governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-
 
 ## 演示
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/demo/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `demos/shop/demo.sh` 重新生成。
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/demo/)** 展示一个加载了十二次的合成市场的图谱，可以切换角色和日期查看，并附有简短导览。下图中的小商店在 [workdd.github.io/governed-ontology/demo/shop/](https://workdd.github.io/governed-ontology/demo/shop/)。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上重新生成两者。
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/shop/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
 
 更多演示，均使用合成数据、一条 Docker 命令即可运行：普通 PostgreSQL、Neo4j Enterprise 和 Memgraph 上的商店，以及继承文档权限的分块。**[全部演示及运行方法](https://github.com/workdd/governed-ontology/tree/main/demos)**
 

@@ -23,7 +23,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 
 普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建角色（否则用 `--approver` 指定），对表拥有 `SELECT` 权限的角色成为图谱的读者。
 
-**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一条查询在不同角色和日期下的结果。手边没有数据库？[用一条 Docker 命令运行演示](https://github.com/workdd/governed-ontology/tree/main/demos)。
+**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？[用一条 Docker 命令运行演示](https://github.com/workdd/governed-ontology/tree/main/demos)。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 

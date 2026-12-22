@@ -23,7 +23,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 
 확장을 설치하지 않은 일반 PostgreSQL 에서 그대로 돌아갑니다. 접속 계정은 역할을 만들 수 있어야 하고(아니면 `--approver` 지정), 테이블에 `SELECT` 권한이 있는 역할이 그래프의 읽기 권한자가 됩니다.
 
-**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 쿼리를 역할과 날짜별로 비교합니다. 쓸 데이터베이스가 없으면 [Docker 명령 하나로 데모를 실행](https://github.com/workdd/governed-ontology/tree/main/demos)하세요.
+**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 그래프를 역할과 날짜를 바꿔 가며 봅니다. 쓸 데이터베이스가 없으면 [Docker 명령 하나로 데모를 실행](https://github.com/workdd/governed-ontology/tree/main/demos)하세요.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 

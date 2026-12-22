@@ -60,12 +60,13 @@ async function instants(role) {
 async function pairs(role) {  // what --export compared: loads and tags, newest first
   return unique((await file(`timeline${of(role)}`)).events.filter((e) => e.kind === "load" || e.kind === "tag").map((e) => e.as_of));
 }
-async function graphFile(role, at) {
-  if (!at) return file(`graph${of(role)}-now`);
+async function dated(name, role, at) {
+  if (!at) return file(`${name}${of(role)}-now`);
   const i = (await instants(role)).indexOf(at);
   if (i < 0) throw new Error(t("app.not_in_copy"));
-  return file(`graph${of(role)}-${i}`);
+  return file(`${name}${of(role)}-${i}`);
 }
+const graphFile = (role, at) => dated("graph", role, at);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function historyOf(role, label, key) {
@@ -90,7 +91,7 @@ async function historyOf(role, label, key) {
 
 const fixed = {
   session: () => file("session"),
-  overview: (role) => file(`overview${of(role)}`),
+  overview: (role, at) => (at ? dated("overview", role, at) : file(`overview${of(role)}`)),
   timeline: (role) => file(`timeline${of(role)}`),
   activity: (role) => file(`activity${of(role)}`),
   graph: graphFile,

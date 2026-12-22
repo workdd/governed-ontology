@@ -167,6 +167,6 @@ When an AGE release ships #2561, leak 3 should close in AGE itself and the revok
 
 - The reproduction used here, as three files to run with `psql` as a superuser on an empty database with AGE: [setup.sql](https://github.com/workdd/governed-ontology/blob/main/docs/blog/age-rls-leaks/setup.sql), then [probe.sql](https://github.com/workdd/governed-ontology/blob/main/docs/blog/age-rls-leaks/probe.sql) to see the leaks, [fix.sql](https://github.com/workdd/governed-ontology/blob/main/docs/blog/age-rls-leaks/fix.sql), and probe.sql again.
 - [demos/](https://github.com/workdd/governed-ontology/tree/main/demos) in governed-ontology: the same shop on Apache AGE, on plain PostgreSQL and on Neo4j Enterprise, each started with one `docker compose` command. The plain-PostgreSQL and Neo4j demos check every role's answer themselves.
-- The [live demo](https://workdd.github.io/governed-ontology/demo/) shows one Cypher query side by side for four roles.
+- The [live demo](https://workdd.github.io/governed-ontology/demo/shop/#compare) shows one Cypher query side by side for four roles.
 
 If you find a way around any of this, the project asks for a private report as described in [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md) rather than a public issue.

@@ -230,6 +230,8 @@ def test_a_static_copy_works_under_a_path_with_no_server(chromium, store, tmp_pa
         page.keyboard.press("Home")
         settled(page)
         assert drawn(page) == visible(store["admin"], "sales_north", T1)
+        orders = sum(n.startswith("Orders|") for n in drawn(page))  # the counts beside the graph are of the same instant
+        assert page.inner_text("#side .line.pick:has-text('Orders') >> nth=0").split()[-1] == str(orders)
         page.click("#compare-toggle")
         settled(page)
         page.fill("#find", "ada")
