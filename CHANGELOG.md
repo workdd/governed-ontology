@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.18.0 (unreleased)
+## 0.18.0 (2026-12-22)
 
 - **Behaviour change: the past needs the access of then and of now** (#205), on every store that keeps time. Until 0.17.0 a query at a past instant (`as_of`, `known_at`) used today's label grants and the row ACL of then. So access that had been taken away stayed open in the past, and a new reader saw a label's whole history.
   - *What changes in results*: a row that moved from the north to the south is, at an instant before the move, no longer visible to the north team; nor was it to the south team. A role in both regions sees it. A reader added to a label sees no instant before the load that followed. Counts and reports at a past instant can be lower than before for such roles. Queries at the current instant do not change, nor do superusers and table owners.
-  - *What to do*: run `apply --reapply` once per graph after upgrading. It replaces the policies and works out both parts for the loads you already have. `audit --as-of` checks the new rule; run it with the same release.
+  - *What to do*: run `apply --reapply` once per graph after upgrading. It replaces the policies and works out both parts for the loads you already have. `audit --as-of TIME` checks the new rule; name with `--role` a role that holds a row role, such as a member of the north team, since the default probes only the readers in the spec.
   - *If you relied on the old results*: there is no setting that brings them back, since it would reopen access that was taken away. Give the people who must read rows that moved both row roles, or run the report as a role that holds them. A reader who needs instants before it was added cannot get them by a grant; have a role that could read the label then run the report.
   - *If you applied with `--no-indexes`*: run `apply --indexes` once. The longer policy makes PostgreSQL look up the ends of each edge one by one, which is slow without the id indexes. With them, reads take about as long as before.
   - `snapshot` copies follow the same rule on the day they are made. Role membership has no history in PostgreSQL, so today's is used for both.
