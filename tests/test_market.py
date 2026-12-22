@@ -20,7 +20,12 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture
 def data(database):
-    return Data(database, "marketgraph", market.build(database))
+    with db.connect(database) as conn:
+        before = {r for r, in conn.execute("SELECT rolname FROM pg_roles")}
+    yield Data(database, "marketgraph", market.build(database))
+    with db.connect(database) as conn:  # roles belong to the server, which other tests share
+        for role in set(market.ROLES) - before:
+            conn.execute(f"DROP ROLE {role}")
 
 
 def test_the_source_is_the_same_on_every_run(plain_server):
