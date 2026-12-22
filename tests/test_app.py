@@ -105,6 +105,7 @@ def test_the_graph_follows_the_role_and_the_timeline(chromium, store):
     with running(serve(store["admin"], "shopgraph", port=0)) as url, opened(chromium, url) as page:
         role = page.input_value("#role")
         assert role and drawn(page) == visible(store["admin"], role)  # an all-seeing login starts as a role
+        assert not [w for w in ("null", "undefined") if w in page.inner_text("body").split()]
         for role in ("sales_north", "support", "finance"):
             page.select_option("#role", role)
             settled(page)

@@ -6,6 +6,7 @@ import psycopg
 import pytest
 import yaml
 from click.testing import CliRunner
+from psycopg.conninfo import make_conninfo
 
 from governed_ontology.cli import main
 
@@ -47,8 +48,9 @@ def test_walkthrough(database, tmp_path):
     assert "added" in first  # the first proposal is compared with an empty spec
     denied = run("ontology", "approve", "--dsn", database, "--graph", "shopgraph", "--version", "1", ok=False)
     assert "proposer cannot approve" in denied.output
-    assert "certified" in run("ontology", "approve", "--dsn", as_role(database, "reviewer"),
-                              "--graph", "shopgraph", "--version", "1").output
+    approved = run("ontology", "approve", "--dsn", as_role(database, "reviewer"),
+                   "--graph", "shopgraph", "--version", "1").output
+    assert "certified" in approved and "then `governed-ontology load --graph shopgraph`" in approved
     first_apply = run("apply", "--dsn", database, "--graph", "shopgraph").output
     assert "indexes created" in first_apply and ", 0 indexes" not in first_apply  # indexes by default
     # --indexes on a version that is already applied adds any missing, without applying it again
@@ -412,6 +414,92 @@ def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
     again = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickgraph",
                 "--no-llm-describe", "-o", str(tmp_path / "again.yaml"), ok=False)
     assert again.exit_code == 1 and "quickgraph already has versions" in again.output
+
+
+def test_quickstart_stops_before_writing_when_the_schema_has_nothing_to_read(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("CREATE SCHEMA empty_one")
+        c.execute("CREATE SCHEMA keyless CREATE TABLE notes (body text)")
+        c.execute("INSERT INTO keyless.notes VALUES ('a'), ('a')")
+    spec = tmp_path / "s.yaml"
+    for schemas, wrong in (("shpo", "shpo"), ("empty_one", "empty_one"), ("shop,shpo", "shpo")):
+        out = run("quickstart", "--dsn", database, "--schema", schemas, "--graph", "typograph", "--no-llm-describe",
+                  "-o", str(spec), ok=False)
+        assert out.exit_code == 1 and f"no schema {wrong} with tables" in out.output
+        assert "Schemas it can read: " in out.output and "shop" in out.output.split("can read: ")[1]
+        assert "grant SELECT" not in out.output and not spec.exists()
+        with psycopg.connect(database) as c:
+            assert c.execute("SELECT to_regnamespace('governed_ontology')").fetchone()[0] is None
+    assert "no schema shpo" in run("init", "--source", database, "--schema", "shpo", "--graph", "typograph", ok=False).output
+    out = run("quickstart", "--dsn", database, "--schema", "keyless", "--graph", "typograph", "--no-llm-describe",
+              "-o", str(spec), ok=False)
+    assert out.exit_code == 1 and "primary key" in out.output and "Nothing was proposed" in out.output
+    with psycopg.connect(database) as c:
+        assert c.execute("SELECT count(*) FROM governed_ontology.ontology_version").fetchone()[0] == 0
+
+
+def refused(dsn, *args, graph="ggg", debug=()):
+    """The one line quickstart prints for what stops it."""
+    out = CliRunner().invoke(main, [*debug, "quickstart", "--dsn", dsn, "--schema", "shop", "--graph", graph, "--no-llm-describe",
+                                    *args], catch_exceptions=False)
+    assert out.exit_code == 1 and out.output.startswith("Error: ") and out.output.count("\n") == 1, out.output
+    return out.output
+
+
+def test_quickstart_says_in_one_line_what_stopped_it(database, plain_database):
+    bad = make_conninfo(plain_database, password="wr0ng-one")
+    said = refused(bad)
+    assert "did not accept the password for user postgres" in said and "wr0ng-one" not in said
+    with pytest.raises(psycopg.OperationalError):  # the traceback, for whoever asks
+        run("--debug", "quickstart", "--dsn", bad, "--schema", "shop", "--graph", "ggg")
+    assert "host name in the address does not resolve" in refused("postgresql://u:s3cret@no-such-host.invalid/db")
+    assert "3 or more characters" in refused(database, graph="ab") and "letters, digits" in refused(database, graph="a-graph")
+
+
+def test_quickstart_names_the_right_a_login_lacks(database, plain_database, tmp_path):
+    spec = str(tmp_path / "r.yaml")
+    for dsn in (database, plain_database):
+        with psycopg.connect(dsn, autocommit=True) as c:
+            c.execute("DROP ROLE IF EXISTS cli_plain")
+            c.execute("CREATE ROLE cli_plain LOGIN PASSWORD 'p' CREATEROLE")
+            c.execute("GRANT USAGE ON SCHEMA shop TO cli_plain")
+            c.execute("GRANT SELECT ON ALL TABLES IN SCHEMA shop TO cli_plain")
+    try:
+        said = refused(make_conninfo(database, user="cli_plain", password="p"), "-o", spec)
+        assert "takes a superuser" in said and "without the AGE extension" in said
+        with psycopg.connect(database) as c:  # before: version 1 was approved, and only then apply failed
+            assert c.execute("SELECT to_regnamespace('governed_ontology')").fetchone()[0] is None
+        login = make_conninfo(plain_database, user="cli_plain", password="p")
+        assert "GRANT CREATE ON DATABASE" in refused(login, "-o", spec)
+        run("ontology", "install", "--dsn", plain_database)
+        assert "belongs to postgres: connect as postgres" in refused(login, "-o", spec)
+    finally:
+        for dsn in (database, plain_database):
+            with psycopg.connect(dsn, autocommit=True) as c:
+                c.execute("DROP OWNED BY cli_plain")
+                c.execute("DROP ROLE cli_plain")
+
+
+def test_quickstart_offers_the_reader_of_the_most_labels_and_a_load_that_works(database, tmp_path):
+    with psycopg.connect(database, autocommit=True) as c:
+        c.execute("DROP ROLE IF EXISTS aaa_few")
+        c.execute("CREATE ROLE aaa_few")
+        c.execute("GRANT USAGE ON SCHEMA shop TO aaa_few")
+        c.execute("GRANT SELECT ON shop.products TO aaa_few")
+    try:
+        spec = tmp_path / "m.yaml"
+        out = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "mostgraph", "--no-llm-describe",
+                  "-o", str(spec)).output
+        labels = yaml.safe_load(spec.read_text(encoding="utf-8"))["labels"]
+        assert f"its {len(labels)} labels" in out and "aaa_few 1" in out
+        assert "role%3Daaa_few" not in out and "with another role for those" in out  # first by name, but reads one label
+        assert f"governed-ontology load --dsn '{database}' --graph mostgraph\n" in out
+        again = run("load", "--dsn", database, "--graph", "mostgraph").output  # no --source: the same database
+        assert "reading the source tables from the --dsn database" in again and "unchanged" in again
+    finally:
+        with psycopg.connect(database, autocommit=True) as c:
+            c.execute("DROP OWNED BY aaa_few")
+            c.execute("DROP ROLE aaa_few")
 
 
 def test_quickstart_passes_the_model_to_init(database, tmp_path, monkeypatch):

@@ -123,7 +123,7 @@ function shell(info) {
   const role = el("select", { id: "role", onchange: (e) => go({ role: e.target.value === (session.start_as || "") ? null : e.target.value, known: null }) },
     session.roles.map((r) => el("option", { value: r }, r)), STATIC && session.roles.length ? null : el("option", { value: "" }, t("app.login_option", { login: session.login })));
   $("top").replaceChildren(el("a", { class: "brand", href: "#explore" }, "governed-ontology"), START ? el("a", { class: "pill", id: "graph-name", href: HOME, title: t("start.home") }, session.graph) : el("span", { class: "pill", id: "graph-name" }, session.graph),
-    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })), TEAM ? signOut() : null);
+    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })), TEAM ? signOut() : "");
   $("nav").setAttribute("aria-label", t("nav.label"));
   $("nav").replaceChildren(...Object.keys(SCREENS).map((v) => el("a", { href: `#${v}`, "data-view": v, onclick: (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;

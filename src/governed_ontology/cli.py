@@ -12,12 +12,12 @@ import click
 import psycopg
 from psycopg import sql as pgsql
 
-from . import backend, carry, db, governance, introspect
+from . import backend, carry, db, failures, governance, introspect
 from . import infer as infer_mod
 from . import instants as instants_mod
 from . import source as source_mod
 from .judge import DEFAULT_MODEL as CLAUDE_MODEL
-from .spec import Spec, SpecError, label_identity_changes
+from .spec import IDENT, Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
 DSN = click.option("--dsn", envvar="ONTOLOGY_DSN", required=True, help="Graph database (env ONTOLOGY_DSN).")
@@ -105,9 +105,24 @@ def _llm_options(f):
     return f
 
 
-@click.group()
+class _Main(click.Group):
+    """Prints an error the user can fix as one line, unless --debug asks for the traceback."""
+
+    def invoke(self, ctx: click.Context):
+        try:
+            return super().invoke(ctx)
+        except Exception as e:
+            line = None if ctx.params.get("debug") else failures.explain(e)
+            if line is None:
+                raise
+            raise click.ClickException(line) from e
+
+
+@click.group(cls=_Main)
 @click.version_option(package_name="governed-ontology")
-def main() -> None:
+@click.option("--debug", is_flag=True, envvar="GOVERNED_ONTOLOGY_DEBUG",
+              help="Show the Python traceback of an error. Goes before the command: governed-ontology --debug load ...")
+def main(debug: bool) -> None:
     """Build governed ontology graphs, on Apache AGE or plain PostgreSQL, with inherited permissions
     and point-in-time history."""
 
@@ -188,6 +203,7 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
     if reviewed is not None and reviewed.graph != graph:
         raise click.UsageError(f"{from_spec} is for graph {reviewed.graph}, not {graph}")
     with source_mod.connect(source) as conn:
+        _check_schemas(conn, schemas_)
         tables = introspect.read_schemas(conn, schemas_)
         key_notes = introspect.keys_from_data(conn, tables, schema) if keys_from_data else []
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
@@ -272,6 +288,17 @@ def _schemas(given) -> list[str]:
     if not out:
         raise click.UsageError("--schema needs a schema name")
     return list(dict.fromkeys(out))
+
+
+def _check_schemas(conn, schemas: list[str]) -> None:
+    """Stop at a schema with nothing to read, which is most often a misspelled one."""
+    there = introspect.readable_schemas(conn)
+    wrong = [s for s in schemas if s not in there]
+    if wrong:
+        raise click.ClickException(
+            f"the source has no schema {', '.join(wrong)} with tables this login can read. "
+            + (f"Schemas it can read: {', '.join(there)}" if there else "It can read no table in any schema: grant it "
+               "USAGE on the schema and SELECT on the tables, or check the database name in the address"))
 
 
 def _describe(spec: Spec, tables, source: str, schema: str, model: str, client, samples: bool) -> None:
@@ -412,6 +439,9 @@ def approve(dsn: str, graph: str, version: int, comment: str | None) -> None:
         except governance.GovernanceError as e:
             raise click.ClickException(str(e)) from e
     click.echo(f"{graph} v{version}: {state}")
+    if state == "certified":
+        click.echo(f"next: `governed-ontology apply --graph {graph}`, then `governed-ontology load --graph {graph}`; "
+                   "between the two, `status` calls the graph stale")
 
 
 @ontology.command()
@@ -506,7 +536,7 @@ def render(spec_file: str, store: str | None) -> None:
 
 @main.command()
 @DSN
-@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True)
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", help="The relational source. Default: the --dsn database.")
 @click.option("--graph", required=True)
 @click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
@@ -518,7 +548,7 @@ def render(spec_file: str, store: str | None) -> None:
 @click.option("--max-age", metavar="DURATION",
               help="How old this graph's last load may get (30m, 6h, 1d, 2w) before the dashboard and load-history "
                    "show it as stale. Recorded with the run; `status` has its own --max-age.")
-def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None, schedule: str | None = None,
+def load(dsn: str, source: str | None, graph: str, as_of: str | None, spec_file: str | None, schedule: str | None = None,
          time_zone: str | None = None, max_age: str | None = None) -> None:
     """Load source rows as a new point-in-time version of the graph.
 
@@ -527,6 +557,10 @@ def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | 
     from . import runs
     if max_age:
         _max_age(max_age)
+    if not source:
+        source = dsn
+        click.echo("reading the source tables from the --dsn database; give --source or ONTOLOGY_SOURCE_DSN when they are "
+                   "elsewhere", err=True)
     with db.connect(dsn) as conn, runs.record(conn, dsn, graph, schedule, time_zone, max_age,
                                               warn=lambda text: click.echo(f"warning: {text}", err=True)) as run:
         with source_mod.connect(source) as src:
@@ -716,6 +750,41 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 
 
 
+def _check_can_build(conn, graph: str) -> None:
+    """Before anything is written: on AGE, apply would fail after version 1 is already approved."""
+    lacks = conn.execute(
+        "SELECT NOT (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AND EXISTS (SELECT 1 FROM pg_class c "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'ag_catalog' AND c.relname = 'ag_graph' "
+        "AND NOT (has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'INSERT')))").fetchone()[0]
+    if lacks:
+        raise click.ClickException(f"{conn.info.user} cannot make the graph {graph}. {failures.AGE_NEEDS}")
+
+
+def _install(conn) -> None:
+    """governance.install, saying who can when this login may not."""
+    try:
+        governance.install(conn)
+    except psycopg.errors.InsufficientPrivilege as e:
+        me, database, owner = conn.execute(
+            "SELECT current_user, current_database(), (SELECT pg_get_userbyid(nspowner) FROM pg_namespace "
+            "WHERE nspname = 'governed_ontology')").fetchone()
+        raise click.ClickException(
+            f"{me} may not change the governed_ontology schema of this database, which belongs to {owner}: "
+            f"connect as {owner} or as a superuser" if owner else
+            f"{me} may not create the governed_ontology schema: connect as another login, or have the database's owner run "
+            f'GRANT CREATE ON DATABASE "{database}" TO "{me}"') from e
+
+
+def _reads(conn, spec: Spec) -> dict[str, int]:
+    """How many labels each reader role may read, itself or through a role it belongs to; most first."""
+    readers = sorted({r for l in spec.labels.values() for r in l.readers})
+    acts = {(a, b) for a, b in conn.execute(
+        "SELECT a.rolname::text, b.rolname::text FROM pg_roles a, pg_roles b WHERE a.rolname = ANY (%s) "
+        "AND b.rolname = ANY (%s) AND pg_has_role(a.oid, b.oid, 'USAGE')", (readers, readers))}
+    count = {r: sum(any(x == r or (r, x) in acts for x in l.readers) for l in spec.labels.values()) for r in readers}
+    return dict(sorted(count.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def certify_first(dsn: str, spec: Spec, approver: str, on_step=lambda step: None) -> None:
     """Propose version 1 and approve it as an approver role, made here when it does not exist."""
     with db.connect(dsn) as conn:
@@ -770,36 +839,54 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
     source = source or dsn
     output = output or f"{graph}.yaml"
     approver = approver or f"{graph}_approver"
+    if not IDENT.match(graph) or len(graph) < 3:
+        raise click.ClickException(f"--graph {graph}: a graph name has 3 or more characters, only letters, digits and _, "
+                                   "and starts with a letter or _")
+    with source_mod.connect(source) as src:  # nothing is written before the source is known to be right
+        _check_schemas(src, _schemas(schemas))
     with db.connect(dsn) as conn:
-        governance.install(conn)
+        _check_can_build(conn, graph)
+        _install(conn)
         if governance.versions(conn, graph):
             raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
                                        "`ontology approve` for the next one, or pick another --graph")
     ctx.invoke(init, source=source, schemas=schemas, graph=graph, output=output, llm_describe=llm_describe,
                llm_endpoint=llm_endpoint, llm_api_key=llm_api_key, llm_model=llm_model)
     spec = Spec.load(output)
+    if not spec.vertices():
+        raise click.ClickException(f"no table in {', '.join(_schemas(schemas))} has a primary key this login can read, so "
+                                   "there is nothing to make nodes from. Nothing was proposed")
     spec.approvers, spec.min_approvals = [approver], 1
     Path(output).write_text(spec.to_yaml(), encoding="utf-8")
     certify_first(dsn, spec, approver)
     ctx.invoke(apply, dsn=dsn, graph=graph)
     ctx.invoke(load, dsn=dsn, source=source, graph=graph)
-    readers = sorted({r for l in spec.labels.values() for r in l.readers})
+    with db.connect(dsn) as conn:
+        readers = _reads(conn, spec)
     if not readers:
         click.echo("no label has a reader: grant SELECT on the source tables to the roles that should see them, "
                    "then run quickstart again with another --graph", err=True)
         return
-    as_reader = _with_role(dsn, readers[0])
+    # the reader of the most labels: an agent writes descriptions only for the labels its role reads
+    reader, most, of = next(iter(readers)), max(readers.values()), len(spec.labels)
+    as_reader = _with_role(dsn, reader)
     undescribed = any(missing(l) for l in spec.labels.values())
     here = "" if os.environ.get("ONTOLOGY_DSN") == dsn else f" --dsn '{dsn}'"
+    elsewhere = "" if source in (dsn, os.environ.get("ONTOLOGY_SOURCE_DSN")) else f" --source '{source}'"
     click.echo(
-        f"\n{graph} is ready. Readers: {', '.join(readers)}.\n"
+        f"\n{graph} is ready. Readers, and how many of its {of} labels each may read: "
+        f"{', '.join(f'{r} {n}' for r, n in readers.items())}.\n"
         f"Look at it in the browser, as each of them:\n\ngoverned-ontology start{here} --graph {graph}\n\n"
-        f"Connect an agent as one of them; it sees only what that role may read:\n\n"
+        f"Connect an agent as one of them; it sees only what that role may read. This is {reader}:\n\n"
         f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}"
         + (" --allow-propose\n\n"
            f"In Claude Code, ask: fill in the descriptions for {graph}\n"
-           "It can only propose them; they take effect once you approve and apply them.\n\n" if undescribed else "\n\n") +
+           "It can only propose them, and only for labels its role may read"
+           + (f". {reader} cannot read {of - most} of the {of}: connect once more with another role for those" if most < of else "")
+           + ". The answer names the commands that make them take effect.\n\n" if undescribed else "\n\n") +
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
+        f"When the source rows change, load them again:\n\n"
+        f"governed-ontology load{here} --graph {graph}{elsewhere}\n\n"
         f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "
         "use `ontology propose` and `ontology approve` for the next version.")
 

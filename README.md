@@ -24,11 +24,13 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 # then, in Claude Code, ask: fill in the descriptions for mygraph
 ```
 
+Python 3.11 or newer is needed: on an older one, pip says only `No matching distribution found`. `uv tool install --python 3.12 governed-ontology` ([uv](https://docs.astral.sh/uv/)) brings its own Python.
+
 No API key is needed: your own agent proposes the descriptions, and you approve them. To have a model write them during `quickstart` instead, set `ANTHROPIC_API_KEY`, or `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL` for any OpenAI-compatible endpoint, including one you run locally ([details](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)).
 
 Prefer the browser? `governed-ontology start` alone asks for the connection, shows who will be able to read what, and builds the graph from there ([details](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)).
 
-Plain PostgreSQL is enough, with no extension to install. The login must be able to create a role (or pass `--approver`), and the roles that hold `SELECT` on your tables become the graph's readers.
+Plain PostgreSQL is enough, with no extension to install. The login must be able to create a schema and a role (or pass `--approver`). Where the Apache AGE extension is installed, building the graph takes a superuser; reading it does not. The roles that hold `SELECT` on your tables become the graph's readers.
 
 **[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? In a clone of this repository, `docker compose up` starts the app with sample data.
 

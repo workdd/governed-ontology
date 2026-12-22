@@ -171,6 +171,32 @@ def read_tables(conn: psycopg.Connection, schema: str) -> dict[str, Table]:
     return tables
 
 
+def may_read(conn: psycopg.Connection, table: str) -> bool:
+    """Whether the table exists and this login may select from it."""
+    try:
+        return conn.execute("SELECT to_regclass(%s) IS NOT NULL AND has_table_privilege(to_regclass(%s), 'SELECT')",
+                            (table, table)).fetchone()[0]
+    except psycopg.errors.InsufficientPrivilege:  # the schema is closed to this login
+        return False
+
+
+def readable_schemas(conn: psycopg.Connection) -> dict[str, int]:
+    """Schemas with tables this login can read, and how many, most first; without the ones that hold graphs."""
+    if source.is_mariadb(conn):
+        return dict(conn.execute(
+            "SELECT TABLE_SCHEMA, COUNT(*) FROM information_schema.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA "
+            "NOT IN ('mysql', 'sys', 'information_schema', 'performance_schema') GROUP BY 1 ORDER BY 2 DESC, 1").fetchall())
+    graphs: list[str] = []
+    for table, column in (("governed_ontology.apply_log", "graph"), ("ag_catalog.ag_graph", "name")):
+        if may_read(conn, table):
+            graphs += [g for g, in conn.execute(f"SELECT DISTINCT {column}::text FROM {table}")]
+    return dict(conn.execute(
+        "SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition AND NOT starts_with(n.nspname, 'pg_') "
+        "AND n.nspname <> ALL (%s) AND has_schema_privilege(n.oid, 'USAGE') AND has_any_column_privilege(c.oid, 'SELECT') "
+        "GROUP BY 1 ORDER BY 2 DESC, 1", (["information_schema", "ag_catalog", "governed_ontology", *graphs],)).fetchall())
+
+
 def read_schemas(conn: psycopg.Connection, schemas: list[str]) -> dict[str, Table]:
     """Tables of several schemas, keyed as a spec names them: plain in the first, `schema.table` in the others.
 

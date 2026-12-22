@@ -6,7 +6,7 @@
 
 ## 내 데이터베이스에서 단계별로 실행
 
-`quickstart` 는 이 단계를 한 번에 실행합니다. 스키마와 권한으로 스펙 초안을 만들고, 별도의 승인 역할로 버전 1을 승인하고, 접근 정책을 적용하고, 행을 적재한 뒤, reader 역할 하나로 접속하는 `claude mcp add` 명령을 출력합니다. `governed-ontology start` 를 실행하면 같은 일을 브라우저에서 합니다. 누가 무엇을 읽게 되는지 먼저 보여 주고 나서 만듭니다. 팀에는 `start --tokens` 로 같은 앱을 열어 줍니다. 사람마다 키로 로그인해 자기 역할이 볼 수 있는 것만 봅니다([자세히](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#serve-a-team)). 다른 사람이 이 그래프를 쓰기 전에 `governance.approvers` 를 실제 검토자로 바꾸세요.
+`quickstart` 는 이 단계를 한 번에 실행합니다. 스키마와 권한으로 스펙 초안을 만들고, 별도의 승인 역할로 버전 1을 승인하고, 접근 정책을 적용하고, 행을 적재한 뒤, 라벨을 가장 많이 읽는 reader 역할로 접속하는 `claude mcp add` 명령을 출력합니다. `governed-ontology start` 를 실행하면 같은 일을 브라우저에서 합니다. 누가 무엇을 읽게 되는지 먼저 보여 주고 나서 만듭니다. 팀에는 `start --tokens` 로 같은 앱을 열어 줍니다. 사람마다 키로 로그인해 자기 역할이 볼 수 있는 것만 봅니다([자세히](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#serve-a-team)). 다른 사람이 이 그래프를 쓰기 전에 `governance.approvers` 를 실제 검토자로 바꾸세요.
 
 다른 사람도 쓸 그래프라면 단계를 하나씩 실행합니다:
 

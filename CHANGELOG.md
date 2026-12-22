@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Fixes for what a first-time user ran into (#223).
+
+- **The app no longer prints "null"** at the top right, in `start`, in `dashboard` and on the demo site.
+- **A misspelled `--schema` stops `quickstart` and `init`**, with the schemas the login can read. Before, `quickstart` certified and applied an empty graph and ended with success. It also stops when no table has a key.
+- **One line instead of a traceback** for a wrong password, a host that does not resolve, an unusable graph name and a missing right. `governed-ontology --debug COMMAND` shows the traceback.
+- **`quickstart` checks for the superuser that Apache AGE needs before it writes anything.** Before, version 1 was approved and then `apply` failed.
+- **`quickstart` connects your agent as the reader with the most labels**, not the first by name, and says how many labels each reader reads.
+- **`load` reads the source from the `--dsn` database** when neither `--source` nor `ONTOLOGY_SOURCE_DSN` is given, and says so.
+- `ontology approve` and the MCP propose tools say that `apply` is followed by `load`; until then `status` reports the graph as stale.
+- Docs: Python 3.11 or newer, the superuser that AGE needs, why a reader gets an empty `versions` list, and a current image tag in the Docker example.
+
 ## 0.19.0 (2026-12-22)
 
 - **Breaking: the `claude` CLI is no longer run** (#220). `--llm-backend claude-code` and `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code` stop with a message. Use one of these instead:

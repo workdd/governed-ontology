@@ -576,6 +576,33 @@ def test_helm_chart_installs_this_release():
     assert chart["appVersion"] == governed_ontology.__version__  # the image tag the chart pulls by default
 
 
+def test_the_docs_name_this_release_of_the_image():
+    import re
+
+    import governed_ontology
+    guides = sorted((Path(__file__).resolve().parents[1] / "docs").glob("guide*.md"))
+    if not guides:
+        pytest.skip("the sdist has no guides")
+    for guide in guides:
+        tags = re.findall(r"ghcr\.io/workdd/governed-ontology:([\w.]+)", guide.read_text(encoding="utf-8"))
+        assert tags and set(tags) == {governed_ontology.__version__}, guide.name
+
+
+def test_an_error_the_user_can_fix_is_one_line_without_the_address():
+    import psycopg
+    from psycopg.conninfo import conninfo_to_dict
+
+    from governed_ontology.failures import explain
+    with pytest.raises(psycopg.Error) as e:
+        conninfo_to_dict("postgres//ada:s3cret@db/shop")
+    assert "cannot be read" in explain(e.value) and "s3cret" not in explain(e.value)
+    # no pattern matches a server that speaks another language: its own words are shown
+    assert "Passwort" in explain(psycopg.OperationalError("FATAL: Passwort-Authentifizierung\nfehlgeschlagen"))
+    assert "\n" not in explain(psycopg.OperationalError("a\nb"))
+    assert "superuser" in explain(psycopg.errors.InsufficientPrivilege("permission denied for schema ag_catalog"))
+    assert explain(psycopg.errors.SyntaxError("syntax error")) is None and explain(KeyError("x")) is None
+
+
 def test_schema_changes_respect_exclude():
     from governed_ontology.introspect import source_schema_changes
     tables = {
