@@ -869,6 +869,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
         return
     # the reader of the most labels: an agent writes descriptions only for the labels its role reads
     reader, most, of = next(iter(readers)), max(readers.values()), len(spec.labels)
+    rest = f". {reader} cannot read {of - most} of the {of}: connect once more with another role for those" if most < of else ""
     as_reader = _with_role(dsn, reader)
     undescribed = any(missing(l) for l in spec.labels.values())
     here = "" if os.environ.get("ONTOLOGY_DSN") == dsn else f" --dsn '{dsn}'"
@@ -882,8 +883,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
         + (" --allow-propose\n\n"
            f"In Claude Code, ask: fill in the descriptions for {graph}\n"
            "It can only propose them, and only for labels its role may read"
-           + (f". {reader} cannot read {of - most} of the {of}: connect once more with another role for those" if most < of else "")
-           + ". The answer names the commands that make them take effect.\n\n" if undescribed else "\n\n") +
+           f"{rest}. The answer names the commands that make them take effect.\n\n" if undescribed else "\n\n") +
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
         f"When the source rows change, load them again:\n\n"
         f"governed-ontology load{here} --graph {graph}{elsewhere}\n\n"
