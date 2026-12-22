@@ -25,7 +25,7 @@ playwright = pytest.importorskip("playwright.sync_api")
 T1, T2 = "2026-01-01T00:00:00+00:00", "2026-02-01T00:00:00+00:00"
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")  # not the session: while Playwright runs, asyncio.run() in other tests fails
 def chromium():
     with playwright.sync_playwright() as p:
         try:
