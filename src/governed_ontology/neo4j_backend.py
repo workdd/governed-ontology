@@ -514,7 +514,7 @@ class Neo4jBackend:
         for a lost one. Its counts are not known any more; status says so.
         """
         with self.conn.transaction():
-            self.conn.execute(loader.LOAD_LOG)
+            loader.ensure_load_log(self.conn)
             self.conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
             rec = self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) RETURN m.graph AS g, m.last_as_of AS last, "
                             "m.last_version AS v")

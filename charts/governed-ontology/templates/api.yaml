@@ -1,4 +1,7 @@
 {{- if .Values.api.enabled }}
+{{- $entry := dict "name" .Values.graph }}
+{{- range .Values.graphs }}{{- if eq .name $.Values.graph }}{{- $entry = . }}{{- end }}{{- end }}
+{{- $g := include "go.graph" (dict "root" $ "entry" $entry) | fromJson }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -25,9 +28,10 @@ spec:
                  {{- if .Values.api.allowPropose }}, "--allow-propose"{{ end }}]
           env:
             - name: ONTOLOGY_DSN
-              valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: ONTOLOGY_DSN}}
+              valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: ONTOLOGY_DSN}}
             - name: GOVERNED_ONTOLOGY_API_TOKEN
-              valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: GOVERNED_ONTOLOGY_API_TOKEN}}
+              valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: GOVERNED_ONTOLOGY_API_TOKEN}}
+            {{- with include "go.storeEnv" $g | trim }}{{ . | nindent 12 }}{{ end }}
           ports:
             - name: http
               containerPort: {{ .Values.api.port }}

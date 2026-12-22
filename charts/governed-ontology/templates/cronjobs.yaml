@@ -1,95 +1,119 @@
-{{- if .Values.load.enabled }}
+{{- /* One load, status and audit CronJob per graph. */ -}}
+{{- range $entry := (.Values.graphs | default (list (dict "name" .Values.graph))) }}
+{{- $g := include "go.graph" (dict "root" $ "entry" $entry) | fromJson }}
+{{- if $g.load.enabled }}
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "go.fullname" . }}-load
-  labels: {{- include "go.labels" . | nindent 4 }}
+  name: {{ include "go.cronName" (dict "root" $ "graph" $g.name "part" "load") }}
+  labels: {{- include "go.labels" $ | nindent 4 }}
     app.kubernetes.io/component: load
+  annotations:
+    governed-ontology/graph: {{ $g.name | quote }}
 spec:
-  schedule: {{ .Values.load.schedule | quote }}
+  schedule: {{ $g.load.schedule | quote }}
+  {{- with $g.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
   concurrencyPolicy: Forbid   # loads of one graph also wait on a database lock
   jobTemplate:
     spec:
       backoffLimit: 1
       template:
         metadata:
-          labels: {{- include "go.labels" . | nindent 12 }}
+          labels: {{- include "go.labels" $ | nindent 12 }}
             app.kubernetes.io/component: load
         spec:
           restartPolicy: Never
-          {{- include "go.podCommon" . | nindent 10 }}
+          {{- include "go.podCommon" $ | nindent 10 }}
           containers:
             - name: load
-              image: {{ include "go.image" . }}
-              imagePullPolicy: {{ .Values.image.pullPolicy }}
-              args: ["load", "--graph", {{ .Values.graph | quote }}]
+              image: {{ include "go.image" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              args: ["load", "--graph", {{ $g.name | quote }}, "--scheduled-by", {{ $g.load.schedule | quote }}
+                     {{- with $g.timeZone }}, "--time-zone", {{ . | quote }}{{ end }}
+                     {{- with ($g.load.maxAge | default (ternary $g.status.maxAge "" $g.status.enabled)) }}, "--max-age", {{ . | quote }}{{ end }}]
               env:
                 - name: ONTOLOGY_DSN
-                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: LOAD_DSN}}
+                  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: LOAD_DSN}}
                 - name: ONTOLOGY_SOURCE_DSN
-                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: ONTOLOGY_SOURCE_DSN}}
-              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
-              resources: {{- toYaml .Values.load.resources | nindent 16 }}
+                  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: ONTOLOGY_SOURCE_DSN}}
+                {{- with include "go.storeEnv" $g | trim }}{{ . | nindent 16 }}{{ end }}
+              securityContext: {{- toYaml $.Values.securityContext | nindent 16 }}
+              resources: {{- toYaml $g.load.resources | nindent 16 }}
 {{- end }}
-{{- if .Values.status.enabled }}
+{{- if $g.status.enabled }}
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "go.fullname" . }}-status
-  labels: {{- include "go.labels" . | nindent 4 }}
+  name: {{ include "go.cronName" (dict "root" $ "graph" $g.name "part" "status") }}
+  labels: {{- include "go.labels" $ | nindent 4 }}
     app.kubernetes.io/component: status
+  annotations:
+    governed-ontology/graph: {{ $g.name | quote }}
 spec:
-  schedule: {{ .Values.status.schedule | quote }}
+  schedule: {{ $g.status.schedule | quote }}
+  {{- with $g.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
       backoffLimit: 0   # a stale graph fails the Job once, for the cluster's Job alerts
       template:
         metadata:
-          labels: {{- include "go.labels" . | nindent 12 }}
+          labels: {{- include "go.labels" $ | nindent 12 }}
             app.kubernetes.io/component: status
         spec:
           restartPolicy: Never
-          {{- include "go.podCommon" . | nindent 10 }}
+          {{- include "go.podCommon" $ | nindent 10 }}
           containers:
             - name: status
-              image: {{ include "go.image" . }}
-              imagePullPolicy: {{ .Values.image.pullPolicy }}
-              args: ["status", "--graph", {{ .Values.graph | quote }}, "--max-age", {{ .Values.status.maxAge | quote }}]
+              image: {{ include "go.image" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              args: ["status", "--graph", {{ $g.name | quote }}, "--max-age", {{ $g.status.maxAge | quote }}]
               env:
                 - name: ONTOLOGY_DSN
-                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: LOAD_DSN}}
-              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+                  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: LOAD_DSN}}
+              securityContext: {{- toYaml $.Values.securityContext | nindent 16 }}
 {{- end }}
-{{- if .Values.audit.enabled }}
+{{- if $g.audit.enabled }}
 ---
 apiVersion: batch/v1
 kind: CronJob
 metadata:
-  name: {{ include "go.fullname" . }}-audit
-  labels: {{- include "go.labels" . | nindent 4 }}
+  name: {{ include "go.cronName" (dict "root" $ "graph" $g.name "part" "audit") }}
+  labels: {{- include "go.labels" $ | nindent 4 }}
     app.kubernetes.io/component: audit
+  annotations:
+    governed-ontology/graph: {{ $g.name | quote }}
 spec:
-  schedule: {{ .Values.audit.schedule | quote }}
+  schedule: {{ $g.audit.schedule | quote }}
+  {{- with $g.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
       backoffLimit: 0   # a leak or a grant the spec does not allow fails the Job once (exit 2)
       template:
         metadata:
-          labels: {{- include "go.labels" . | nindent 12 }}
+          labels: {{- include "go.labels" $ | nindent 12 }}
             app.kubernetes.io/component: audit
         spec:
           restartPolicy: Never
-          {{- include "go.podCommon" . | nindent 10 }}
+          {{- include "go.podCommon" $ | nindent 10 }}
           containers:
             - name: audit
-              image: {{ include "go.image" . }}
-              imagePullPolicy: {{ .Values.image.pullPolicy }}
-              args: ["audit", "--graph", {{ .Values.graph | quote }}]
+              image: {{ include "go.image" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              args: ["audit", "--graph", {{ $g.name | quote }}]
               env:
                 - name: ONTOLOGY_DSN
-                  valueFrom: {secretKeyRef: {name: {{ include "go.secret" . }}, key: AUDIT_DSN}}
-              securityContext: {{- toYaml .Values.securityContext | nindent 16 }}
+                  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: AUDIT_DSN}}
+                {{- with include "go.storeEnv" $g | trim }}{{ . | nindent 16 }}{{ end }}
+              securityContext: {{- toYaml $.Values.securityContext | nindent 16 }}
+{{- end }}
 {{- end }}

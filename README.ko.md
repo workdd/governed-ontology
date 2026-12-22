@@ -41,7 +41,8 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 | 과거 시점을 조회한다 | 그때 유효했던 값은 `as_of`, 그때까지 적재된 값은 `known_at` | [적재와 시점](https://github.com/workdd/governed-ontology/blob/main/docs/load-and-time.md) |
 | 변경에 승인이 필요하다 | `init`, `propose`, `approve`, `apply`, `load` 를 실제 검토자와 함께 하나씩 실행 | [단계별 실행](https://github.com/workdd/governed-ontology/blob/main/docs/guide.ko.md#내-데이터베이스에서-단계별로-실행), [접근 권한 구조](https://github.com/workdd/governed-ontology/blob/main/docs/access-control.md) |
 | 팀이나 서비스가 함께 쓴다 | 사람마다 토큰을 주는 `mcp --http`, REST 는 `api` | [Team server](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#one-server-for-a-team-http), [REST API](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-a-service-rest-api) |
-| 계속 운영한다 | `load`, `status`, `audit` 정기 실행, 컨테이너 이미지와 Helm 차트 | [Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands), [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm) |
+| 주기 적재와 관리 | cron, systemd, Helm 차트가 그래프마다 정한 주기로 `load` 를 실행합니다. 다음 실행, 신선도, 소요 시간, 실패 내역은 `dashboard` 와 `load-history` 에서 봅니다 | [주기 적재와 관리](https://github.com/workdd/governed-ontology/blob/main/docs/guide.ko.md#주기-적재와-관리) |
+| 배포한다 | 컨테이너 이미지, REST API 와 정기 `load`, `status`, `audit` 용 Helm 차트 | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm), [Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **상태: 알파.** CI 에서 PostgreSQL 16 과 AGE 1.6.0, AGE 없는 PostgreSQL 17 로 검증합니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 보고, 읽기 역할도 라벨 이름 같은 카탈로그 메타데이터는 볼 수 있습니다: [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
 

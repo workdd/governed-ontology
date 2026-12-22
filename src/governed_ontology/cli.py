@@ -457,27 +457,80 @@ def render(spec_file: str, store: str | None) -> None:
 @click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
               help="Use this spec instead of the applied version (no governance).")
-def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None) -> None:
-    """Load source rows as a new point-in-time version of the graph."""
-    with db.connect(dsn) as conn, source_mod.connect(source) as src:
-        if spec_file:
-            spec = Spec.load(spec_file)
-            if spec.graph != graph:
-                raise click.ClickException(f"spec is for graph {spec.graph}, not {graph}")
-            version = None
-        else:
-            spec = governance.applied_spec(conn, graph)
-            version = spec.version
-        tables = introspect.spec_tables(src, spec)
-        _check_source_schema(spec, tables)
-        _follow_source_revokes(conn, tables, spec)
-        try:
-            stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
-        except backend.BackendError as e:
-            raise click.ClickException(str(e)) from e
+@click.option("--scheduled-by", "schedule", metavar="CRON",
+              help='The schedule that starts this load, such as "0 2 * * *". Recorded with the run, so the dashboard and '
+                   "load-history can tell the next run and a missed one. It does not schedule anything.")
+@click.option("--time-zone", help="Time zone of --scheduled-by, such as Asia/Seoul. Default: UTC.")
+@click.option("--max-age", metavar="DURATION",
+              help="How old this graph's last load may get (30m, 6h, 1d, 2w) before the dashboard and load-history "
+                   "show it as stale. Recorded with the run; `status` has its own --max-age.")
+def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None, schedule: str | None = None,
+         time_zone: str | None = None, max_age: str | None = None) -> None:
+    """Load source rows as a new point-in-time version of the graph.
+
+    Every run, failed ones too, is recorded in governed_ontology.load_run: see `load-history`.
+    """
+    from . import runs
+    if max_age:
+        _max_age(max_age)
+    with db.connect(dsn) as conn, runs.record(conn, dsn, graph, schedule, time_zone, max_age,
+                                              warn=lambda text: click.echo(f"warning: {text}", err=True)) as run:
+        with source_mod.connect(source) as src:
+            if spec_file:
+                spec = Spec.load(spec_file)
+                if spec.graph != graph:
+                    raise click.ClickException(f"spec is for graph {spec.graph}, not {graph}")
+                version = None
+            else:
+                spec = governance.applied_spec(conn, graph)
+                version = run.ontology_version = spec.version
+            tables = introspect.spec_tables(src, spec)
+            _check_source_schema(spec, tables)
+            _follow_source_revokes(conn, tables, spec)
+            try:
+                stats = run.stats = backend.for_spec(conn, spec).load(src, spec, _ts(as_of), ontology_version=version)
+            except backend.BackendError as e:
+                raise click.ClickException(str(e)) from e
     for bucket, counts in stats.as_dict().items():
         if counts:
             click.echo(f"{bucket:15} " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+
+
+def _max_age(text: str):
+    from .status import parse_age
+    try:
+        return parse_age(text)
+    except ValueError as e:
+        raise click.BadParameter(str(e), param_hint="--max-age") from e
+
+
+@main.command("load-history")
+@DSN
+@click.option("--graph", "names", multiple=True, help="Repeatable. Default: every graph whose loads this login may see.")
+@click.option("--limit", type=click.IntRange(1, 1000), default=10, show_default=True, help="Runs per graph.")
+@click.option("--failed", is_flag=True, help="Only the latest failed runs.")
+@click.option("--max-age", metavar="DURATION", help="Stale after this, for graphs whose loads recorded no --max-age.")
+@click.option("--json", "as_json", is_flag=True)
+def load_history(dsn: str, names: tuple[str, ...], limit: int, failed: bool, max_age: str | None, as_json: bool) -> None:
+    """Per graph: schedule, last success, next run, freshness, and the latest load runs. Reads only.
+
+    Runs are shown to the owner of governed_ontology.load_run (the login that loads), superusers and the
+    graph's approvers. For a check that fails when a graph is stale, use `status --max-age`.
+    """
+    import json
+
+    from . import runs
+    if max_age:
+        _max_age(max_age)
+    with db.connect(dsn) as conn:
+        reports = [runs.report(conn, g, limit, max_age) for g in (names or runs.graphs(conn))]
+    if as_json:
+        click.echo(json.dumps(reports, default=str, indent=2))
+        return
+    if not reports:
+        click.echo("no load runs that this login may see")
+    for r in reports:
+        click.echo(runs.render(r, failed))
 
 
 def _not_on_memgraph(conn, graph: str, what: str) -> None:
@@ -932,10 +985,14 @@ def api(dsn: str, graph: str, host: str, port: int, allow_propose: bool) -> None
 @click.option("--allowed-host", "allowed_hosts", multiple=True, metavar="HOST:PORT",
               help="Also accept this loopback Host, e.g. localhost:9000 behind a port-forward on another port. "
                    "Repeatable. The server still binds to 127.0.0.1.")
+@click.option("--max-age", metavar="DURATION",
+              help="In Loads, show a graph as stale after this (30m, 6h, 1d, 2w) when its loads recorded no --max-age.")
 def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir: str | None,
-              allowed_hosts: tuple[str, ...]) -> None:
+              allowed_hosts: tuple[str, ...], max_age: str | None) -> None:
     """Open a read-only dashboard on 127.0.0.1, as the DSN's own role."""
     from .dashboard import DashboardError, export, serve
+    if max_age:
+        _max_age(max_age)
 
     if export_dir:
         try:
@@ -945,7 +1002,7 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
         click.echo(f"wrote {len(files)} files to {export_dir}: open index.html through a web server")
         return
     try:
-        server = serve(dsn, graph, port, scenarios, allowed_hosts)
+        server = serve(dsn, graph, port, scenarios, allowed_hosts, max_age)
     except (DashboardError, ValueError) as e:
         raise click.ClickException(str(e) if str(e).startswith("--allowed-host") else f"scenarios: {e}") from e
     except OSError as e:
@@ -972,10 +1029,7 @@ def graph_status(dsn: str, graph: str, max_age: str | None, as_json: bool) -> No
     Run it from monitoring next to the cron job that loads.
     """
     from . import status as status_mod
-    try:
-        limit = status_mod.parse_age(max_age) if max_age else None
-    except ValueError as e:
-        raise click.BadParameter(str(e), param_hint="--max-age") from e
+    limit = _max_age(max_age) if max_age else None
     with db.connect(dsn) as conn:
         st = status_mod.check(conn, graph, limit)
     if as_json:

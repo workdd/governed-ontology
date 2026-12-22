@@ -91,6 +91,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: docker build -t governed-ontology:ci .
       - run: docker run --rm governed-ontology:ci --version | grep -q "version 0"
+      - name: The image can reach every store and source
+        run: docker run --rm --entrypoint python governed-ontology:ci -c "import neo4j, pymysql, psycopg"
       - name: The API in the image answers, and refuses a public address without a token
         run: |
           docker run -d --name api --network host -e ONTOLOGY_DSN=postgresql://postgres:test@127.0.0.1:5432/postgres \
@@ -111,5 +113,31 @@ jobs:
             --set load.enabled=true --set status.enabled=true --set audit.enabled=true --set api.allowPropose=true > rendered.yaml
           grep -q "kind: Deployment" rendered.yaml && test "$(grep -c 'kind: CronJob' rendered.yaml)" = 3
           grep -q -- '--allow-propose' rendered.yaml && grep -q 'readOnlyRootFilesystem: true' rendered.yaml
+      - name: Several graphs get their own schedules, stores and Secrets
+        run: |
+          cat > graphs.yaml <<'E'
+          existingSecret: go-secrets
+          timeZone: Asia/Seoul
+          load: {enabled: true}
+          status: {enabled: true}
+          graphs:
+            - name: shopgraph
+              load: {schedule: "0 * * * *", maxAge: 2h}
+            - name: HR_graph
+              load: {schedule: "30 3 * * 0"}
+              status: {enabled: false}
+              existingSecret: hr-secrets
+            - name: supplygraph
+              neo4j: {uri: "neo4j+s://graph.example:7687", database: supply}
+            - name: partsgraph
+              memgraph: {uri: "bolt+s://graph.example:7687"}
+          E
+          helm lint charts/governed-ontology -f graphs.yaml
+          helm template t charts/governed-ontology -f graphs.yaml > rendered.yaml
+          test "$(grep -c 'kind: CronJob' rendered.yaml)" = 7  # HR_graph has no freshness check
+          grep -qF -- '"--graph", "shopgraph", "--scheduled-by", "0 * * * *", "--time-zone", "Asia/Seoul", "--max-age", "2h"' rendered.yaml
+          grep -q 'name: hr-secrets, key: LOAD_DSN' rendered.yaml
+          grep -A 7 'GOVERNED_ONTOLOGY_NEO4J_URI' rendered.yaml | grep -q 'key: GOVERNED_ONTOLOGY_NEO4J_PASSWORD'
+          grep -q 'key: GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD' rendered.yaml
       - name: A missing Secret name is an error
         run: "! helm template t charts/governed-ontology"

@@ -17,8 +17,51 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
 
-{{- define "go.secret" -}}
-{{- required "set existingSecret to a Secret holding the DSNs and the API token" .Values.existingSecret -}}
+{{/* The settings of one graph as JSON: the chart's values, with those of its entry in `graphs` on top.
+     Call with (dict "root" $ "entry" $entry). */}}
+{{- define "go.graph" -}}
+{{- $out := dict "name" (required "every entry of graphs needs a name" .entry.name) -}}
+{{- range $k := list "load" "status" "audit" "neo4j" "memgraph" -}}
+{{- $merged := deepCopy (index $.root.Values $k) -}}
+{{- range $name, $v := (index $.entry $k | default dict) -}}{{- $_ := set $merged $name $v -}}{{- end -}}
+{{- $_ := set $out $k $merged -}}
+{{- end -}}
+{{- $_ := set $out "timeZone" (.entry.timeZone | default .root.Values.timeZone) -}}
+{{- $_ := set $out "secret" (required "set existingSecret to a Secret holding the DSNs and the API token" (.entry.existingSecret | default .root.Values.existingSecret)) -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/* Name of a graph's CronJob, at most 52 characters. With `graphs`, the graph's name is in it, with a hash
+     when the name had to change to fit Kubernetes, so two graphs never share one. */}}
+{{- define "go.cronName" -}}
+{{- if .root.Values.graphs -}}
+{{- $slug := .graph | lower | replace "_" "-" | trunc 20 | trimSuffix "-" | trimPrefix "-" -}}
+{{- if ne $slug .graph -}}{{- $slug = printf "%s-%s" $slug (.graph | sha256sum | trunc 6) -}}{{- end -}}
+{{- printf "%s-%s-%s" (include "go.fullname" .root | trunc 17 | trimSuffix "-") .part $slug -}}
+{{- else -}}
+{{- printf "%s-%s" (include "go.fullname" .root) .part -}}
+{{- end -}}
+{{- end -}}
+
+{{/* Where the graph is, for a store outside PostgreSQL. Logins come from the Secret. */}}
+{{- define "go.storeEnv" -}}
+{{- $g := . -}}
+{{- range $store := list "neo4j" "memgraph" -}}
+{{- $s := index $g $store -}}
+{{- if $s.uri }}
+{{- $prefix := printf "GOVERNED_ONTOLOGY_%s" (upper $store) }}
+- name: {{ $prefix }}_URI
+  value: {{ $s.uri | quote }}
+{{- with $s.database }}
+- name: {{ $prefix }}_DATABASE
+  value: {{ . | quote }}
+{{- end }}
+{{- range $key := list "USER" "PASSWORD" }}
+- name: {{ $prefix }}_{{ $key }}
+  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: {{ $prefix }}_{{ $key }}}}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end -}}
 
 {{- define "go.podCommon" -}}

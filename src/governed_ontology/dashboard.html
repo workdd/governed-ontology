@@ -82,6 +82,15 @@
   svg.onto.focus .edge.hi { opacity: 1; stroke: #2563c9; stroke-width: 2; marker-end: url(#a-hi); }
   svg.onto.focus .vbox:not(.hi) rect { opacity: 0.85; }
   #schema { overflow-x: auto; }
+  button.link { border: 0; background: none; padding: 0; color: var(--info); text-align: left; }
+  button.link:hover { text-decoration: underline; background: none; }
+  tr.on td { background: var(--info-bg); }
+  h3 { font-size: 15px; margin: 22px 0 0; }
+  #ld-chart rect.hit { fill: transparent; }
+  #ld-chart g.bar:hover .mark, #ld-chart g.bar:focus .mark { opacity: 0.7; }
+  #ld-chart g.bar:focus { outline: none; }
+  #ld-list, #ld-runs, #ld-fails { overflow-x: auto; }
+  td.nowrap { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -89,6 +98,7 @@
   <div class="brand">governed-ontology</div>
   <div class="graph" id="nav-graph">loading</div>
   <a href="#overview">Overview</a>
+  <a href="#loads">Loads</a>
   <a href="#scenarios">Scenarios</a>
   <a href="#access">Access matrix</a>
   <a href="#versions">Versions</a>
@@ -112,6 +122,21 @@
     <div class="cards" id="cards" style="margin-top:8px"></div>
     <div class="chart" id="schema" style="margin-top:12px"></div>
     <table id="labels"></table>
+  </section>
+
+  <section id="loads">
+    <h2>Loads</h2>
+    <p class="sub">Each graph's schedule, how fresh its data is, and its latest load runs, failed ones too. Runs are shown to the login that loads and to the graph's approvers. Nothing here starts a load: the scheduler does. <span id="ld-zone"></span></p>
+    <div id="ld-list"></div>
+    <div id="ld-detail" hidden>
+      <h3 id="ld-title"></h3>
+      <div class="chart" id="ld-chart" style="margin-top:8px"></div>
+      <div class="legend" id="ld-legend"></div>
+      <h3>Failures</h3>
+      <div id="ld-fails"></div>
+      <h3>Latest runs</h3>
+      <div id="ld-runs"></div>
+    </div>
   </section>
 
   <section id="scenarios">
@@ -370,6 +395,103 @@ async function history() {
         .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n"))))));
     if (!hst.loads.length) $("charts").replaceChildren(el("div", { class: "muted" }, "No loads yet"));
   } catch (e) { fail($("charts"), e); }
+}
+
+const when = t => t ? t.slice(0, 19).replace("T", " ") : "–";
+function took(s) {
+  if (s === null || s === undefined) return "–";
+  if (s < 60) return (s < 10 ? s.toFixed(1) : Math.round(s)) + " s";
+  const m = Math.floor(Math.round(s) / 60);
+  return m < 60 ? `${m} min ${Math.round(s) % 60} s` : `${Math.floor(m / 60)} h ${m % 60} min`;
+}
+const RUN_CLASS = { succeeded: "ok", failed: "bad", interrupted: "bad", running: "info" };
+const DATA_CLASS = { fresh: "ok", stale: "bad", unknown: "off" };
+
+// one column per run, oldest first; its height is how long the run took
+function durations(runs) {
+  const list = runs.filter(r => r.seconds !== null).reverse();
+  if (!list.length) return el("div", { class: "muted" }, "No finished run yet");
+  const w = 900, h = 170, left = 64, right = 8, top = 18, base = h - 22;
+  const max = Math.max(...list.map(r => r.seconds), 0.1), slot = (w - left - right) / Math.max(list.length, 12);
+  const bar = Math.min(24, slot - 2), y = s => base - (s / max) * (base - top);
+  const svg = S("svg", { viewBox: `0 0 ${w} ${h}`, width: "100%", role: "img", "aria-label": "How long each load run took" });
+  for (const s of [0, max / 2, max]) {
+    svg.append(S("line", { x1: left, x2: w - right, y1: y(s), y2: y(s), stroke: "#e9e9e7", "stroke-width": 1 }),
+               S("text", { x: left - 8, y: y(s) + 4, "text-anchor": "end", "font-size": 11, fill: "#787774" }, s ? took(s) : "0"));
+  }
+  const note = el("div", { class: "muted", style: "min-height:22px" });
+  const latest = list[list.length - 1];
+  const say = r => { note.textContent = `${when(r.started_at)}: ${r.status}, ${took(r.seconds)}, started by ${r.trigger}` +
+                     (r.error ? `. ${r.error}` : ""); };
+  list.forEach((r, i) => {
+    const bad = r.status !== "succeeded", x = left + i * slot + (slot - bar) / 2, t = Math.min(y(r.seconds), base - 2);
+    const k = Math.min(4, base - t, bar / 2);  // rounded at the data end only
+    const g = S("g", { class: "bar", tabindex: 0 },
+      S("rect", { class: "hit", x: left + i * slot, y: 0, width: slot, height: base }),
+      S("path", { class: "mark", fill: bad ? "#b42318" : "#2563c9",
+        d: `M${x} ${base}V${t + k}Q${x} ${t} ${x + k} ${t}H${x + bar - k}Q${x + bar} ${t} ${x + bar} ${t + k}V${base}Z` }),
+      bad ? S("text", { x: x + bar / 2, y: t - 5, "text-anchor": "middle", "font-size": 12, fill: "#b42318" }, "✕") : null);
+    g.addEventListener("mouseenter", () => say(r)); g.addEventListener("focus", () => say(r));
+    svg.append(g);
+  });
+  svg.addEventListener("mouseleave", () => say(latest));
+  svg.append(S("text", { x: left, y: h - 5, "font-size": 11, fill: "#787774" }, when(list[0].started_at)));
+  if (list.length > 6) svg.append(S("text", { x: left + list.length * slot, y: h - 5, "text-anchor": "end", "font-size": 11,
+                                              fill: "#787774" }, when(latest.started_at)));
+  say(latest);
+  return el("div", {}, svg, note);
+}
+
+function loadsList() {
+  const t = el("table");
+  table(t, ["Graph", "Data", "Last success", "Schedule", "Next run", "Last run", "Max age"], state.loads.map(g => {
+    const pick = el("button", { class: "link" }, g.graph), last = g.last_run;
+    pick.onclick = () => { state.load = g.graph; loadsList(); };
+    return el("tr", { class: g.graph === state.load ? "on" : "" },
+      el("td", {}, pick),
+      el("td", {}, tag(g.state, DATA_CLASS[g.state]), g.missed ? tag("missed a run", "bad") : null),
+      el("td", {}, g.last_success ? [when(g.last_success), el("div", { class: "muted" }, g.age + " ago")] : "none seen"),
+      el("td", {}, g.schedule ? [el("code", {}, g.schedule), el("div", { class: "muted" }, g.time_zone)]
+                              : el("span", { class: "muted" }, "not recorded")),
+      el("td", {}, g.next_run && !STATIC ? when(g.next_run) : "–",
+         g.missed ? el("div", { class: "muted" }, "none since " + when(g.missed)) : null,
+         g.note ? el("div", { class: "muted" }, g.note) : null),
+      el("td", {}, last ? [tag(last.status, RUN_CLASS[last.status]), el("div", { class: "muted" },
+                           last.seconds === null ? "since " + when(last.started_at) : took(last.seconds))] : "–"),
+      el("td", {}, g.max_age || el("span", { class: "muted" }, "not set")));
+  }));
+  $("ld-list").replaceChildren(t);
+  const g = state.loads.find(x => x.graph === state.load);
+  $("ld-title").textContent = `How long ${g.graph} takes to load`;
+  $("ld-chart").replaceChildren(durations(g.runs));
+  $("ld-legend").replaceChildren(...[["#2563c9", "succeeded"], ["#b42318", "✕ failed or interrupted"]].map(([c, name]) =>
+    el("span", {}, el("span", { class: "sw", style: `background:${c}` }), name)));
+  const f = el("table"), r = el("table"), num = t => ({ t, num: true });
+  table(f, ["Started", "Result", "Started by", "Error"], g.failures.map(x => el("tr", {},
+    el("td", { class: "nowrap" }, when(x.started_at)), el("td", {}, tag(x.status, "bad")), el("td", {}, x.trigger), el("td", {}, x.error))));
+  $("ld-fails").replaceChildren(g.failures.length ? f : el("div", { class: "muted" }, "No failed run recorded"));
+  table(r, ["Started", "Finished", num("Took"), "Result", "Started by", "Version", num("Source rows read"),
+            num("Versions created"), num("Versions closed")], g.runs.map(x => el("tr", {},
+    el("td", { class: "nowrap" }, when(x.started_at)), el("td", { class: "nowrap" }, when(x.finished_at)),
+    el("td", { class: "num" }, took(x.seconds)), el("td", {}, tag(x.status, RUN_CLASS[x.status])),
+    el("td", {}, `${x.trigger}, ${x.run_by}`), el("td", {}, x.ontology_version ? "v" + x.ontology_version : ""),
+    ...[x.rows_read, x.versions_created, x.versions_closed].map(n => el("td", { class: "num" }, n?.toLocaleString("en-US") ?? "–")))));
+  $("ld-runs").replaceChildren(g.runs.length ? r : el("div", { class: "muted" }, "Loaded before runs were recorded: see Time"));
+}
+async function loads() {
+  try {
+    const p = new URLSearchParams();
+    if ($("role").value) p.set("role", $("role").value);
+    state.loads = (await get("/api/loads", p)).graphs;
+    $("ld-detail").hidden = !state.loads.length;
+    if (!state.loads.length) {
+      $("ld-list").replaceChildren(el("div", { class: "muted" }, "No load runs that this role may see"));
+      return;
+    }
+    $("ld-zone").textContent = `Times are UTC${state.loads[0].now.slice(-6)}.`;
+    if (!state.loads.some(g => g.graph === state.load)) state.load = state.loads[0].graph;
+    loadsList();
+  } catch (e) { $("ld-detail").hidden = true; fail($("ld-list"), e); }
 }
 
 async function query() {
@@ -651,7 +773,7 @@ async function scenarios() {
   } catch (e) { fail($("sc-runs"), e); }
 }
 
-function refresh() { overview(); versions(); history(); matrix(false); }
+function refresh() { overview(); loads(); versions(); history(); matrix(false); }
 $("refresh").onclick = refresh;
 $("now").onclick = () => { $("asof").value = ""; refresh(); };
 $("role").onchange = refresh;

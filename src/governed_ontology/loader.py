@@ -47,6 +47,22 @@ CREATE TABLE IF NOT EXISTS governed_ontology.load_log (
 """
 
 
+def ensure_load_log(conn: psycopg.Connection) -> None:
+    """Create load_log once: first loads of several graphs may start at the same moment, and CREATE TABLE
+    IF NOT EXISTS fails in one of two sessions that both create it."""
+    if not conn.execute("SELECT to_regclass('governed_ontology.load_log')").fetchone()[0]:
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.tables'))")
+        conn.execute(LOAD_LOG)
+
+
+class DuplicateKeyError(ValueError):
+    """Two source rows with one key. without_values says it without the key, for the run history."""
+
+    def __init__(self, message: str, value: str):
+        super().__init__(f"{message}: {value}")
+        self.without_values = message
+
+
 @dataclass
 class LoadStats:
     created: dict[str, int] = field(default_factory=dict)
@@ -58,6 +74,9 @@ class LoadStats:
     # versions started at the load time although the label names a valid_from column:
     # the value was NULL, later than the load, or not after the version it replaces
     valid_from_fallback: dict[str, int] = field(default_factory=dict)
+    # for the run history, not the load log
+    rows_read: int = 0  # source rows, once for each label that reads them
+    as_of: datetime | None = None
 
     def bump(self, bucket: str, label: str, n: int = 1) -> None:
         d = getattr(self, bucket)
@@ -274,7 +293,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
     stats = LoadStats()
 
     with graph_conn.transaction():
-        graph_conn.execute(LOAD_LOG)
+        ensure_load_log(graph_conn)
         graph_conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (g,))
         # transaction time of this load, read after the lock: a load that waited for another
         # must stamp a later time than everything that load wrote
@@ -291,6 +310,7 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
         # database's now(), so a client clock ahead of it would put fresh rows in the future
         given = as_of is not None
         as_of = as_of or clock
+        stats.as_of = as_of
         at = as_of.isoformat()
         last = graph_conn.execute("SELECT max(as_of) FROM governed_ontology.load_log WHERE graph = %s", (g,)).fetchone()[0]
         if last is not None and as_of <= last:
@@ -339,10 +359,11 @@ def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: 
                        for r in _source_rows(source_conn, spec, parent, set(pk))}
             extra |= set(up.to_columns)
         rows = _source_rows(source_conn, spec, label, extra)
+        stats.rows_read += len(rows)
         for row in rows:
             k = _key([row[c] for c in label.key])
             if k in seen:
-                raise ValueError(f"{label.name}: duplicate key {k} in {label.table}")
+                raise DuplicateKeyError(f"{label.name}: duplicate key in {label.table}", k)
             seen.add(k)
             if inherit is None:
                 payload = _payload(row, label)
@@ -382,7 +403,7 @@ def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: 
                     continue
                 ak = _key(vals)
                 if ak in index:
-                    raise ValueError(f"{label.name}: {list(alt)} is not unique in {label.table} ({ak})")
+                    raise DuplicateKeyError(f"{label.name}: {list(alt)} is not unique in {label.table}", ak)
                 index[ak] = ids[_key([row[c] for c in label.key])]
             by_alt[(label.name, alt)] = index
 
@@ -392,7 +413,9 @@ def _load_graph(store: Any, source_conn: psycopg.Connection, spec: Spec, stats: 
         writes = store.writes(label.name, True)
         seen = set()
         counts: dict[str, int] = {}
-        for row in _source_rows(source_conn, spec, label):
+        rows = _source_rows(source_conn, spec, label)
+        stats.rows_read += len(rows)
+        for row in rows:
             if any(row[c] is None for c in (*label.from_columns, *label.to_columns)):
                 stats.bump("no_relation", label.name)
                 continue

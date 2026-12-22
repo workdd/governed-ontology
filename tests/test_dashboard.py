@@ -104,6 +104,16 @@ def test_http_guards(running):
     assert status == 400 and b"only read" in body
 
 
+def test_an_unreachable_store_is_reported_not_dropped(running, monkeypatch):
+    import governed_ontology.dashboard as dash
+
+    def down(*a, **k):
+        raise dash.backend.BackendError("neo4j is unreachable")
+    monkeypatch.setattr(dash.backend, "for_connection", down)
+    status, body = call(running + "/api/overview", {"X-Governed-Ontology": "1"})
+    assert status == 502 and "neo4j is unreachable" in json.loads(body)["error"]
+
+
 def test_allowed_host_accepts_a_forwarded_loopback_port(served):  # noqa: F811
     server = serve(served["admin"], "shopgraph", port=0, allowed_hosts=("localhost:9000",))
     url = f"http://127.0.0.1:{server.server_address[1]}"

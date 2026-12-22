@@ -697,7 +697,8 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges, `--store memgraph` for the Memgraph ones |
 | `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
-| `load` | Load the source as a new point-in-time version |
+| `load` | Load the source as a new point-in-time version. Every run is recorded, failed ones too |
+| `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `prune` | Delete versions whose valid time ended before `--before`, and edges into them; open versions stay. Counts only, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
@@ -713,15 +714,109 @@ Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` als
 
 ### Loading on a schedule
 
-governed-ontology does not schedule loads: run `load` from cron or your scheduler, and `status` from monitoring next to it, so a load that stopped is noticed:
+governed-ontology does not start loads by itself: cron, a systemd timer, a workflow tool or a Kubernetes CronJob runs `load`. What it does is record every run and show, per graph, whether the schedule holds.
 
 ```bash
-# every night at 2:00, then check at 3:00 that it ran
-0 2 * * * governed-ontology load   --graph shopgraph
+# cron: every night at 2:00, then check at 3:00 that it ran
+0 2 * * * flock -n /tmp/shopgraph.load governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --time-zone Asia/Seoul --max-age 26h
 0 3 * * * governed-ontology status --graph shopgraph --max-age 1d || alert "shopgraph is stale"
 ```
 
-`status` also fails after `apply` until the next load, because the data was loaded under the previous version's labels.
+`--scheduled-by`, `--time-zone` (default UTC) and `--max-age` schedule nothing. They are recorded with the run, so the dashboard and `load-history` can tell the next run, a missed one and stale data. Without them the loads work the same and only those columns stay empty. Leave `--as-of` out of a repeated load: the database clock is used.
+
+`status` is the check for monitoring: exit code 1 when the last load is too old, and after `apply` until the next load, because the data was loaded under the previous version's labels. When the latest run failed, it also prints why.
+
+```bash
+governed-ontology load-history                        # every graph whose loads you may see
+governed-ontology load-history --graph shopgraph --failed
+# shopgraph: fresh (max age 26h), last success 2026-12-22 02:00:03+0900 (7h 12m ago)
+#   schedule 0 2 * * * (Asia/Seoul), next run 2026-12-23 02:00:00+0900
+```
+
+**What is recorded.** Every run of the `load` command has a row in `governed_ontology.load_run` from the moment it starts: start, end, result, error, source rows read, versions created and closed, version, who ran it, and whether a schedule (`--scheduled-by`) or a person started it. A failed load is recorded too, as is one whose process was killed (`interrupted`). Two cases leave no row: the graph database could not be reached, and the scheduler never started the command. Both show as a missed run, 10 minutes after its time, and as stale data. `load_log` stays as it was: one row per load that committed.
+
+**Who sees it.** An error can name source tables, so runs are shown only to the login that owns the table (the one that loads), superusers, and approvers of the graph's certified version, by row-level security. Readers of the graph see none. Credentials and duplicate key values are left out of the recorded error.
+
+**Size of the interval.** Every load reads the whole source and compares it, and writes only what changed. Loads of one graph wait for each other, so keep the interval longer than a load takes: the dashboard charts that.
+
+#### With Helm
+
+One set of CronJobs per graph, on any store:
+
+```bash
+kubectl create secret generic graph-secrets \
+  --from-literal=LOAD_DSN=postgresql://graph_owner:...@db/app --from-literal=ONTOLOGY_SOURCE_DSN=postgresql://... \
+  --from-literal=GOVERNED_ONTOLOGY_NEO4J_USER=neo4j --from-literal=GOVERNED_ONTOLOGY_NEO4J_PASSWORD=...
+```
+
+```yaml
+# values.yaml
+existingSecret: graph-secrets
+timeZone: Asia/Seoul            # for every schedule; default: the cluster's, UTC on most
+load: {enabled: true}
+status: {enabled: true}         # fails its Job when a graph is stale, for Job alerts
+graphs:
+  - name: shopgraph             # AGE or plain PostgreSQL: nothing more to set
+    load: {schedule: "0 * * * *", maxAge: 2h}
+    status: {schedule: "30 * * * *", maxAge: 2h}
+  - name: supplygraph           # store: neo4j
+    load: {schedule: "0 2 * * *", maxAge: 26h}
+    neo4j: {uri: "neo4j+s://graph.example:7687", database: supply}
+  - name: partsgraph            # store: memgraph
+    load: {schedule: "30 3 * * 0", maxAge: 8d}
+    status: {schedule: "0 6 * * 0", maxAge: 1d}
+    memgraph: {uri: "bolt+s://graph.example:7687"}
+    existingSecret: parts-secrets   # its own DSNs, GOVERNED_ONTOLOGY_MEMGRAPH_USER and _PASSWORD
+```
+
+```bash
+helm install graphs charts/governed-ontology -f values.yaml --set api.enabled=false
+```
+
+What an entry leaves out comes from the chart's values of the same name. For a single graph, leave `graphs` empty and set `graph`, `load.schedule` and, for Neo4j or Memgraph, `neo4j.uri` or `memgraph.uri`. The CronJobs do not overlap (`concurrencyPolicy: Forbid`) and pass their schedule and `maxAge` to `load`. `load.maxAge` defaults to `status.maxAge` when `status` is on. Give it the interval plus the time a load takes, or the graph shows as stale while each load runs.
+
+#### Without Helm
+
+A systemd timer, enabled with `systemctl enable --now shopgraph-load.timer`:
+
+```ini
+# /etc/systemd/system/shopgraph-load.service
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/governed-ontology/shopgraph.env   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; for Neo4j also GOVERNED_ONTOLOGY_NEO4J_URI, _USER, _PASSWORD
+ExecStart=/usr/local/bin/governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --max-age 26h
+
+# /etc/systemd/system/shopgraph-load.timer
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+A CronJob of your own:
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: shopgraph-load}
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: load
+              image: ghcr.io/workdd/governed-ontology:0.17.0
+              args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
+              envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
+```
 
 **Before you change the source.** `governed-ontology impact --graph shopgraph --change customers.region` lists what depends on the column, with the reason for each step: here the row ACL of `Customers`, and any label that inherits it. Queries outside the spec are not tracked, and the report says so.
 
@@ -742,11 +837,16 @@ One page, read-only, served on the loopback interface only. Every number is quer
 | Section | Shows |
 | --- | --- |
 | Overview | The ontology as a diagram, each label readable or locked for the selected role; applied version, last load, and per label the rows the role can see at the selected time |
+| Loads | Every graph of the database whose loads you may see: fresh or stale, last success, schedule, next and missed runs, last result. For the picked graph, how long each run took, the failures with their errors, and the latest runs with rows read and versions written |
 | Scenarios | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is drawn faded, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
 | Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
-| Time | Each load and how many vertices the selected role could see as of it |
+| Time | Each committed load and how many vertices the selected role could see as of it |
 | Query | Read-only Cypher as the selected role, As of and Known at |
+
+**Loads.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. Picking a role in View as shows what that role sees here: nothing, unless it approves the graph. The page only reads; it cannot start a load.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="The Loads section with sample data: four graphs with their state, schedule and next run; below, a chart of how long each run took with the failed runs in red, and the failures with their errors" width="100%"></p>
 
 Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}`; `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
@@ -899,16 +999,19 @@ The image holds the CLI, the REST API and the MCP server; releases push it to `g
 docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.2.0 status --graph shopgraph
 ```
 
-`charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL with AGE that runs elsewhere:
+`charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL, and a Neo4j or Memgraph if the graph is there, that run elsewhere:
 
 | Part | Values | Runs |
 | --- | --- | --- |
 | REST API | `api.enabled` (on), `api.port`, `api.allowPropose` | A Deployment and a Service; readiness on `/healthz` |
-| Load | `load.enabled`, `load.schedule` | A CronJob running `load`, one at a time |
+| Load | `load.enabled`, `load.schedule`, `load.maxAge` | A CronJob running `load`, one at a time |
 | Freshness | `status.enabled`, `status.schedule`, `status.maxAge` | A CronJob running `status --max-age`; its Job fails on a stale graph, so Job alerts see it |
 | Audit | `audit.enabled`, `audit.schedule` | A CronJob running `audit`; its Job fails on a leak or on a grant the applied spec does not allow |
+| Several graphs | `graphs` | The CronJobs above once per entry, each with its own schedules, store and Secret: [example](#with-helm) |
+| Neo4j, Memgraph | `neo4j.uri`, `neo4j.database`, `memgraph.uri`, `memgraph.database` | The store's address for the API, the load and the audit |
+| Time zone | `timeZone` | The `timeZone` of every CronJob |
 
-The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser).
+The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser). With `neo4j.uri`, also `GOVERNED_ONTOLOGY_NEO4J_USER` and `GOVERNED_ONTOLOGY_NEO4J_PASSWORD`; with `memgraph.uri`, the same with `MEMGRAPH`.
 
 ```bash
 kubectl create secret generic shopgraph --from-literal=ONTOLOGY_DSN=postgresql://nina:...@db/app \

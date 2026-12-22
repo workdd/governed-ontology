@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlparse
 
 import psycopg
 
-from . import backend, db, governance
+from . import backend, db, governance, runs
 from .mcp_server import ToolError, Tools, _json
 from .policy import qi
 from .spec import Spec, SpecError
@@ -112,8 +112,8 @@ def settings(run: dict[str, Any]) -> list[str]:
 class Data:
     """What the page shows. Each method opens its own short connection."""
 
-    def __init__(self, dsn: str, graph: str, scenarios: list[dict[str, Any]] | None = None):
-        self.dsn, self.graph = dsn, graph
+    def __init__(self, dsn: str, graph: str, scenarios: list[dict[str, Any]] | None = None, max_age: str | None = None):
+        self.dsn, self.graph, self.max_age = dsn, graph, max_age
         self.tools = Tools(dsn, graph)
         self._scenarios = scenarios
 
@@ -244,6 +244,26 @@ class Data:
         keys = ("as_of", "loaded_at", "loaded_by", "ontology_version", "stats")
         return _json({"loads": [dict(zip(keys, r)) for r in loads], "series": series,
                       "viewing_as": role})
+
+    def loads(self, role: str | None = None, only: bool = False) -> dict[str, Any]:
+        """Schedule, freshness and load runs of every graph in the database whose runs the role may see.
+
+        Row-level security on governed_ontology.load_run decides that: its owner and each graph's approvers.
+        With only, this dashboard's graph alone (a static copy must not name the others).
+        """
+        role = _role(role)
+        with db.connect(self.dsn) as conn:
+            try:
+                with conn.transaction():
+                    conn.execute("SET TRANSACTION READ ONLY")
+                    if role:
+                        conn.execute(f"SET LOCAL ROLE {qi(role)}")
+                    reports = [runs.report(conn, g, max_age=self.max_age) for g in runs.graphs(conn)
+                               if not only or g == self.graph]
+            except psycopg.Error as e:
+                raise DashboardError(f"cannot read the load runs: {e.diag.message_primary or e}") from e
+        reports.sort(key=lambda r: r["graph"] != self.graph)  # this dashboard's graph first, then by name
+        return _json({"graphs": reports, "viewing_as": role})
 
     def query(self, cypher: str, as_of: str | None, role: str | None, columns: list[str] | None,
               known_at: str | None = None) -> dict[str, Any]:
@@ -388,7 +408,7 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list
     roles = list(dict.fromkeys(r["role"] for s in sc["scenarios"] for r in s["runs"] if r.get("role"))) or None
     files: dict[str, Any] = {"overview": data.overview(), "versions": data.versions(), "history": data.history(),
                              "matrix": data.matrix(roles), "matrix-audit": data.matrix(roles, with_audit=True),
-                             "scenarios": sc}
+                             "loads": data.loads(only=True), "scenarios": sc}
     for role in roles or []:  # the page's View as offers exactly these roles
         files[f"overview-{role}"] = data.overview(role)
         files[f"history-{role}"] = data.history(role)
@@ -479,6 +499,8 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                     out = data.diff(int(q["from"]), int(q["to"]))
                 elif u.path == "/api/history":
                     out = data.history(q.get("role"))
+                elif u.path == "/api/loads":
+                    out = data.loads(q.get("role"))
                 elif u.path == "/api/scenarios":
                     out = data.scenarios()
                 else:
@@ -487,6 +509,8 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                 self._json(200, out)
             except (DashboardError, KeyError, ValueError) as e:
                 self._json(400, {"error": str(e)})
+            except (psycopg.Error, backend.BackendError) as e:  # say why, instead of closing the connection
+                self._json(502, {"error": f"the graph cannot be read: {str(e).strip()}"})
 
         def do_POST(self):
             if not self._guard(api=True):
@@ -508,17 +532,19 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                                                body.get("known_at")))
             except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
+            except (psycopg.Error, backend.BackendError) as e:
+                self._json(502, {"error": f"the graph cannot be read: {str(e).strip()}"})
 
     return Handler
 
 
 def serve(dsn: str, graph: str, port: int = 8765, scenarios: str | None = None,
-          allowed_hosts: tuple[str, ...] = ()) -> ThreadingHTTPServer:
+          allowed_hosts: tuple[str, ...] = (), max_age: str | None = None) -> ThreadingHTTPServer:
     """Serve on 127.0.0.1 only. allowed_hosts adds loopback HOST:PORT values the Host header may carry."""
     for h in allowed_hosts:
         check_allowed_host(h)  # before binding, so a bad value leaves no open port
     loaded = load_scenarios(scenarios) if scenarios else None
     server = ThreadingHTTPServer(("127.0.0.1", port), BaseHTTPRequestHandler)
     # build the handler after binding, so port 0 (any free port) gets the right Host check
-    server.RequestHandlerClass = make_handler(Data(dsn, graph, loaded), server.server_address[1], tuple(allowed_hosts))
+    server.RequestHandlerClass = make_handler(Data(dsn, graph, loaded, max_age), server.server_address[1], tuple(allowed_hosts))
     return server

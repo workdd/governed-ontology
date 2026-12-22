@@ -55,8 +55,9 @@ using an option you have not seen here.
 
 ## Keeping it running
 
-- **Schedule:** run `load` from cron and `governed-ontology status --graph GRAPH --max-age 1d` from
-  monitoring. `status` exits 1 when the graph was never loaded, the last load is too old, or a
+- **Schedule:** run `governed-ontology load --graph GRAPH --scheduled-by "0 2 * * *" --max-age 26h`
+  from cron (or the Helm chart) and `governed-ontology status --graph GRAPH --max-age 1d` from
+  monitoring. `governed-ontology load-history` shows the next run, freshness and failures. `status` exits 1 when the graph was never loaded, the last load is too old, or a
   version was applied after the last load.
 - **Schema changed:** `init ... --from-spec ontology.yaml -o ontology-v2.yaml --strict` keeps the
   reviewed names, directions, row ACLs and governance, matches labels by source table and columns,
