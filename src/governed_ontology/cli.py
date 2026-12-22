@@ -292,9 +292,14 @@ def _schemas(given) -> list[str]:
 
 def _check_schemas(conn, schemas: list[str]) -> None:
     """Stop at a schema with nothing to read, which is most often a misspelled one."""
-    there = introspect.readable_schemas(conn)
-    wrong = [s for s in schemas if s not in there]
+    # a graph kept in Neo4j or Memgraph may have the name of its source schema
+    known = introspect.readable_schemas(conn, with_graphs=True)
+    if source_mod.is_mariadb(conn):  # whether case counts in a name depends on the server; its queries decide
+        lower = {k.lower() for k in known}
+        known = {s for s in schemas if s.lower() in lower}
+    wrong = [s for s in schemas if s not in known]
     if wrong:
+        there = introspect.readable_schemas(conn)
         raise click.ClickException(
             f"the source has no schema {', '.join(wrong)} with tables this login can read. "
             + (f"Schemas it can read: {', '.join(there)}" if there else "It can read no table in any schema: grant it "

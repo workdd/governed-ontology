@@ -221,6 +221,13 @@ def test_blank_strings_are_not_values(maria):
 
 
 @pytest.mark.integration
+def test_a_misspelled_database_is_named_with_the_ones_there(maria):
+    loader, _, _, db = maria
+    out = run("init", "--source", loader, "--schema", "shpo", "--graph", "mgraph", ok=False)
+    assert out.exit_code == 1 and "no schema shpo" in out.output and db in out.output.split("can read: ")[1]
+    run("init", "--source", loader, "--schema", db, "--graph", "mgraph", "--no-llm-describe")
+
+
 def test_quickstart_loads_into_age_and_follows_revokes(maria, database, tmp_path):
     loader, plain, root_dsn, db = maria
     run("quickstart", "--dsn", database, "--source", loader, "--schema", db, "--graph", "mgraph",

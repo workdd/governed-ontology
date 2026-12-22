@@ -436,11 +436,13 @@ def test_quickstart_stops_before_writing_when_the_schema_has_nothing_to_read(dat
     assert out.exit_code == 1 and "primary key" in out.output and "Nothing was proposed" in out.output
     with psycopg.connect(database) as c:
         assert c.execute("SELECT count(*) FROM governed_ontology.ontology_version").fetchone()[0] == 0
+        c.execute("INSERT INTO governed_ontology.apply_log (graph, version) VALUES ('shop', 1)")  # as a graph in Neo4j leaves
+    run("init", "--source", database, "--schema", "shop", "--graph", "shop", "--no-llm-describe", "-o", str(spec))
 
 
-def refused(dsn, *args, graph="ggg", debug=()):
+def refused(dsn, *args, graph="ggg"):
     """The one line quickstart prints for what stops it."""
-    out = CliRunner().invoke(main, [*debug, "quickstart", "--dsn", dsn, "--schema", "shop", "--graph", graph, "--no-llm-describe",
+    out = CliRunner().invoke(main, ["quickstart", "--dsn", dsn, "--schema", "shop", "--graph", graph, "--no-llm-describe",
                                     *args], catch_exceptions=False)
     assert out.exit_code == 1 and out.output.startswith("Error: ") and out.output.count("\n") == 1, out.output
     return out.output

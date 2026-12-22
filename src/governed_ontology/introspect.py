@@ -180,15 +180,15 @@ def may_read(conn: psycopg.Connection, table: str) -> bool:
         return False
 
 
-def readable_schemas(conn: psycopg.Connection) -> dict[str, int]:
-    """Schemas with tables this login can read, and how many, most first; without the ones that hold graphs."""
+def readable_schemas(conn: psycopg.Connection, with_graphs: bool = False) -> dict[str, int]:
+    """Schemas with tables this login can read, and how many, most first; by default without the ones named as graphs."""
     if source.is_mariadb(conn):
         return dict(conn.execute(
             "SELECT TABLE_SCHEMA, COUNT(*) FROM information_schema.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA "
             "NOT IN ('mysql', 'sys', 'information_schema', 'performance_schema') GROUP BY 1 ORDER BY 2 DESC, 1").fetchall())
     graphs: list[str] = []
     for table, column in (("governed_ontology.apply_log", "graph"), ("ag_catalog.ag_graph", "name")):
-        if may_read(conn, table):
+        if not with_graphs and may_read(conn, table):
             graphs += [g for g, in conn.execute(f"SELECT DISTINCT {column}::text FROM {table}")]
     return dict(conn.execute(
         "SELECT n.nspname, count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
