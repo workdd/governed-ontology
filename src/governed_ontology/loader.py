@@ -209,7 +209,9 @@ def follow_acl(conn: psycopg.Connection, graph: str, label: str, d: Dialect) -> 
         f"WITH v AS MATERIALIZED (SELECT id, properties, {d.prop('_key')} AS k, {d.prop('_acl')} AS acl, "
         f"{d.prop('_acl_now')} AS acl_now, {d.prop('_valid_from')}::timestamptz AS f, "
         f"{d.prop('_valid_to')}::timestamptz AS t FROM {t}), "
-        "latest AS (SELECT DISTINCT ON (k) k, acl FROM v ORDER BY k, t DESC NULLS FIRST, f DESC), "
+        # a stamp on the last version kept means a later one was pruned: that value stays the current one
+        "latest AS (SELECT DISTINCT ON (k) k, CASE WHEN t IS NULL THEN acl ELSE coalesce(acl_now, acl) END AS acl "
+        "FROM v ORDER BY k, t DESC NULLS FIRST, f DESC), "
         "want AS (SELECT v.id, v.properties, v.acl_now, CASE WHEN l.acl IS DISTINCT FROM v.acl THEN l.acl END AS w "
         "FROM v JOIN latest l USING (k) WHERE v.t IS NOT NULL) "
         "SELECT id::text, properties::text, w FROM want WHERE w IS DISTINCT FROM acl_now").fetchall()

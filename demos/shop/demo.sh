@@ -72,6 +72,12 @@ echo "== Ada renamed; load 2026-04-01"
 sql -c "UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1"
 "${go[@]}" load --graph shopgraph --as-of 2026-04-01
 
+echo "== a tag names the end of January and keeps it from cleanup; the timeline lists every instant to go back to"
+"${go[@]}" tag january-close --graph shopgraph --as-of 2026-01-31 --note "the January report was made from this"
+"${go[@]}" timeline --graph shopgraph
+echo "== what a retention policy would delete (nothing is deleted without --yes)"
+"${go[@]}" prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever
+
 orders='MATCH (o:Orders)-[:ORDERS_CUSTOMER]->(c:Customers) RETURN c.name, c.region, o.id ORDER BY o.id'
 customers='MATCH (c:Customers) RETURN c.name, c.region ORDER BY c.name'
 payments='MATCH (p:Payments)-[:PAYMENTS_ORDER]->(o:Orders) RETURN o.id, p.id ORDER BY o.id'

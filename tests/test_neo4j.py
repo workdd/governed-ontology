@@ -5,14 +5,14 @@ queries, and that apply refuses an edition without privileges. Enterprise tests 
 GOVERNED_ONTOLOGY_NEO4J_EE_IMAGE and GOVERNED_ONTOLOGY_NEO4J_LICENSE are set (see conftest).
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from click.testing import CliRunner
 from conftest import NEO4J_PASSWORD
 from test_e2e import T1, T2, roles
 
-from governed_ontology import backend, db, governance, introspect, neo4j_backend
+from governed_ontology import backend, db, governance, instants, introspect, neo4j_backend, prune
 from governed_ontology.cli import main
 from governed_ontology.mcp_server import ToolError, Tools
 from governed_ontology.spec import RowAcl, Spec, SpecError
@@ -915,3 +915,32 @@ def test_time_slice_helpers():
     assert "$k" not in neo4j_backend._valid_at(False) and "_closed_at" in neo4j_backend._valid_at(True)
     assert neo4j_backend._open_name("Customers__closed") == "Customers" == neo4j_backend._open_name("Customers")
     assert neo4j_backend.DATABASE_NAME.match("shopjan") and not neo4j_backend.DATABASE_NAME.match("shop_jan")
+
+
+@pytest.mark.integration
+def test_enterprise_a_tag_keeps_its_slice_and_its_versions(enterprise, monkeypatch):
+    conn, spec, b = enterprise
+    monkeypatch.setenv("GOVERNED_ONTOLOGY_NEO4J_SLICES", "1")
+    conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3; "
+                 "UPDATE shop.customers SET name = 'Ada 2' WHERE id = 1")
+    b.load(conn, spec, T2)
+    conn.execute("UPDATE shop.customers SET name = 'Ada L' WHERE id = 1")
+    b.load(conn, spec, T3)
+    jan = datetime(2026, 1, 15, tzinfo=UTC)
+    instants.add_tag(conn, "shopgraph", "january", jan)
+    pinned = b.pin("shopgraph", jan)
+    assert b._slices("shopgraph") == [pinned]
+    q = "MATCH (c:Customers) RETURN c.name"
+    assert _at(b, q, "sales_north", as_of="2026-02-15") == ["Ada 2"]
+    assert len(b._slices("shopgraph")) == 2 and pinned in b._slices("shopgraph")  # outside the limit of one
+    policy = prune.Policy(timedelta(days=1))
+    dry = b.prune("shopgraph", policy=policy)
+    assert dry.lost == [T2] and b.prune("shopgraph", policy=policy, apply=True) == dry
+    assert _at(b, q, "sales_north", as_of=jan.isoformat()) == ["Ada"]  # Cyd's later region still counts
+    assert pinned not in b._slices("shopgraph")  # built again after the change, the old one dropped
+    assert instants.thinned(conn, "shopgraph", T2) == [T1, T3]
+    results = b.audit(spec, READERS, as_of=jan)
+    assert results and not [str(r) for r in results if not r.ok or r.missing]
+    instants.drop_tag(conn, "shopgraph", "january")
+    b.pin("shopgraph")
+    assert b.prune("shopgraph", policy=policy, apply=True).lost == [T1]

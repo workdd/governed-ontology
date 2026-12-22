@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 
-from . import access_history, db, loader, policy
+from . import access_history, db, instants, loader, policy
 from . import audit as audit_mod
 from . import snapshot as snapshot_mod
 from .dialect import AGE, DIALECTS, POSTGRES, Dialect, detect
@@ -118,6 +118,7 @@ class _TableBackend:
                 loader.follow_acl(conn, spec.graph, name, d)
             access_history.backfill(conn, spec.graph)
             conn.execute(policy.render(spec, transaction=False, dialect=d))
+            instants.ensure(conn, replace=True)
         return made
 
     def ensure_indexes(self, spec: Spec) -> int:

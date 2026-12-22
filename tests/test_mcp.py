@@ -136,7 +136,7 @@ def test_mcp_server_lists_tools_without_approve(served):
         return sorted(t.name for t in await server.list_tools())
 
     assert asyncio.run(names_of(build(served["nina"], "shopgraph"))) == [
-        "definitions", "diff", "labels", "metric", "query", "spec", "terms", "versions", "whoami"]
+        "definitions", "diff", "labels", "metric", "query", "spec", "terms", "timeline", "versions", "whoami"]
     with_propose = asyncio.run(names_of(build(served["admin"], "shopgraph", allow_propose=True)))
     assert "propose" in with_propose and "approve" not in with_propose and "apply" not in with_propose
 
@@ -156,7 +156,7 @@ def test_without_a_database_the_server_starts_and_lists_the_tools_of_every_store
 
     tools = asyncio.run(names_of(build(NO_DATABASE, "shopgraph")))
     assert tools == ["definitions", "diff", "labels", "metric", "neighbors", "paths", "query", "spec", "sql",
-                     "terms", "versions", "whoami"]
+                     "terms", "timeline", "versions", "whoami"]
     assert "propose" not in tools  # still only with --allow-propose
     assert "propose" in asyncio.run(names_of(build(NO_DATABASE, "shopgraph", allow_propose=True)))
 

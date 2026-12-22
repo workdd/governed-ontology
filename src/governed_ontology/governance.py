@@ -322,8 +322,9 @@ def install(conn: psycopg.Connection) -> None:
     with conn.transaction():
         conn.execute(SCHEMA)
         conn.execute(TRIGGERS)
-        from . import runs
+        from . import instants, runs
         runs.ensure(conn, create=False)  # loads that ran before this: their history opens to approvers
+        instants.ensure(conn, create=False)  # and the tags
 
 
 def propose(conn: psycopg.Connection, spec: Spec) -> None:

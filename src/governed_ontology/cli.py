@@ -13,6 +13,7 @@ from psycopg import sql as pgsql
 
 from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
+from . import instants as instants_mod
 from . import source as source_mod
 from .spec import Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
@@ -533,6 +534,14 @@ def load_history(dsn: str, names: tuple[str, ...], limit: int, failed: bool, max
         click.echo(runs.render(r, failed))
 
 
+def _at(conn, graph: str, value: str | None) -> datetime | None:
+    """An ISO instant, or the one a tag of the graph names."""
+    try:
+        return instants_mod.at(conn, graph, value)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+
+
 def _not_on_memgraph(conn, graph: str, what: str) -> None:
     if backend.for_connection(conn, graph).name == "memgraph":
         raise click.ClickException(f"{what} is not available on the memgraph store yet")
@@ -613,9 +622,10 @@ def audit(dsn: str, graph: str, roles: tuple[str, ...], as_of: str | None, spec_
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
         targets = list(roles) or sorted({r for l in spec.labels.values() for r in l.readers})
         store = backend.for_spec(conn, spec)
+        at = _at(conn, graph, as_of)
         try:
-            results = store.audit(spec, targets, _ts(as_of))
-            results += store.audit_without_grants(spec, _ts(as_of))
+            results = store.audit(spec, targets, at)
+            results += store.audit_without_grants(spec, at)
             drift = store.grant_drift(spec)
         except backend.BackendError as e:
             raise click.ClickException(str(e)) from e
@@ -641,8 +651,12 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
     """Copy the graph as of one instant into a new graph with the same policy."""
     with db.connect(dsn) as conn:
         spec = Spec.load(spec_file) if spec_file else governance.applied_spec(conn, graph)
+        at = _at(conn, graph, as_of)
+        near = instants_mod.thinned(conn, graph, at)
+        if near is not None:  # a copy would pass for whole
+            raise click.ClickException(instants_mod.warning(at.isoformat(), near))
         try:
-            backend.for_spec(conn, spec).snapshot(spec, _ts(as_of), target)
+            backend.for_spec(conn, spec).snapshot(spec, at, target)
         except backend.BackendError as e:
             raise click.ClickException(str(e)) from e
     click.echo(f"created {target} as of {as_of}")
@@ -1052,33 +1066,153 @@ def graph_status(dsn: str, graph: str, max_age: str | None, as_json: bool) -> No
 @main.command()
 @DSN
 @click.option("--graph", required=True)
-@click.option("--before", required=True, help="Delete versions whose valid time ended before this instant (ISO 8601).")
-@click.option("--yes", is_flag=True, help="Delete. Without it, only count what would be deleted.")
-def prune(dsn: str, graph: str, before: str, yes: bool) -> None:
-    """Delete versions that ended before a date, and edges into them. Open versions stay.
+@click.option("--since", help="Only instants from this one on (ISO 8601, or a tag).")
+@click.option("--until", help="Only instants up to this one (ISO 8601, or a tag).")
+@click.option("--limit", type=click.IntRange(1, 10_000), default=30, show_default=True, help="Loads, approvals and applies "
+              "to list; tags are always listed.")
+@click.option("--json", "as_json", is_flag=True)
+def timeline(dsn: str, graph: str, since: str | None, until: str | None, limit: int, as_json: bool) -> None:
+    """The instants that can be read again: loads, approvals and tags, newest first.
 
-    Queries as of an instant before --before then miss what was deleted, and known_at can no
-    longer show those versions. Each run is recorded in governed_ontology.prune_log.
+    Pass one as --as-of, or as as_of in a query. The graph changes only at loads. "thinned" marks an instant
+    where prune deleted versions.
     """
+    import json
+    with db.connect(dsn) as conn:
+        _not_on_memgraph(conn, graph, "timeline")
+        try:
+            out = instants_mod.timeline(conn, graph, _at(conn, graph, since), _at(conn, graph, until), limit)
+        except instants_mod.InstantError as e:
+            raise click.ClickException(str(e)) from e
+    if as_json:
+        click.echo(json.dumps(out, indent=2))
+        return
+    for e in out["events"]:
+        click.echo(f"{e['as_of']:33} {e['kind']:9} {instants_mod.describe(e)}" + ("" if e["whole"] else "  [thinned]"))
+    if not out["events"]:
+        click.echo("no instants")
+    if out["more"]:
+        click.echo("older ones are left out: raise --limit or give --until")
+
+
+@main.command()
+@click.argument("name", required=False)
+@DSN
+@click.option("--graph", required=True)
+@click.option("--as-of", "as_of", help="The instant (ISO 8601). Default: the last load's.")
+@click.option("--note", help="Why it matters. Every reader of the graph sees it in the timeline.")
+@click.option("--delete", "delete", is_flag=True, help="Delete the tag. What it kept goes at the next prune.")
+def tag(name: str | None, dsn: str, graph: str, as_of: str | None, note: str | None, delete: bool) -> None:
+    """Name an instant and pin it: prune keeps every version valid then. Without NAME, list the tags.
+
+    For the login that loads and the graph's approvers. The name works wherever an --as-of does.
+    On Neo4j Enterprise the time slice of the instant is built now and kept.
+    """
+    with db.connect(dsn) as conn:
+        _not_on_memgraph(conn, graph, "tag")
+        if name is None:
+            for t in instants_mod.tags(conn, graph):
+                click.echo(f"{t['name']:24} {t['as_of'].isoformat()}  by {t['created_by']}"
+                           + (f"  {t['note']}" if t["note"] else ""))
+            return
+        b = backend.for_connection(conn, graph)
+        try:
+            if delete:
+                at = instants_mod.drop_tag(conn, graph, name)
+            else:
+                at = instants_mod.add_tag(conn, graph, name, _ts(as_of), note)
+        except (ValueError, psycopg.errors.InsufficientPrivilege) as e:
+            raise click.ClickException(str(e)) from e
+        click.echo(f"{'deleted' if delete else 'tagged'} {name}: {graph} as of {at.isoformat()}")
+        if b.name == "neo4j":
+            try:
+                b.pin(graph, None if delete else at)
+            except (ValueError, backend.BackendError) as e:
+                click.echo(f"note: no time slice was built ahead: {e}", err=True)
+
+
+def _keep(text: str | None, what: str):
+    from .prune import FOREVER
+    from .status import parse_age
+    if text is None:
+        return None
+    if text == "forever":
+        return FOREVER
+    try:
+        return parse_age(text)
+    except ValueError as e:
+        raise click.BadParameter(str(e) + ", or forever", param_hint=what) from e
+
+
+@main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--before", help="Keep everything from this instant on (ISO 8601), and tagged instants.")
+@click.option("--keep-all", metavar="DURATION", help="Keep every load this recent, such as 7d.")
+@click.option("--keep-daily", metavar="DURATION", help="Older ones: keep the last load of each day, up to this age, such as 90d.")
+@click.option("--keep-monthly", metavar="DURATION", help="Older ones: keep the last load of each month, up to this age, "
+              "or forever.")
+@click.option("--time-zone", help="Where a day and a month start, such as Asia/Seoul. Default: UTC.")
+@click.option("--yes", is_flag=True, help="Delete. Without it, only show what would be deleted.")
+@click.option("--json", "as_json", is_flag=True)
+def prune(dsn: str, graph: str, before: str | None, keep_all: str | None, keep_daily: str | None, keep_monthly: str | None,
+          time_zone: str | None, yes: bool, as_json: bool) -> None:
+    """Delete past versions that no kept instant needs, and edges into them. Open versions stay.
+
+    Give a cutoff (--before), or a policy: --keep-all 7d --keep-daily 90d --keep-monthly forever. Tagged
+    instants are kept in both. Without --yes, shows which loads stay and which could no longer be read whole.
+    Each run is recorded in governed_ontology.prune_log.
+    """
+    import json
+
     from . import prune as prune_mod
-    at = _ts(before)
+    from .cron import zone_of
+    if (before is None) == (keep_all is None):
+        raise click.UsageError("give --before, or --keep-all with --keep-daily and --keep-monthly")
+    if keep_all is None and (keep_daily or keep_monthly):
+        raise click.UsageError("--keep-daily and --keep-monthly go with --keep-all")
+    try:
+        policy = None if keep_all is None else prune_mod.Policy(
+            _keep(keep_all, "--keep-all"), _keep(keep_daily, "--keep-daily"), _keep(keep_monthly, "--keep-monthly"))
+        zone = zone_of(time_zone)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
     with db.connect(dsn) as conn:
         _not_on_memgraph(conn, graph, "prune")
+        at = _at(conn, graph, before)
         try:
             b = backend.for_connection(conn, graph)
             if b.name == "neo4j":
-                counts = b.prune(graph, at, apply=yes)
+                out = b.prune(graph, at, apply=yes, policy=policy, zone=zone)
             else:
-                counts = prune_mod.prune(conn, graph, at, apply=yes)
-        except ValueError as e:
+                out = prune_mod.prune(conn, graph, at, apply=yes, policy=policy, zone=zone)
+        except (ValueError, backend.BackendError) as e:
             raise click.ClickException(str(e)) from e
-    total = sum(counts.values())
-    detail = ", ".join(f"{k} {v}" for k, v in counts.items()) or "nothing"
+    plan, total = out.plan, sum(out.values())
+    detail = ", ".join(f"{k} {v}" for k, v in out.items()) or "nothing"
+    if as_json:
+        click.echo(json.dumps({"graph": graph, "applied": yes, "policy": plan.policy, "before": plan.before.isoformat(),
+                               "loads": [{"as_of": l.isoformat(), "kept": why, "loses_rows": l in out.lost}
+                                         for l, why in plan.loads.items()],
+                               "versions": dict(out)}, indent=2))
+        return
+    if policy is not None:
+        click.echo(f"policy: {plan.policy} (days and months in {time_zone or 'UTC'}), and tagged instants")
+        why = [w for w in plan.loads.values() if w]
+        click.echo(f"loads: {len(plan.loads)}, kept {len(why)} (" + ", ".join(
+            f"{w} {why.count(w)}" for w in ("all", "daily", "monthly", "tagged") if w in why) + ")")
+    if out.lost:
+        shown = [l.isoformat() for l in out.lost[:20]]
+        click.echo(f"loads that {'can' if yes else 'could'} no longer be read whole: {len(out.lost)}")
+        for l in shown:
+            click.echo(f"  {l}")
+        if len(out.lost) > len(shown):
+            click.echo(f"  and {len(out.lost) - len(shown)} more: --json lists them all")
+    what = "that no kept instant needs" if policy is not None else f"that ended before {at.isoformat()}"
     if yes:
-        click.echo(f"pruned {total} versions of {graph} that ended before {at.isoformat()}: {detail}")
+        click.echo(f"pruned {total} versions of {graph} {what}: {detail}")
     else:
-        click.echo(f"would prune {total} versions of {graph} that ended before {at.isoformat()}: {detail}. "
-                   "Run again with --yes to delete them.")
+        click.echo(f"would prune {total} versions of {graph} {what}: {detail}. Run again with --yes to delete them.")
 
 
 if __name__ == "__main__":  # last, so that every command is defined first

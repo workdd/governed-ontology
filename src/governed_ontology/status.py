@@ -70,10 +70,11 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
     if st.applied_version is not None and row[3] is not None and row[3] != st.applied_version:
         st.problems.append(f"v{st.applied_version} was applied after the last load (v{row[3]}); load again")
     _failed_run(conn, st, row[1])
-    from .prune import last_prune
-    pruned = last_prune(conn, graph)
-    if pruned is not None:
-        st.notes.append(f"versions that ended before {pruned.isoformat()} were pruned; earlier as_of queries miss them")
+    from .prune import lost_loads
+    lost, loads = lost_loads(conn, graph)
+    if lost:
+        st.notes.append(f"versions were pruned: {len(lost)} of {loads} loads can no longer be read whole, "
+                        f"the latest of them {lost[-1].isoformat()}")
     if (row[4] or {}).get("recovered"):
         st.notes.append("the last load was recorded afterwards from the graph store (neo4j or memgraph): it committed there "
                         "but not in the load log, so its counts are unknown")

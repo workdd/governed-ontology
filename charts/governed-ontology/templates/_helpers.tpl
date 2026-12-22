@@ -21,7 +21,7 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
      Call with (dict "root" $ "entry" $entry). */}}
 {{- define "go.graph" -}}
 {{- $out := dict "name" (required "every entry of graphs needs a name" .entry.name) -}}
-{{- range $k := list "load" "status" "audit" "neo4j" "memgraph" -}}
+{{- range $k := list "load" "status" "audit" "prune" "neo4j" "memgraph" -}}
 {{- $merged := deepCopy (index $.root.Values $k) -}}
 {{- range $name, $v := (index $.entry $k | default dict) -}}{{- $_ := set $merged $name $v -}}{{- end -}}
 {{- $_ := set $out $k $merged -}}

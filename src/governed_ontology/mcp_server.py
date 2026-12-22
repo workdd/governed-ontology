@@ -29,7 +29,7 @@ from typing import Any
 
 import psycopg
 
-from . import backend, db, governance
+from . import backend, db, governance, instants
 from .spec import Spec, SpecError, _label_from_dict
 from .spec import diff as spec_diff
 from .sqltext import qi
@@ -194,14 +194,34 @@ class Tools:
                 self._store = backend.for_connection(conn, self.graph).name
         return self._store
 
-    @staticmethod
-    def _times(as_of: str | None, known_at: str | None) -> None:
-        for name, v in (("as_of", as_of), ("known_at", known_at)):
-            if v is not None:
-                try:
-                    datetime.fromisoformat(v)
-                except ValueError as e:
-                    raise ToolError(f"{name} must be an ISO 8601 date or timestamp") from e
+    def _times(self, conn: psycopg.Connection, as_of: str | None, known_at: str | None,
+               role: str | None = None) -> tuple[str | None, dict[str, str]]:
+        """as_of as an instant (it may name a tag), and a warning for the answer when prune thinned it."""
+        if known_at is not None:
+            try:
+                datetime.fromisoformat(known_at)
+            except ValueError as e:
+                raise ToolError("known_at must be an ISO 8601 date or timestamp") from e
+        try:
+            as_of = instants.resolve(conn, self.graph, as_of, role)
+            near = instants.thinned(conn, self.graph, as_of, known_at, role)
+        except instants.InstantError as e:
+            raise ToolError(str(e)) from e
+        except psycopg.Error:  # a role this login cannot act as: the query itself says so
+            near = None
+        return as_of, {"warning": instants.warning(as_of or known_at, near)} if near is not None else {}
+
+    def timeline(self, since: str | None = None, until: str | None = None, limit: int = 100,
+                 role: str | None = None) -> dict[str, Any]:
+        """The instants of the graph that as_of can read: loads, approvals and tags, newest first."""
+        with self._connect() as conn:
+            if backend.for_connection(conn, self.graph).name == "memgraph":
+                raise ToolError("the memgraph store keeps the current graph only: there are no past instants")
+            try:
+                bounds = [instants.at(conn, self.graph, v, role) for v in (since, until)]
+                return instants.timeline(conn, self.graph, *bounds, limit=max(1, min(int(limit), MAX_ROWS)), role=role)
+            except instants.InstantError as e:
+                raise ToolError(str(e)) from e
 
     def _postgres(self, conn: psycopg.Connection) -> backend.PostgresBackend:
         b = backend.for_connection(conn, self.graph)
@@ -215,9 +235,9 @@ class Tools:
         self._refuse_role_switch(sql)
         if role is not None and not _IDENT.match(role):
             raise ToolError("role names must be plain identifiers")
-        self._times(as_of, known_at)
         max_rows = max(1, min(int(max_rows), MAX_ROWS))
         with self._connect() as conn:
+            as_of, warning = self._times(conn, as_of, known_at, role)
             try:
                 cols, rows, more = self._postgres(conn).sql(sql, graph=self.graph, role=role, as_of=as_of,
                                                             known_at=known_at, max_rows=max_rows)
@@ -226,15 +246,17 @@ class Tools:
             except backend.QueryError as e:
                 raise ToolError(str(e)) from e
         out = {"rows": [{c: _json(v) for c, v in zip(cols, r)} for r in rows], "truncated": more,
-               "as_of": as_of or known_at or "now"}
+               "as_of": as_of or known_at or "now", **warning}
         if known_at is not None:
             out["known_at"] = known_at
         return out
 
     def neighbors(self, vertex_id: int, direction: str = "both", edge_label: str | None = None,
                   as_of: str | None = None, known_at: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
-        self._times(as_of, known_at)
         with self._connect() as conn:
+            as_of, warning = self._times(conn, as_of, known_at)
+            if warning:  # a list has no room for a warning, and must not look complete
+                raise ToolError(warning["warning"])
             try:
                 return _json(self._postgres(conn).neighbors(
                     int(vertex_id), graph=self.graph, direction=direction, edge_label=edge_label, as_of=as_of,
@@ -247,10 +269,10 @@ class Tools:
     def paths(self, start_id: int, end_id: int | None = None, max_hops: int = 3, direction: str = "out",
               as_of: str | None = None, known_at: str | None = None, limit: int = 100,
               max_expanded: int = backend.DEFAULT_PATH_BUDGET) -> dict[str, Any]:
-        self._times(as_of, known_at)
         with self._connect() as conn:
+            as_of, warning = self._times(conn, as_of, known_at)
             try:
-                return _json(self._postgres(conn).paths(
+                return warning | _json(self._postgres(conn).paths(
                     int(start_id), graph=self.graph, end_id=None if end_id is None else int(end_id),
                     max_hops=max_hops, direction=direction, as_of=as_of, known_at=known_at,
                     limit=max(1, min(int(limit), MAX_ROWS)), max_expanded=int(max_expanded)))
@@ -321,7 +343,6 @@ class Tools:
                known_at: str | None = None) -> dict[str, Any]:
         """Compute an approved metric as the current role, per group."""
         from . import metrics
-        self._times(as_of, known_at)
         for what, v in (("since", since), ("until", until)):
             if v is not None:
                 try:
@@ -329,8 +350,9 @@ class Tools:
                 except ValueError as e:
                     raise ToolError(f"{what} must be an ISO 8601 date or timestamp") from e
         with self._connect() as conn:
+            as_of, warning = self._times(conn, as_of, known_at)
             try:
-                return _json(metrics.evaluate(conn, self.graph, name, as_of=as_of, known_at=known_at,
+                return warning | _json(metrics.evaluate(conn, self.graph, name, as_of=as_of, known_at=known_at,
                                               since=since, until=until))
             except (metrics.MetricError, governance.GovernanceError) as e:
                 raise ToolError(str(e)) from e
@@ -348,9 +370,9 @@ class Tools:
         columns = columns or ["result"]
         if not all(_IDENT.match(c) for c in columns) or (role is not None and not _IDENT.match(role)):
             raise ToolError("column and role names must be plain identifiers")
-        self._times(as_of, known_at)
         max_rows = max(1, min(int(max_rows), MAX_ROWS))
         with self._connect() as conn:
+            as_of, warning = self._times(conn, as_of, known_at, role)
             try:
                 rows = backend.for_connection(conn, self.graph).query(cypher, columns, graph=self.graph, role=role,
                                                           as_of=as_of, known_at=known_at)
@@ -359,7 +381,7 @@ class Tools:
             except backend.QueryError as e:
                 raise ToolError(str(e)) from e
         data = [{c: _agtype(v) for c, v in zip(columns, r)} for r in rows[:max_rows]]
-        out = {"rows": data, "truncated": len(rows) > max_rows, "as_of": as_of or known_at or "now"}
+        out = {"rows": data, "truncated": len(rows) > max_rows, "as_of": as_of or known_at or "now", **warning}
         if known_at is not None:
             out["known_at"] = known_at
         return out
@@ -474,7 +496,8 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             "Rows the role may not see are filtered by the database, so an empty result can mean "
             "'not visible' as well as 'absent'. Start with labels to see what is readable and what it means, "
             "and terms for business terms and metrics defined on it. "
-            + ("" if store == "memgraph" else "Use as_of (ISO date) to read the graph as it was at that time.")
+            + ("" if store == "memgraph" else "Use as_of (an ISO date, or a tag) to read the graph as it was then; "
+               "timeline lists the instants there are.")
         ),
     )
     read = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -576,6 +599,17 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         null_rows counts rows without the field, which the aggregate leaves out.
         """
         return t.metric(name, as_of, since, until, known_at)
+
+    if store != "memgraph":
+        @tool()
+        def timeline(since: str | None = None, until: str | None = None, limit: int = 100) -> dict[str, Any]:
+            """The instants of this graph that as_of can read again, newest first: each load, each approved and
+            applied ontology version, and tags people gave to an instant.
+
+            Pass an event's as_of, or a tag's name, as as_of to another tool. whole is false where cleanup
+            deleted versions: rows are missing there. The graph changes only at loads.
+            """
+            return t.timeline(since, until, limit)
 
     @tool()
     def versions() -> list[dict[str, Any]]:

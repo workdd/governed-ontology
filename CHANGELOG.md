@@ -7,6 +7,10 @@
   - *What to do*: run `apply --reapply` once per graph after upgrading. It replaces the policies and works out both parts for the loads you already have. `audit --as-of` checks the new rule; run it with the same release.
   - *If you relied on the old results*: there is no setting that brings them back, since it would reopen access that was taken away. Give the people who must read rows that moved both row roles, or run the report as a role that holds them. A reader who needs instants before it was added cannot get them by a grant; have a role that could read the label then run the report.
   - `snapshot` copies follow the same rule on the day they are made. Role membership has no history in PostgreSQL, so today's is used for both.
+- **Timeline** (#207): loads, approved and applied versions and people's tags in one list, in the CLI (`timeline`), MCP, REST (`GET /v1/timeline`) and the dashboard, where Open draws the graph of an instant as the chosen role could see it, on the plain store too. Readers see it without the names of people.
+- **Tags** (`tag NAME --as-of ... --note ...`): name an instant and pin it, so `prune` keeps what was valid then. A tag's name works wherever `as_of` does. On Neo4j Enterprise a tag also keeps the instant's time slice.
+- **Retention policy**: `prune --keep-all 7d --keep-daily 90d --keep-monthly forever` keeps every recent load, then one a day, then one a month, and tagged instants. Without `--yes` it shows which loads stay and which could no longer be read whole. The Helm chart runs it with `prune.enabled` (off by default). `--before` works as before, and now spares tagged instants.
+- **Thinned instants say so**: answers at an instant that lost rows to `prune` carry a warning with the nearest whole loads; `neighbors` and `snapshot` refuse there. Before, rows were missing without a word.
 
 ## 0.17.0 (2026-12-22)
 

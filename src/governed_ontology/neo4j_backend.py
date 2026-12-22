@@ -51,12 +51,13 @@ import secrets
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 from typing import TYPE_CHECKING, Any
 
 import psycopg
+from psycopg.types.range import Range
 
-from . import access_history, loader
+from . import access_history, instants, loader
 from . import audit as audit_mod
 from .audit import NO_GRANT, ProbeResult
 from .backend import BackendError, PermissionDenied, QueryError
@@ -324,7 +325,8 @@ def follow_acl(tx: Any, label: str, edge: bool) -> None:
     for r in closed:
         end = (datetime.fromisoformat(r["t"]), datetime.fromisoformat(r["f"] or r["t"]))
         if r["k"] not in latest and (r["k"] not in ended or end > ended[r["k"]][0]):
-            ended[r["k"]] = (end, r["acl"])
+            # a stamp on the last version kept means a later one was pruned: that value stays the current one
+            ended[r["k"]] = (end, r["now"] if r["now"] is not None else r["acl"])
     latest |= {k: acl for k, (_, acl) in ended.items()}
     out = []
     for r in closed:
@@ -660,6 +662,7 @@ class Neo4jBackend:
             self._renames(spec)
             if self.time_slices:
                 self._past_access(spec)
+            instants.ensure(self.conn, replace=True)
             for role in sorted(spec.all_roles()):
                 self.conn.execute(_ensure_role(role))
             self._grant(spec)
@@ -1081,9 +1084,29 @@ class Neo4jBackend:
 
     def _prune_slices(self, graph: str, keep: str) -> None:
         limit = max(1, int(os.environ.get(ENV_SLICES, "4")))
-        for i, name in enumerate(n for n in self._slices(graph) if n != keep):
+        pins = set(self._marker(graph).get("pins") or [])
+        built = {n: self._slice_of(n) for n in self._slices(graph)} if pins else dict.fromkeys(self._slices(graph))
+        others = []
+        for name, of in built.items():
+            if name == keep:
+                continue
+            if of is not None and of[1] is None and of[0] in pins:  # of a tagged instant: outside the limit
+                if of == built.get(keep):  # the same instant before a later load: not asked for again
+                    self._run(f"DROP DATABASE {bq(name)} IF EXISTS", system=True)
+                continue
+            others.append(name)
+        for i, name in enumerate(others):
             if i + 1 >= limit:
                 self._run(f"DROP DATABASE {bq(name)} IF EXISTS", system=True)
+
+    def _slice_of(self, name: str) -> tuple[str, str | None] | None:
+        """The instant slice name was built for, None when it is half built or gone."""
+        import neo4j.exceptions as ne
+        try:
+            rec = self._run(f"MATCH (m:{SLICE_MARKER}) RETURN m.as_of AS t, m.known_at AS k", database=name)
+        except ne.Neo4jError:
+            return None
+        return (rec[0]["t"], rec[0]["k"]) if rec else None
 
     def _drop_slices(self, graph: str) -> None:
         for name in self._slices(graph):
@@ -1223,21 +1246,27 @@ class Neo4jBackend:
             raise
         return target_spec
 
-    def prune(self, graph: str, before: datetime, apply: bool = False) -> dict[str, int]:
-        """Closed versions whose valid time ended before `before`, per label, and edges into such vertex
-        versions, as prune does in the other stores. Without apply, only counts them."""
+    def prune(self, graph: str, before: datetime | None = None, apply: bool = False, policy: Any = None,
+              zone: tzinfo = UTC, now: datetime | None = None) -> Any:
+        """Closed versions valid in no kept range, per label, and edges into such vertex versions, as prune
+        does in the other stores. Without apply, only counts them."""
         from . import prune as prune_mod
         if not self.time_slices:
             raise BackendError(f"prune is not available on the {self.name} store yet")
-        if before.tzinfo is None:
-            raise ValueError("before must be timezone-aware")
         counts: dict[str, int] = {}
-        ended = "x._valid_to IS NOT NULL AND datetime(x._valid_to) < $b"
+        gone: list[Range] = []
+        start = "datetime(coalesce(x._valid_from, x._valid_to))"
+        ended = (f"x._valid_to IS NOT NULL AND none(r IN $kept WHERE {start} < r[1] AND datetime(x._valid_to) > r[0])")
+        if apply:
+            instants.ensure(self.conn)
         with self.conn.transaction():
             self.conn.execute("SELECT pg_advisory_xact_lock(hashtext('governed_ontology.load.' || %s))", (graph,))
             pending = self._pending(graph)
             if pending:
                 raise ValueError(f"the apply of {graph} v{pending[0]} stopped while renaming labels; run apply again")
+            plan = prune_mod.plan_for(self.conn, graph, before, policy, zone, now)
+            low, high = datetime.min.replace(tzinfo=UTC), datetime.max.replace(tzinfo=UTC)
+            kept = [[a or low, b or high] for a, b in plan.ranges]
             with self._session() as s:
                 tx = s.begin_transaction()
                 try:
@@ -1246,21 +1275,31 @@ class Neo4jBackend:
                     labels = [r["l"] for r in tx.run("CALL db.labels() YIELD label AS l RETURN l") if r["l"].endswith(CLOSED)]
                     types = [r["t"] for r in tx.run("CALL db.relationshipTypes() YIELD relationshipType AS t RETURN t")
                              if r["t"].endswith(CLOSED)]
+
+                    def count(pattern: str) -> int:
+                        n = 0
+                        for r in tx.run(f"MATCH {pattern} WHERE {ended} RETURN x._valid_from AS f, x._valid_to AS t, "
+                                        "count(*) AS n", kept=kept):
+                            n += r["n"]
+                            f, t = (datetime.fromisoformat(v) for v in (r["f"] or r["t"], r["t"]))
+                            if f < t:
+                                gone.append(Range(f, t, "[)"))
+                        return n
                     for l in labels:
-                        n = tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} RETURN count(x) AS n", b=before).single()["n"]
+                        n = count(f"(x:{bq(l)})")
                         if not n:
                             continue
                         counts[_open_name(l)] = counts.get(_open_name(l), 0) + n
                         # edges into a pruned version go with it, counted under their own label
                         for r in tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} MATCH (x)-[e]-() WITH DISTINCT e "
-                                        "RETURN type(e) AS t, count(e) AS n", b=before):
+                                        "RETURN type(e) AS t, count(e) AS n", kept=kept):
                             counts[_open_name(r["t"])] = counts.get(_open_name(r["t"]), 0) + r["n"]
-                        tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} DETACH DELETE x", b=before).consume()
+                        tx.run(f"MATCH (x:{bq(l)}) WHERE {ended} DETACH DELETE x", kept=kept).consume()
                     for t in types:
-                        n = tx.run(f"MATCH ()-[x:{bq(t)}]->() WHERE {ended} DELETE x RETURN count(*) AS n",
-                                   b=before).single()["n"]
+                        n = count(f"()-[x:{bq(t)}]->()")
                         if n:
                             counts[_open_name(t)] = counts.get(_open_name(t), 0) + n
+                            tx.run(f"MATCH ()-[x:{bq(t)}]->() WHERE {ended} DELETE x", kept=kept).consume()
                     if apply and counts:
                         tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.history = $h", h=uuid.uuid4().hex).consume()
                     if apply:
@@ -1270,11 +1309,22 @@ class Neo4jBackend:
                 finally:
                     if tx.closed() is False:
                         tx.rollback()
-            if apply:
-                self.conn.execute(prune_mod.PRUNE_LOG)
-                self.conn.execute("INSERT INTO governed_ontology.prune_log (graph, before, counts) VALUES (%s, %s, %s::jsonb)",
-                                  (graph, before, json.dumps(counts)))
-        return counts
+            merged = self.conn.execute("SELECT coalesce(range_agg(r), '{}') FROM unnest(%s::tstzrange[]) r",
+                                       (gone,)).fetchone()[0]
+            return prune_mod.finish(self.conn, graph, plan, counts, merged, apply)
+
+    def pin(self, graph: str, at: datetime | None = None) -> str | None:
+        """Keep the time slices of the tagged instants when others make room, and build the one of at now.
+
+        The instants go on the marker: a reader's PostgreSQL login builds slices, and may not read the tags.
+        Returns the database that shows at, or None where there are no slices (Community Edition).
+        """
+        pins = [t.isoformat() for t in instants.pins(self.conn, graph)] if self.time_slices else []
+        self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) WHERE m.graph = $g SET m.pins = $p", g=graph, p=pins)
+        if at is None or not self.time_slices or self.edition() != "enterprise":
+            return None
+        with self._settled(None, graph):
+            return self._slice(graph, at, None)
 
     # -- audit
 

@@ -94,6 +94,12 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
                                         "until": {"type": "string", "description": "ISO date: time_field < until"},
                                         "as_of": q["properties"]["as_of"],
                                         "known_at": q["properties"]["known_at"]}}}}}}},
+        "/v1/timeline": {"get": {
+            "summary": "Instants that as_of can read again: loads, approved and applied versions, tags; newest first",
+            "responses": ok, "parameters": [
+                {"name": "since", "in": "query", "schema": {"type": "string"}},
+                {"name": "until", "in": "query", "schema": {"type": "string"}},
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100}}]}},
         "/v1/versions": {"get": {"summary": "Ontology versions with approvals", "responses": ok}},
         "/v1/spec": {"get": {"summary": "A spec version as YAML (default: the applied one)", "responses": ok,
                              "parameters": [{"name": "version", "in": "query", "schema": {"type": "integer"}}]}},
@@ -217,6 +223,8 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                 ("GET", "/v1/definitions"): tools.definitions,
                 ("POST", "/v1/metric"): lambda: self._call(tools.metric, {"name"},
                                                            {"as_of", "known_at", "since", "until"}),
+                ("GET", "/v1/timeline"): lambda: tools.timeline(args.get("since"), args.get("until"),
+                                                                int(args.get("limit", 100))),
                 ("GET", "/v1/versions"): tools.versions,
                 ("GET", "/v1/spec"): lambda: {"yaml": tools.spec(int(args["version"]) if "version" in args else None)},
                 ("GET", "/v1/diff"): lambda: {"changes": tools.diff(int(args["from"]), int(args["to"]))},

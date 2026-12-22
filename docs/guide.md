@@ -627,6 +627,7 @@ The Neo4j login needs to manage roles, users and databases and to impersonate us
 **`as_of` and `known_at`.** Neo4j privileges cannot filter by time: a property condition is one literal, fixed when it is granted. Adding a time condition to a reader's Cypher cannot be done for every query. So a query at a past instant reads a *time slice*: a Neo4j database of its own, named `go-at.<graph hash>.<key>`, that holds the versions valid at that instant (as known at `known_at`, with the same rules as the row policies) under their current label names, with every reader's privileges copied from the graph's database, less the labels it could not read then. Where a row's `_acl` was another one then, the slice holds both values and only a role that belongs to both reads the row, as in the other stores: Brook, moved from the south to the north in February, is visible to `sales_north` now but not `as_of` January.
 
 - The first query at an instant builds its slice. On the test VM (Neo4j 5.26 in Docker, one run each), with 30,000 versions and 20,000 relationships: about 0.4 s to find the instant's bounds, 1 s to create the database and 2.7 s to copy; ten times as many: 1.4 s, 1.6 s and 22 s (about 14,000 rows a second). Later queries at an instant that shares the slice only pay the bounds. Every instant that selects the same versions shares one slice, so all instants between two loads use the same one. An instant at or after the last change reads the graph's own database, with no slice.
+- `tag` builds the slice of its instant at once and keeps it outside the limit on slices, so each tag costs one database. After a load or a prune it is built again by the first query.
 - A load changes the key, so later queries build a new slice. `apply` drops every slice of the graph, as their privileges were copied from the old ones. More than `GOVERNED_ONTOLOGY_NEO4J_SLICES` slices per graph (default 4): the oldest are dropped. A query whose slice is dropped while it runs builds it again.
 - A query at a past instant waits for a load in progress, and a load waits for a slice being built.
 - Needs Enterprise Edition (Community has one database) and a Neo4j login that may create and drop databases (the built-in `admin` role can). `audit --as-of` runs its probes in the slice.
@@ -635,7 +636,7 @@ The Neo4j login needs to manage roles, users and databases and to impersonate us
 
 **`snapshot`.** `snapshot --target NAME` creates a Neo4j database `NAME` holding graph `NAME`: the versions valid at `--as-of`, without the validity window and with `_snapshot_of`, as on AGE, and privileges compiled from the spec for that graph (`go_NAME__<role>`). `NAME` must be 3 to 63 lower case letters and digits, as it names both a database and a graph. Read it with `GOVERNED_ONTOLOGY_NEO4J_DATABASE=NAME`.
 
-**`prune`, `simulate`, metrics.** `prune` deletes closed versions that ended before `--before`, and edges into them, in one Neo4j transaction under the load lock, and records the run in `governed_ontology.prune_log`. `simulate` applies both specs to throwaway graphs in the plain PostgreSQL store, which rolls back: Neo4j is not touched, and membership is read now, as the next `apply` compiles it. A metric reads, as the caller, the rows of its label and of the labels on its `via` path (Neo4j's privileges decide which, and `as_of` reads the slice), copies them into temporary tables shaped as the plain store's, and runs the same SQL; its cost grows with those labels' readable rows.
+**`prune`, `simulate`, metrics.** `prune` deletes the closed versions no kept instant needs, and edges into them, in one Neo4j transaction under the load lock, and records the run in `governed_ontology.prune_log`. `simulate` applies both specs to throwaway graphs in the plain PostgreSQL store, which rolls back: Neo4j is not touched, and membership is read now, as the next `apply` compiles it. A metric reads, as the caller, the rows of its label and of the labels on its `via` path (Neo4j's privileges decide which, and `as_of` reads the slice), copies them into temporary tables shaped as the plain store's, and runs the same SQL; its cost grows with those labels' readable rows.
 
 **Not in this store.** The `sql`, `neighbors` and `paths` tools, which are written for the plain store's tables (Cypher's own paths do the same here), and row ACLs on edge labels (Neo4j 5.26 has no property privileges on relationships; edges already hide with either end). Names starting with `_` or ending in `__closed` are reserved for labels.
 
@@ -700,7 +701,9 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `load` | Load the source as a new point-in-time version. Every run is recorded, failed ones too |
 | `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
-| `prune` | Delete versions whose valid time ended before `--before`, and edges into them; open versions stay. Counts only, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
+| `timeline` | The instants that can be read again: loads, approvals and tags. `--since`, `--until`, `--json`. See [past instants](#keeping-and-reading-past-instants) |
+| `tag` | Name an instant and keep it from `prune` (`--as-of`, `--note`); `--delete`; without a name, list the tags |
+| `prune` | Delete past versions no kept instant needs, and edges into them: `--keep-all 7d --keep-daily 90d --keep-monthly forever`, or a cutoff `--before`. Tagged instants and open versions stay. A preview, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
 | `snapshot` | Copy the graph as of one instant into a new graph with the same policy. Later access changes do not reach the copy: see [past instants](#keeping-and-reading-past-instants) |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
@@ -830,13 +833,16 @@ spec:
 When the source keeps changing and you do not know which day you will need later, load it on a schedule. Every load is an instant you can read again, until you prune it.
 
 ```bash
-governed-ontology load-history --graph shopgraph --limit 1000 --json   # as_of of each recorded load, for the login that loads and approvers
-governed-ontology metric METRIC --graph shopgraph --as-of 2026-01-15
+governed-ontology timeline --graph shopgraph                           # loads, approvals and tags, newest first
+governed-ontology tag january-close --graph shopgraph --as-of 2026-01-31 --note "month-end report"
+governed-ontology metric METRIC --graph shopgraph --as-of january-close  # a date or a tag
 governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # a separate copy, which prune does not touch
-governed-ontology prune --graph shopgraph --before 2025-01-01          # counts; --yes deletes
+governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # a preview; --yes deletes
 ```
 
-To read the graph at one of them, pass `as_of` to the MCP and REST tools, set `governed_ontology.as_of` in SQL, or set As of in the dashboard. The dashboard's Time section lists the loads.
+**The timeline** lists every instant to go back to: each load, each approved and applied version, and the tags people gave. It is in the CLI (`timeline`, with `--json`), the MCP tool `timeline`, REST `GET /v1/timeline` and the dashboard's Time section, where Open draws the graph of that instant as the role in View as could see it. A reader of at least one label sees the list without the names of people. To read an instant, pass its `as_of`, or a tag's name, to the MCP and REST tools and to the CLI's `--as-of`; in SQL, set `governed_ontology.as_of` to the time.
+
+**A tag names an instant and pins it.** `prune` keeps every version valid then. The login that loads and the graph's approvers make and delete tags; a tag cannot be moved, only deleted and made again. Without `--as-of` it takes the last load's instant. Nothing is copied: the tag only keeps rows from being deleted.
 
 **The load interval is the resolution.** Between two loads, `as_of` shows what the earlier load read. A value that changed and changed back in between was never read, so it is lost. With hourly loads you can go back to any hour, not to any minute. `valid_from` on a label dates the last change before each load by the source's own column, but earlier changes in the same interval are still lost, and a deleted row ends at the load.
 
@@ -851,7 +857,19 @@ To read the graph at one of them, pass `as_of` to the MCP and REST tools, set `g
 
 So keep a column that changes on every load, such as a counter or a last-seen time, out of the `properties` of a label many edges point at.
 
-**What pruning takes away.** `prune` has one cutoff: it cannot keep one instant a day, or spare a month end. Query an instant before the cutoff and the rows that ended before it are missing, with no error or warning in the answer; `status` notes the cutoff. PostgreSQL reuses the freed space, and returns it to the disk only after `VACUUM FULL`.
+**What to keep.** `prune` deletes past versions, by a policy or by a cutoff. Without `--yes` it only shows which loads stay, which could no longer be read whole, and how many versions would go.
+
+| Option | Keeps |
+| --- | --- |
+| `--keep-all 7d` | Every load of the last 7 days |
+| `--keep-daily 90d` | Of older ones, the last load of each day, up to 90 days back |
+| `--keep-monthly forever` | Of older ones, the last load of each month; a duration such as `1500d` ends that too |
+| `--before 2025-01-01` | Instead of the three above: everything from that instant on |
+| Always | Tagged instants, the last load and every current row |
+
+`--time-zone Asia/Seoul` says where a day and a month start (default UTC). A kept load is kept with the time until the next load. Run it on a schedule, after loads: with the Helm chart, `prune.enabled`; its durations are `prune.keepAll`, `keepDaily` and `keepMonthly`.
+
+**After a prune.** An instant that lost rows is marked thinned in the timeline. MCP and REST answers there carry a `warning` with the nearest loads that can be read whole; `neighbors`, whose answer is a list, refuses, and so does `snapshot`. SQL sent to the database directly gets no warning. `status` says how many loads are affected. PostgreSQL reuses the freed space, and returns it to the disk only after `VACUUM FULL`.
 
 **Who may read the past.** A past row is shown only when access allowed it then and allows it now:
 
@@ -1051,6 +1069,7 @@ docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontolog
 | REST API | `api.enabled` (on), `api.port`, `api.allowPropose` | A Deployment and a Service; readiness on `/healthz` |
 | Load | `load.enabled`, `load.schedule`, `load.maxAge` | A CronJob running `load`, one at a time |
 | Freshness | `status.enabled`, `status.schedule`, `status.maxAge` | A CronJob running `status --max-age`; its Job fails on a stale graph, so Job alerts see it |
+| Cleanup | `prune.enabled`, `prune.schedule`, `prune.keepAll`, `prune.keepDaily`, `prune.keepMonthly` | A CronJob running `prune --yes` with that policy. Preview it by hand first |
 | Audit | `audit.enabled`, `audit.schedule` | A CronJob running `audit`; its Job fails on a leak or on a grant the applied spec does not allow |
 | Several graphs | `graphs` | The CronJobs above once per entry, each with its own schedules, store and Secret: [example](#with-helm) |
 | Neo4j, Memgraph | `neo4j.uri`, `neo4j.database`, `memgraph.uri`, `memgraph.database` | The store's address for the API, the load and the audit |
