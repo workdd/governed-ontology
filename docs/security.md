@@ -249,6 +249,19 @@ A reader is any role that is none of the above. It may run any SQL and any Cyphe
 
 If the existence or count of rows is itself secret, keep those rows in a separate database the reader cannot connect to. A separate graph in the same database is not enough: readers can read the AGE catalog and `pg_class` there too.
 
+### The app on your machine
+
+`governed-ontology start` can change its connection and build a graph, so it lets in one browser only.
+
+| Someone who | Meets |
+| --- | --- |
+| is on the network | A server on 127.0.0.1 only. `--container` listens on the container's addresses: publish its port on 127.0.0.1 |
+| has another site open in your browser | A loopback `Host` check, a header other sites cannot send, and a `SameSite=Strict` cookie |
+| is another user of your machine | No session: the link works once and is held in memory. Whoever reads your terminal before you open the link can use it first; you then see the refusal, and starting again ends their session |
+| looks for the password | It stays in the process's memory, and error texts are cleaned of it. A DSN on the command line is visible to other users of the machine, so prefer the form or `ONTOLOGY_DSN` |
+
+It acts as your login. Build creates what the preview listed, and only when that preview is still the latest one.
+
 ## Limits
 
 - Superusers and table owners bypass RLS, so they also ignore `as_of`. Load as the owner, query as reader roles.

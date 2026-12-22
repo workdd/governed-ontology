@@ -71,6 +71,21 @@ jobs:
         run: docker compose -f demos/shop/compose.yaml logs
       - if: always()
         run: docker compose -f demos/shop/compose.yaml down --volumes
+      - name: The app starts with sample data, for whoever opens its link and nobody else
+        run: |
+          docker compose up -d --build
+          for i in $(seq 90); do
+            link=$(docker compose logs app | grep -o 'http://127[^ ]*key=[^ ]*' || true); [ -n "$link" ] && break; sleep 2
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/)" = 403
+          test "$(curl -s -c jar -o /dev/null -w '%{http_code}' "$link")" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$link")" = 403
+          curl -fsS -b jar -H 'X-Governed-Ontology: 1' http://127.0.0.1:8765/api/start | grep -q '"graph": "marketgraph"'
+          test "$(docker compose port app 8765)" = 127.0.0.1:8765
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes
       - name: The postgres-store demo passes in Docker
         run: docker compose -f demos/postgres/compose.yaml up --abort-on-container-exit --exit-code-from demo
       - if: always()

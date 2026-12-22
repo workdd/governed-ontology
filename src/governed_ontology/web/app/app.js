@@ -1,9 +1,10 @@
 // The shell: who looks, at which instant, on which screen. All of it is in the address, so a link shows the same view.
-import { STATIC, api, staticInfo } from "./api.js";
+import { START, STATIC, api, starting, staticInfo } from "./api.js";
 import { compare } from "./compare.js";
 import { $, el, fail, icon, muted, shapeIcon } from "./dom.js";
 import { explore } from "./explore.js";
 import { access, changes, loads, query, versions } from "./screens.js";
+import { HOME, home } from "./start.js";
 import { t } from "./strings.js";
 import { Timeline, stopsOf } from "./timeline.js";
 import { tour } from "./tour.js";
@@ -120,7 +121,7 @@ function shell(info) {
   $("skip").textContent = t("app.skip");
   const role = el("select", { id: "role", onchange: (e) => go({ role: e.target.value === (session.start_as || "") ? null : e.target.value, known: null }) },
     session.roles.map((r) => el("option", { value: r }, r)), STATIC && session.roles.length ? null : el("option", { value: "" }, t("app.login_option", { login: session.login })));
-  $("top").replaceChildren(el("a", { class: "brand", href: "#explore" }, "governed-ontology"), el("span", { class: "pill", id: "graph-name" }, session.graph),
+  $("top").replaceChildren(el("a", { class: "brand", href: "#explore" }, "governed-ontology"), START ? el("a", { class: "pill", id: "graph-name", href: HOME, title: t("start.home") }, session.graph) : el("span", { class: "pill", id: "graph-name" }, session.graph),
     el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })));
   $("nav").setAttribute("aria-label", t("nav.label"));
   $("nav").replaceChildren(...Object.keys(SCREENS).map((v) => el("a", { href: `#${v}`, "data-view": v, onclick: (e) => {
@@ -131,13 +132,19 @@ function shell(info) {
 }
 
 async function start() {
+  if (START) {
+    try {
+      const at = await starting.state();
+      if (!at.graph || location.hash === HOME) { home(at); return; }
+    } catch (e) { $("main").replaceChildren(el("div", { class: "page" }, fail(e))); return; }
+  }
   try {
     [session, info] = await Promise.all([api.session(), staticInfo()]);
   } catch (e) { $("main").replaceChildren(el("div", { class: "page" }, fail(e))); return; }
   shell(info);
   if (session.applied_version === null && !session.roles.length) { $("main").replaceChildren(el("div", { class: "page" }, shapeIcon(0, false), el("p", {}, t("app.no_spec")))); return; }
   state = parse();
-  addEventListener("hashchange", () => { state = parse(); render(); });
+  addEventListener("hashchange", () => { if (START && location.hash === HOME) { location.reload(); return; } state = parse(); render(); });
   addEventListener("popstate", () => { state = parse(); render(); });
   addEventListener("resize", () => { if (!$("time").hidden && timeline.ctx) timeline.draw(timeline.ctx); });
   if (info.tour) tour($("tour"), $("tour-open"), info.tour, (patch) => go({ ...EMPTY, ...patch }), !location.hash && !location.search);

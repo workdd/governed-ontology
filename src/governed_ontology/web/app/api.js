@@ -3,6 +3,7 @@
 import { t } from "./strings.js";
 
 export const STATIC = document.documentElement.dataset.static === "1";
+export const START = document.documentElement.dataset.start === "1";  // governed-ontology start
 const HEADERS = { "X-Governed-Ontology": "1" };
 const files = new Map();
 
@@ -125,5 +126,9 @@ const fixed = {
   query: () => Promise.reject(new Error(t("app.not_in_copy"))),
 };
 
+export const starting = {
+  state: () => get("start"), connect: (body) => post("connect", body), disconnect: () => post("disconnect", {}),
+  open: (graph) => post("open", { graph }), preview: (schema, graph) => post("preview", { schema, graph }), build: (body) => post("build", body),
+};
 export const api = STATIC ? fixed : live;
 export const staticInfo = () => (STATIC ? file("static") : Promise.resolve({}));

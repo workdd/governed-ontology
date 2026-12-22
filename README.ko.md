@@ -16,16 +16,19 @@
 ```bash
 pip install governed-ontology
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
-# quickstart 가 아래 줄에 값을 채워 출력합니다
+governed-ontology start --dsn postgresql://user:password@host/db      # 브라우저에서 역할별로 봅니다
+# 에이전트 연결: quickstart 가 아래 줄에 값을 채워 출력합니다
 claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
 # 그다음 Claude Code 에서 이렇게 요청합니다: fill in the descriptions for mygraph
 ```
 
 API 키는 필요 없습니다. 쓰던 에이전트가 설명을 제안하고, 사람이 승인합니다. `quickstart` 중에 모델이 설명을 쓰게 하려면 `ANTHROPIC_API_KEY` 를 설정합니다. 직접 띄운 로컬 모델을 포함해 OpenAI 호환 엔드포인트를 쓰려면 `ONTOLOGY_LLM_ENDPOINT` 와 `ONTOLOGY_LLM_MODEL` 을 설정합니다([자세히](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)).
 
+브라우저가 편하면 `governed-ontology start` 만 실행하세요. 접속 정보를 묻고, 누가 무엇을 읽게 되는지 보여 준 뒤 그 자리에서 그래프를 만듭니다([자세히](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)).
+
 확장을 설치하지 않은 일반 PostgreSQL 에서 그대로 돌아갑니다. 접속 계정은 역할을 만들 수 있어야 하고(아니면 `--approver` 지정), 테이블에 `SELECT` 권한이 있는 역할이 그래프의 읽기 권한자가 됩니다.
 
-**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 그래프를 역할과 날짜를 바꿔 가며 봅니다. 쓸 데이터베이스가 없으면 [Docker 명령 하나로 데모를 실행](https://github.com/workdd/governed-ontology/tree/main/demos)하세요.
+**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 그래프를 역할과 날짜를 바꿔 가며 봅니다. 쓸 데이터베이스가 없으면 이 저장소를 받아 `docker compose up` 을 실행하세요. 예시 데이터로 앱이 열립니다.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -708,6 +709,36 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 
 
 
+def certify_first(dsn: str, spec: Spec, approver: str, on_step=lambda step: None) -> None:
+    """Propose version 1 and approve it as an approver role, made here when it does not exist."""
+    with db.connect(dsn) as conn:
+        me = conn.execute("SELECT current_user").fetchone()[0]
+        try:
+            with conn.transaction():
+                if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (approver,)).fetchone() is None:
+                    conn.execute(pgsql.SQL("CREATE ROLE {} NOLOGIN").format(pgsql.Identifier(approver)))
+                    conn.execute(pgsql.SQL("GRANT {} TO {}").format(
+                        pgsql.Identifier(approver), pgsql.Identifier(me)))
+                elif not conn.execute("SELECT pg_has_role(current_user, %s, 'SET')", (approver,)).fetchone()[0]:
+                    raise click.ClickException(f"you ({me}) cannot act as {approver}: pass --approver with a role "
+                                               "you are a member of")
+        except psycopg.errors.InsufficientPrivilege as e:
+            raise click.ClickException(f"cannot create role {approver} ({e.diag.message_primary}): "
+                                       "pass --approver with a role you are a member of") from e
+        on_step("propose")
+        governance.propose(conn, spec)
+        click.echo(f"proposed {spec.graph} v{spec.version} as {me}")
+        on_step("approve")
+        conn.execute(pgsql.SQL("SET ROLE {}").format(pgsql.Identifier(approver)))
+        try:
+            state = governance.approve(conn, spec.graph, spec.version, "quickstart")
+        except governance.GovernanceError as e:
+            raise click.ClickException(str(e)) from e
+        finally:
+            conn.execute("RESET ROLE")
+        click.echo(f"approved {spec.graph} v{spec.version} as {approver}: {state}")
+
+
 @main.command()
 @DSN
 @click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", help="The relational source. Default: the --dsn database.")
@@ -742,30 +773,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
     Path(output).write_text(spec.to_yaml(), encoding="utf-8")
-    with db.connect(dsn) as conn:
-        me = conn.execute("SELECT current_user").fetchone()[0]
-        try:
-            with conn.transaction():
-                if conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (approver,)).fetchone() is None:
-                    conn.execute(pgsql.SQL("CREATE ROLE {} NOLOGIN").format(pgsql.Identifier(approver)))
-                    conn.execute(pgsql.SQL("GRANT {} TO {}").format(
-                        pgsql.Identifier(approver), pgsql.Identifier(me)))
-                elif not conn.execute("SELECT pg_has_role(current_user, %s, 'SET')", (approver,)).fetchone()[0]:
-                    raise click.ClickException(f"you ({me}) cannot act as {approver}: pass --approver with a role "
-                                               "you are a member of")
-        except psycopg.errors.InsufficientPrivilege as e:
-            raise click.ClickException(f"cannot create role {approver} ({e.diag.message_primary}): "
-                                       "pass --approver with a role you are a member of") from e
-        governance.propose(conn, spec)
-        click.echo(f"proposed {graph} v{spec.version} as {me}")
-        conn.execute(pgsql.SQL("SET ROLE {}").format(pgsql.Identifier(approver)))
-        try:
-            state = governance.approve(conn, graph, spec.version, "quickstart")
-        except governance.GovernanceError as e:
-            raise click.ClickException(str(e)) from e
-        finally:
-            conn.execute("RESET ROLE")
-        click.echo(f"approved {graph} v{spec.version} as {approver}: {state}")
+    certify_first(dsn, spec, approver)
     ctx.invoke(apply, dsn=dsn, graph=graph)
     ctx.invoke(load, dsn=dsn, source=source, graph=graph)
     readers = sorted({r for l in spec.labels.values() for r in l.readers})
@@ -775,8 +783,10 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
         return
     as_reader = _with_role(dsn, readers[0])
     undescribed = any(missing(l) for l in spec.labels.values())
+    here = "" if os.environ.get("ONTOLOGY_DSN") == dsn else f" --dsn '{dsn}'"
     click.echo(
         f"\n{graph} is ready. Readers: {', '.join(readers)}.\n"
+        f"Look at it in the browser, as each of them:\n\ngoverned-ontology start{here} --graph {graph}\n\n"
         f"Connect an agent as one of them; it sees only what that role may read:\n\n"
         f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}"
         + (" --allow-propose\n\n"
@@ -1068,6 +1078,64 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
     except OSError as e:
         raise click.ClickException(f"cannot listen on 127.0.0.1:{port} ({e.strerror}); pick another --port") from e
     click.echo(f"governed-ontology dashboard for {graph}: http://127.0.0.1:{port}  (Ctrl+C to stop)")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+@main.command()
+@click.option("--dsn", envvar="ONTOLOGY_DSN", help="Database to open (env ONTOLOGY_DSN). Default: ask for it on the page.")
+@click.option("--graph", help="Graph to open. Default: the only one in the database, or a list to pick from.")
+@click.option("--port", type=int, default=8765, show_default=True)
+@click.option("--no-browser", is_flag=True, help="Print the link without opening it.")
+@click.option("--allowed-host", "allowed_hosts", multiple=True, metavar="HOST:PORT",
+              help="Also accept this loopback Host, e.g. localhost:9000 behind a port-forward on another port. Repeatable.")
+@click.option("--container", is_flag=True,
+              help="Listen on every address of this container. Publish the port on 127.0.0.1 only (-p 127.0.0.1:8765:8765).")
+@click.option("--max-age", metavar="DURATION",
+              help="In Loads, show a graph as stale after this (30m, 6h, 1d, 2w) when its loads recorded no --max-age.")
+@_llm_options
+def start(dsn: str | None, graph: str | None, port: int, no_browser: bool, allowed_hosts: tuple[str, ...], container: bool,
+          max_age: str | None, llm_describe: bool, llm_endpoint: str | None, llm_api_key: str | None,
+          llm_model: str | None, llm_backend: str) -> None:
+    """Open the app in your browser: connect to a database, look at its graphs, or build one from your tables.
+
+    It answers only on this machine and only the browser that opened the link it prints. The link works once.
+    """
+    import webbrowser
+
+    from . import start as start_mod
+    if max_age:
+        _max_age(max_age)
+    if graph and not dsn:
+        raise click.UsageError("--graph needs --dsn or ONTOLOGY_DSN")
+    if llm_endpoint and not llm_model:
+        raise click.UsageError("name the endpoint's model with --llm-model or ONTOLOGY_LLM_MODEL")
+    client = None
+    if llm_describe:
+        from .judge import pick_client
+        try:
+            client = pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model or CLAUDE_MODEL)
+        except RuntimeError as e:
+            raise click.ClickException(f"{e}; or pass --no-llm-describe") from e
+    app = start_mod.Start(max_age=max_age, client=client, model=llm_model or CLAUDE_MODEL)
+    try:
+        server = start_mod.serve(app, port, allowed_hosts, container)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+    except OSError as e:
+        raise click.ClickException(f"cannot listen on port {port} ({e.strerror}); pick another --port") from e
+    if dsn:
+        app.begin(dsn, graph)
+        if app.trouble:
+            click.echo(app.trouble, err=True)
+    url = app.link(allowed_hosts[0] if allowed_hosts and container else f"127.0.0.1:{server.server_address[1]}")
+    click.echo(f"Open this link. It works once, for one browser:\n\n  {url}\n\nCtrl+C stops the app.")
+    if not no_browser and not container:
+        webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

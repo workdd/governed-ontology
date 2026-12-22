@@ -18,16 +18,19 @@
 ```bash
 pip install governed-ontology
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
-# quickstart prints the next line filled in
+governed-ontology start --dsn postgresql://user:password@host/db      # look at it in the browser, as each role
+# connect an agent: quickstart prints this line filled in
 claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
 # then, in Claude Code, ask: fill in the descriptions for mygraph
 ```
 
 No API key is needed: your own agent proposes the descriptions, and you approve them. To have a model write them during `quickstart` instead, set `ANTHROPIC_API_KEY`, or `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL` for any OpenAI-compatible endpoint, including one you run locally ([details](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)).
 
+Prefer the browser? `governed-ontology start` alone asks for the connection, shows who will be able to read what, and builds the graph from there ([details](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)).
+
 Plain PostgreSQL is enough, with no extension to install. The login must be able to create a role (or pass `--approver`), and the roles that hold `SELECT` on your tables become the graph's readers.
 
-**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? [Run the demo with one Docker command](https://github.com/workdd/governed-ontology/tree/main/demos).
+**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? In a clone of this repository, `docker compose up` starts the app with sample data.
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
 
@@ -45,7 +48,7 @@ Plain PostgreSQL is enough, with no extension to install. The login must be able
 | Questions about a past date | `as_of` for what was true then, `known_at` for what was loaded by then | [Past instants](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants), [Access and versions](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#access-and-versions-at-a-glance) |
 | Changes need approval | Run `init`, `propose`, `approve`, `apply` and `load` one at a time, with real reviewers | [Step by step](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#step-by-step-on-your-own-database) |
 | A team or a service uses the graph | `mcp --http` with one token per person, or `api` for REST | [Team server](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#one-server-for-a-team-http), [REST API](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-a-service-rest-api) |
-| Load on a schedule and watch it | Cron, systemd or the Helm chart runs `load`, each graph on its own schedule. `dashboard` and `load-history` show the next run, freshness, how long loads take and what failed | [Scheduled loads](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#loading-on-a-schedule), [example with sample data](https://workdd.github.io/governed-ontology/demo/#loads) |
+| Load on a schedule and watch it | Cron, systemd or the Helm chart runs `load`, each graph on its own schedule. The app and `load-history` show the next run, freshness, how long loads take and what failed | [Scheduled loads](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#loading-on-a-schedule), [example with sample data](https://workdd.github.io/governed-ontology/demo/#loads) |
 | Deploy it | A container image, and a Helm chart for the REST API and scheduled `load`, `status` and `audit` | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm), [Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **Status: alpha.** Tested in CI on PostgreSQL 16 with AGE 1.6.0, and on PostgreSQL 17 without AGE. Superusers, table owners and roles in `vle_roles` see the whole graph, and readers can still see catalog metadata such as label names: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).

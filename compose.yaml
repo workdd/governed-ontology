@@ -1,0 +1,45 @@
+# The app with sample data, with nothing installed but Docker:
+#
+#   docker compose up
+#
+# then open the link it prints. On your own database instead of the sample:
+#
+#   ONTOLOGY_DSN=postgresql://user:password@host.docker.internal:5432/app docker compose up
+#
+# host.docker.internal is this machine as a container sees it. Put the line in .env to keep it out of your shell's history.
+# `docker compose down -v` removes the sample and its data. The port is published on this machine only.
+services:
+  sample:
+    image: apache/age:release_PG16_1.6.0
+    environment:
+      POSTGRES_PASSWORD: sample  # reachable from the app's container only: no port is published
+    healthcheck:
+      # over TCP, because the image answers on its socket while it is still setting itself up
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      retries: 60
+  app:
+    build: .
+    depends_on:
+      sample:
+        condition: service_healthy
+    environment:
+      SAMPLE_DSN: postgresql://postgres:sample@sample:5432/postgres
+      ONTOLOGY_DSN: ${ONTOLOGY_DSN:-}
+      ONTOLOGY_LLM_ENDPOINT: ${ONTOLOGY_LLM_ENDPOINT:-}
+      ONTOLOGY_LLM_MODEL: ${ONTOLOGY_LLM_MODEL:-}
+      ONTOLOGY_LLM_API_KEY: ${ONTOLOGY_LLM_API_KEY:-}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./demos/market:/market:ro"]
+    ports: ["127.0.0.1:8765:8765"]
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        if [ -z "$$ONTOLOGY_DSN" ]; then
+          export ONTOLOGY_DSN="$$SAMPLE_DSN"
+          if ! governed-ontology status --graph marketgraph >/dev/null 2>&1; then
+            echo "Loading the sample: a made-up market, one year of it"
+            python /market/demo.py "$$SAMPLE_DSN" /tmp/scenarios.json >/dev/null
+          fi
+        fi
+        exec governed-ontology start --container

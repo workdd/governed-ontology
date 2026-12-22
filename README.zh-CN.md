@@ -16,16 +16,19 @@
 ```bash
 pip install governed-ontology
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
-# quickstart 会输出填好的下一行
+governed-ontology start --dsn postgresql://user:password@host/db      # 在浏览器中按角色查看
+# 连接代理：quickstart 会输出填好的下一行
 claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
 # 然后在 Claude Code 中提出：fill in the descriptions for mygraph
 ```
 
 不需要 API 密钥：由你自己的代理提出描述，由人来批准。如果希望在 `quickstart` 期间由模型撰写，请设置 `ANTHROPIC_API_KEY`；要使用任何兼容 OpenAI 的端点（包括你在本地运行的），请设置 `ONTOLOGY_LLM_ENDPOINT` 和 `ONTOLOGY_LLM_MODEL`（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)）。
 
+更习惯用浏览器？只需运行 `governed-ontology start`：它会询问连接信息，展示谁能读到什么，然后就地构建图谱（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)）。
+
 普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建角色（否则用 `--approver` 指定），对表拥有 `SELECT` 权限的角色成为图谱的读者。
 
-**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？[用一条 Docker 命令运行演示](https://github.com/workdd/governed-ontology/tree/main/demos)。
+**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？克隆本仓库后运行 `docker compose up`，即可打开带示例数据的应用。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
 
