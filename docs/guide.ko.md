@@ -243,6 +243,25 @@ governed-ontology load-history --graph shopgraph --failed              # 실패�
 - **감시**: 알림에는 `status --max-age` 를 씁니다. 오래됐으면 종료 코드 1 입니다.
 - **주기의 하한**: 적재는 매번 원본 전체를 읽고 바뀐 것만 씁니다. 적재 시간보다 긴 주기를 잡으세요.
 
+## 과거 시점 보관과 조회
+
+나중에 어느 시점이 필요할지 모르면 주기 적재를 켜 둡니다. 적재할 때마다 다시 볼 수 있는 시점이 하나씩 생기고, `prune` 으로 지우기 전까지 남습니다.
+
+```bash
+governed-ontology load-history --graph shopgraph --limit 1000 --json   # 적재마다 as_of 출력. 적재하는 계정과 승인자만 조회
+governed-ontology metric METRIC --graph shopgraph --as-of 2026-01-15
+governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # prune 의 영향을 받지 않는 별도 사본
+governed-ontology prune --graph shopgraph --before 2025-01-01          # 개수만 출력. --yes 를 주면 삭제
+```
+
+그 시점의 그래프는 MCP 와 REST 도구의 `as_of`, SQL 의 `governed_ontology.as_of` 설정, 대시보드의 As of 로 봅니다. 적재 목록은 대시보드의 Time 에 있습니다.
+
+- **적재 주기가 시점 해상도입니다**: 적재 사이의 시점을 조회하면 앞선 적재가 읽은 값이 나옵니다. 그 사이에 바뀌었다가 되돌아간 값은 남지 않습니다. 1시간마다 적재하면 시간 단위로 돌아갈 수 있고, 분 단위로는 돌아갈 수 없습니다. 라벨에 `valid_from` 을 지정하면 적재 전 마지막 변경은 원본의 변경 시각으로 기록되지만, 같은 구간의 앞선 변경은 남지 않고 삭제는 적재 시각에 기록됩니다.
+- **저장 공간**: 새로 생기거나 바뀐 행만 새 버전으로 씁니다. 바뀐 버텍스에 연결된 엣지도 새 버전이 됩니다. 버텍스와 엣지 480,500개(AGE 133 MB)인 합성 쇼핑몰에서 변경이 없으면 0 MB, 주문, 결제, 리뷰의 1%가 바뀌면 1.7 MB(1.3%), 엣지 130,000개가 연결된 상품 500개가 모두 바뀌면 48 MB(36%) 늘었습니다. 적재마다 바뀌는 컬럼(카운터, 마지막 접속 시각)은 엣지가 많이 연결된 라벨의 `properties` 에서 뺍니다.
+- **삭제**: `prune` 의 기준은 날짜 하나입니다. 하루 1개만 남기거나 월말만 남길 수 없습니다. 기준 이전 시점을 조회하면 지운 행이 오류나 경고 없이 빠진 결과가 나옵니다. 기준 날짜는 `status` 에 나옵니다.
+- **권한**: 라벨 권한과 역할 멤버십은 현재 값을 따르고, 행 권한 값은 그 시점 버전의 값을 따릅니다. 라벨에서 빠진 역할은 과거도 볼 수 없습니다. 1월에 북부 고객을 볼 수 있던 역할은 그 고객이 남부로 옮긴 뒤에도 1월 시점에서는 볼 수 있습니다.
+- **snapshot 의 권한**: 사본은 만든 날의 정책을 그대로 유지합니다. 원래 그래프에서 나중에 뺀 역할도 사본은 계속 읽으므로, 사본에서 권한을 따로 회수하거나 사본을 지워야 합니다.
+
 ## LLM 에이전트에서 쓰기
 
 `governed-ontology mcp` 는 Claude Code, Claude Desktop, Cursor 같은 MCP 클라이언트에 그래프를 제공합니다. 데이터베이스 사용자 하나로 로그인하고 역할을 바꾸지 않으므로, 제한은 프롬프트가 아니라 PostgreSQL 에 있습니다. 에이전트가 숨은 행을 조회하도록 유도되더라도 그 사용자와 똑같이 권한 에러를 받거나 빈 결과를 받습니다. 쿼리는 읽기 전용 Cypher 이고, `as_of` 로 과거 시점도 조회합니다. 설정 방법: [에이전트에서 쓰기](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp)

@@ -126,7 +126,7 @@
 
   <section id="loads">
     <h2>Loads</h2>
-    <p class="sub">Each graph's schedule, how fresh its data is, and its latest load runs, failed ones too. Runs are shown to the login that loads and to the graph's approvers. Nothing here starts a load: the scheduler does. <span id="ld-zone"></span></p>
+    <p class="sub">Each graph's schedule, how fresh its data is, and its latest load runs, failed ones too. Runs are shown to the login that loads and to the graph's approvers. Nothing here starts a load: the scheduler does. The instants the loads kept are in <a href="#time">Time</a>. <span id="ld-zone"></span></p>
     <div id="ld-list"></div>
     <div id="ld-detail" hidden>
       <h3 id="ld-title"></h3>
@@ -188,7 +188,7 @@
 
   <section id="time">
     <h2>Time</h2>
-    <p class="sub">Each load and the vertices the selected role could see as of that load.</p>
+    <p class="sub">Each load is an instant that <code>as_of</code> can read again: here, the vertices the selected role could see as of it. Changes undone between two loads are not kept, so the load interval is the resolution; instants before a <code>prune</code> miss the rows it deleted. When loads run and which failed: <a href="#loads">Loads</a>.</p>
     <div class="charts" id="charts"></div>
     <table id="ltable"></table>
   </section>

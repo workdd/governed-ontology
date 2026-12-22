@@ -702,7 +702,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `prune` | Delete versions whose valid time ended before `--before`, and edges into them; open versions stay. Counts only, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
-| `snapshot` | Copy the graph as of one instant into a new graph with the same policy |
+| `snapshot` | Copy the graph as of one instant into a new graph with the same policy. Later access changes do not reach the copy: see [past instants](#keeping-and-reading-past-instants) |
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
 | `impact` | What in the spec depends on a source column (`--change customers.email`): properties, keys, edges, row ACLs and those inheriting them, meaning and terms, as a tree or `--json`. Reads the spec and, with `--source`, the source catalog; never rows. Exit 2 for an unknown or ambiguous column |
 | `simulate` | Before approving: per role and label, the rows a proposed spec would add or remove (`--spec v2.yaml`, `--role`, `--json`). Applies the approved and proposed specs to throwaway graphs from one source snapshot, reads them as each role, and rolls back. Needs an approver (or superuser); roles it cannot act as are reported as unknown |
@@ -825,6 +825,38 @@ spec:
 
 **Revoked in the source, revoked in the graph.** Each `load` compares the applied readers with the source tables' `SELECT` grants first. A reader that lost `SELECT` on a label's source table loses `SELECT` on the label at once, and `load` says so; record it by proposing a version without that reader. A role that gained `SELECT` in the source is only reported: adding a reader widens access, so it goes through a proposal and approval. `audit` then shows the revoked reader as over-blocked, not as a leak.
 
+### Keeping and reading past instants
+
+When the source keeps changing and you do not know which day you will need later, load it on a schedule. Every load is an instant you can read again, until you prune it.
+
+```bash
+governed-ontology load-history --graph shopgraph --limit 1000 --json   # as_of of each recorded load, for the login that loads and approvers
+governed-ontology metric METRIC --graph shopgraph --as-of 2026-01-15
+governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # a separate copy, which prune does not touch
+governed-ontology prune --graph shopgraph --before 2025-01-01          # counts; --yes deletes
+```
+
+To read the graph at one of them, pass `as_of` to the MCP and REST tools, set `governed_ontology.as_of` in SQL, or set As of in the dashboard. The dashboard's Time section lists the loads.
+
+**The load interval is the resolution.** Between two loads, `as_of` shows what the earlier load read. A value that changed and changed back in between was never read, so it is lost. With hourly loads you can go back to any hour, not to any minute. `valid_from` on a label dates the last change before each load by the source's own column, but earlier changes in the same interval are still lost, and a deleted row ends at the load.
+
+**What it costs.** A load writes only new, changed and removed rows, plus the edges of every changed vertex, because an edge points at one version of each end. Measured on a synthetic shop of 480,500 vertices and edges, on AGE (133 MB) and on plain PostgreSQL (128 MB):
+
+| Change between two loads | Growth of the graph, AGE | Plain PostgreSQL |
+| --- | --- | --- |
+| None | 0 MB | 0.03 MB |
+| 1% of orders, payments and reviews | 1.7 MB (1.3%) | 1.7 MB (1.3%) |
+| 1% of customers | 0.45 MB (0.3%) | 0.44 MB (0.3%) |
+| All 500 products, which 130,000 edges point at | 48 MB (36%) | 45 MB (35%) |
+
+So keep a column that changes on every load, such as a counter or a last-seen time, out of the `properties` of a label many edges point at.
+
+**What pruning takes away.** `prune` has one cutoff: it cannot keep one instant a day, or spare a month end. Query an instant before the cutoff and the rows that ended before it are missing, with no error or warning in the answer; `status` notes the cutoff. PostgreSQL reuses the freed space, and returns it to the disk only after `VACUUM FULL`.
+
+**Who may read the past.** Label grants and role membership are the current ones: a reader dropped from a label cannot read its past either. The row ACL value is the one the version had then, so whoever could see a customer in January still can with `as_of` January, after the customer moved to another region.
+
+**A snapshot does not follow later access changes.** It is a graph of its own, with the policy of the day it was made. A reader you later drop from the graph still reads the snapshot, until you revoke it there or drop the copy.
+
 ## Dashboard
 
 ```bash
@@ -842,7 +874,7 @@ One page, read-only, served on the loopback interface only. Every number is quer
 | Scenarios | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is drawn faded, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
 | Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
-| Time | Each committed load and how many vertices the selected role could see as of it |
+| Time | Each committed load, an instant you can [read again](#keeping-and-reading-past-instants), and how many vertices the selected role could see as of it |
 | Query | Read-only Cypher as the selected role, As of and Known at |
 
 **Loads.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. Picking a role in View as shows what that role sees here: nothing, unless it approves the graph. The page only reads; it cannot start a load.
