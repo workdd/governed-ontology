@@ -30,7 +30,7 @@ from typing import Any
 import psycopg
 
 from . import backend, db, governance, instants
-from .spec import Spec, SpecError, _label_from_dict
+from .spec import Meaning, Spec, SpecError, _label_from_dict
 from .spec import diff as spec_diff
 from .sqltext import qi
 
@@ -422,6 +422,48 @@ class Tools:
                 raise ToolError(str(e)) from e
         return [str(c) for c in spec_diff(a, b)] or ["no changes"]
 
+    def missing_descriptions(self) -> dict[str, Any]:
+        """The labels the current role may read whose description, or a property's, is empty."""
+        from .describe import missing
+        with self._connect() as conn:
+            try:
+                shapes = {n: _label_from_dict(n, d) for n, d in governance.label_shapes(conn, self.graph).items()}
+                waiting = governance.awaiting(conn, self.graph)
+            except (governance.GovernanceError, SpecError) as e:
+                raise ToolError(str(e)) from e
+        out = []
+        for name, l in sorted(shapes.items()):
+            lacks = missing(l)
+            if lacks:
+                item = {"label": name, "kind": l.kind, "from": l.from_label, "to": l.to_label,
+                        "description": l.meaning.description if l.meaning else None, "missing": lacks}
+                out.append({k: v for k, v in item.items() if v is not None})
+        return {"labels": out} | ({"awaiting_approval": waiting} if waiting is not None else {})
+
+    def propose_descriptions(self, labels: list[dict[str, Any]]) -> str:
+        """Propose text for empty slots of labels the current role may read, as a version for review."""
+        if not self.allow_propose:
+            raise ToolError("propose is turned off; start the server with --allow-propose")
+        meaning: dict[str, dict] = {}
+        for item in labels:
+            name = str(item.get("label") or "")
+            if not name or name in meaning:
+                raise ToolError("give each label once, as {label, description, synonyms, properties}")
+            try:
+                meaning[name] = Meaning.from_dict(name, {k: v for k, v in item.items() if k != "label" and v}).to_dict()
+            except SpecError as e:
+                raise ToolError(str(e)) from e
+            if "by" in meaning[name]:
+                raise ToolError(f"{name}: the server records who proposed the text")
+        with self._connect() as conn:
+            try:
+                v = governance.propose_meaning(conn, self.graph, meaning)
+            except governance.GovernanceError as e:
+                raise ToolError(str(e)) from e
+        return (f"proposed {self.graph} v{v}. Nothing has changed yet: an approver reviews it and runs "
+                f"`governed-ontology ontology approve --graph {self.graph} --version {v}`, then "
+                f"`governed-ontology apply --graph {self.graph}`")
+
     def propose(self, spec_yaml: str) -> str:
         if not self.allow_propose:
             raise ToolError("propose is turned off; start the server with --allow-propose")
@@ -439,6 +481,17 @@ class Tools:
             except psycopg.errors.InsufficientPrivilege as e:
                 raise ToolError(f"permission denied: {e.diag.message_primary}") from e
         return f"proposed {s.graph} v{s.version}; a member of the approver roles must approve it"
+
+
+FILL_IN = """Fill in the missing descriptions of the graph {graph}.
+
+1. Call missing_descriptions. If it is empty, say so and stop. If a version is awaiting approval, tell me and stop.
+2. Look at a few rows of each label with the query or sql tool, to see what its values mean.
+3. Write one plain sentence per label (what one row stands for) and a short phrase per property (what the value means,
+   not its type). Leave out what the names and values do not show; do not guess.
+   Do not name other labels or tables in a label's text, except an edge's two ends. Quote no value that names a person.
+4. Show me the text. When I agree, send it all in one propose_descriptions call.
+5. Tell me the version number and the approve and apply commands it returns. Do not run them yourself."""
 
 
 def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile | None = None,
@@ -512,6 +565,8 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             "and terms for business terms and metrics defined on it. "
             + ("" if store == "memgraph" else "Use as_of (an ISO date, or a tag) to read the graph as it was then; "
                "timeline lists the instants there are.")
+            + (" When asked to fill in descriptions, use missing_descriptions and propose_descriptions."
+               if allow_propose else "")
         ),
     )
     read = ToolAnnotations(read_only_hint=True, open_world_hint=False)
@@ -653,7 +708,31 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
         """Changes between two spec versions; widened access and inferred relations are flagged."""
         return t.diff(from_version, to_version)
 
+    @tool()
+    def missing_descriptions() -> dict[str, Any]:
+        """Labels you can read that have no description yet, and their properties without one.
+
+        awaiting_approval, when present, is a version already proposed: ask before proposing another.
+        """
+        return t.missing_descriptions()
+
     if allow_propose:
+        @server.prompt(title="Fill in the descriptions")
+        def fill_in_descriptions() -> str:
+            """Write what the labels and properties of this graph mean, and propose it for review."""
+            return FILL_IN.format(graph=graph)
+
+        @tool(ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
+        def propose_descriptions(labels: list[dict[str, Any]]) -> str:
+            """Propose descriptions for labels you can read, as a new ontology version that waits for approval.
+
+            Each item: {"label": "Orders", "description": "One sentence.", "synonyms": ["purchase"],
+            "properties": {"status": "How far the order has got"}}; leave out what you do not know. Only empty
+            slots are filled, so approved text is never replaced. Every reader of a label gets its text: do not
+            name other labels or their tables in it, except an edge's two ends. Send all labels in one call.
+            """
+            return t.propose_descriptions(labels)
+
         @tool(ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False))
         def propose(spec_yaml: str) -> str:
             """Submit a spec version for review. It takes effect only after another role approves it."""

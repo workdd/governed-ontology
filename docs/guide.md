@@ -4,7 +4,7 @@ The full walkthrough and reference. Back to the [README](../README.md). The over
 
 ## Try it in five minutes
 
-On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command and ends with a `claude mcp add` command for one of the reader roles. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
+On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command and ends with a `claude mcp add` command for one of the reader roles. It needs no API key. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
 
 To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765:
 
@@ -17,7 +17,7 @@ To run each step yourself:
 
 ```bash
 pip install governed-ontology
-ant auth login        # or set ANTHROPIC_API_KEY; init in step 1 asks Claude
+# optional: a model to write the descriptions, see "Which model writes the descriptions"
 
 docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
@@ -108,7 +108,7 @@ support          label:Orders         denied (permission denied for table Orders
 
 ```bash
 pip install governed-ontology
-ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
+ant auth login                                  # or ANTHROPIC_API_KEY, for --llm-naming and the descriptions
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only (or mysql://... for MariaDB)
 export ONTOLOGY_DSN=postgresql://...          # where the graph lives: PostgreSQL with AGE, or without it
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants
@@ -269,6 +269,8 @@ Start with `--llm-naming`. Add `--llm-propose` when the schema has references th
 
 **Experimental.** The three LLM options are new. Their prompts were measured on BIRD through the `claude` CLI ([benchmark](../bench/README.md)), but the Anthropic SDK calls that `init` makes are tested only with a stub client, not against the live API. Review every inferred relation before you approve a spec; a refusal, an API error or an unreadable answer adds nothing.
 
+**With another model.** With `ONTOLOGY_LLM_ENDPOINT` set, all of these calls go to that endpoint instead of Claude ([settings](#which-model-writes-the-descriptions)).
+
 **Through Claude Code.** `--llm-backend claude-code` (or `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code`) sends the same prompts and schemas through the local `claude` CLI instead of the SDK. It uses the login Claude Code already has, such as a Claude subscription, so no API key is needed.
 - **What the call sees:** the CLI runs `claude -p` with tools, MCP servers and settings off, in the temp directory. The call sees only the prompt.
 - **Measured:** on the BIRD dev databases, naming through Claude Code found 68 relations against 69 through the proxy, and all 68 are among the proxy's. The judge found the same 69 as the proxy, and all 369 calls succeeded ([benchmark](../bench/README.md)).
@@ -420,8 +422,8 @@ terms:
     synonyms: [revenue per month]
 ```
 
-- `governed-ontology init` drafts them by default, so it needs Claude credentials: an API key, `ant auth login`, or `--llm-backend claude-code` with a logged-in `claude`. Without them it stops before reading the source; `--no-llm-describe` drafts without meaning. Column comments become property descriptions first; Claude fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
-- Claude is told, per label, which words name labels that some of its readers may not see, and writes around them; a term names a label only when it reads it, so a term is not narrowed by a passing word. Expressions are openCypher on AGE and SQL on the plain PostgreSQL store.
+- `governed-ontology init` drafts them by default. Column comments become property descriptions first; the model, when [one is configured](#which-model-writes-the-descriptions), fills the rest, 30 tables per call, then proposes terms in one more call. `--llm-samples` also sends up to 3 example values per column.
+- The model is told, per label, which words name labels that some of its readers may not see, and writes around them; a term names a label only when it reads it, so a term is not narrowed by a passing word. Expressions are openCypher on AGE and SQL on the plain PostgreSQL store.
 
 On the shop example with `claude-sonnet-5-5`, `quickstart` drafted a description for all 8 labels and 7 terms in one run, for instance:
 
@@ -440,6 +442,34 @@ Each term's expression ran without error as each reader role, and the roles got 
 - `by` records who wrote a block (`comment`, `llm:<model>`, `human`); nothing reads it to decide anything.
 - `expr` is for agents to adapt into a query. The server never runs it.
 - Limits: 1,000 characters per description, 2,000 per `expr`, 20 synonyms.
+
+### Which model writes the descriptions
+
+None is required. `init` and `quickstart` use the first of these that is set up:
+
+| Set | What writes them |
+| --- | --- |
+| `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL`, plus `ONTOLOGY_LLM_API_KEY` if the server wants one | Any OpenAI-compatible chat completions endpoint: a hosted provider, or one you run yourself with vLLM, Ollama and the like |
+| `ANTHROPIC_API_KEY`, or `ant auth login` | Claude. `ONTOLOGY_LLM_MODEL` picks another Claude model |
+| Neither | No model. Column comments are used, one line says so, and the graph is built |
+
+```bash
+export ONTOLOGY_LLM_ENDPOINT=http://localhost:11434/v1   # Ollama on this machine
+export ONTOLOGY_LLM_MODEL=qwen3:8b
+governed-ontology quickstart --dsn postgresql://... --schema public --graph mygraph
+```
+
+- The options `--llm-endpoint`, `--llm-model` and `--llm-api-key` do the same. Prefer the variable for the key: other users of a machine can see command lines.
+- The endpoint gets what Claude would get: names, types, keys and comments, and example values only with `--llm-samples`. A server that does not know `response_format` is asked again with the JSON schema in the prompt only. Redirects are not followed, so the key goes only to the address you gave.
+- Read what it wrote before others rely on it, small models above all: in a try with a 3B model the label descriptions were right, and the one business term it drafted multiplied a date by a fee.
+- A configured model that fails stops the command, and nothing is written. `--no-llm-describe` skips the drafts, comments too.
+
+**Or let your own agent write them.** Start the graph's MCP server with `--allow-propose` and ask, in Claude Code for instance: "fill in the descriptions for mygraph". The agent calls `missing_descriptions`, reads a few rows, and sends its text with `propose_descriptions`. The server also offers this as a prompt, `fill_in_descriptions`.
+
+- It can only propose. The text becomes a new version in review; readers see it after an approver runs `ontology approve` and the owner runs `apply`. Whoever proposed cannot approve.
+- It works as the agent's role: only labels that role may read are listed and accepted, only empty slots are filled, and nothing else in the spec changes. The role does not get to read the spec. Text that names a label its readers may not see is refused.
+- `ontology show --graph mygraph --version 2` prints the proposed version, and `-o mygraph.yaml` brings your file up to date with it.
+- After an upgrade, run `ontology install` once more to add the database function this uses.
 
 **Who sees what.** Meaning is part of the label, so a role gets a label's description only when it can read the label. A term is listed only to roles that can read every label in its `labels`. Both are filtered by functions in the database, as label shapes are. A term whose key or text names a label it does not list would show that name to roles that cannot read it, so the spec refuses it: add the label to `labels`. A label's meaning may name only the label itself and, for an edge, its two ends; `--llm-describe` leaves a drafted sentence out when it names any other label. Label names match in their exact case, table names in any case. `diff` marks a term whose `labels` shrink as widening access, because more roles will see it; renaming one of its labels or reordering them is not a change.
 
@@ -696,7 +726,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `grants SPEC` | Compare a spec's readers with the source grants. Exit code 1 on drift |
 | `diff OLD NEW` | Changes between two specs. Added readers, dropped row ACLs and new trusted roles are flagged `[ACCESS WIDENED]` |
 | `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges, `--store memgraph` for the Memgraph ones |
-| `ontology install`, `propose`, `approve`, `status` | Versioned, approved ontology changes |
+| `ontology install`, `propose`, `approve`, `status`, `show` | Versioned, approved ontology changes. `show` prints a version's spec, `-o FILE` writes it |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
 | `load` | Load the source as a new point-in-time version. Every run is recorded, failed ones too |
 | `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
@@ -1022,11 +1052,13 @@ Claude Desktop (`claude_desktop_config.json`):
 | `changes` | Vertices and edges added, removed and changed between two instants, as this role sees them |
 | `spec` | A spec version as YAML, the applied one by default |
 | `diff` | Changes between two spec versions, with `[ACCESS WIDENED]` flags |
+| `missing_descriptions` | Labels this role can read that have no description yet, and their properties without one |
+| `propose_descriptions` | Propose text for those empty slots as a new version for review. Only with `--allow-propose` |
 | `propose` | Submit a spec for review. Only with `--allow-propose` |
 
 - Give the agent its own login role, as you would a person. A superuser DSN would let it see everything.
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
-- Agent skills: copy `skills/governed-ontology-query` (querying over MCP and reading denied or empty results) and `skills/governed-ontology-build` (draft, review, approval, apply, load, audit and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
+- Agent skills: copy `skills/governed-ontology-query` (querying over MCP and reading denied or empty results), `skills/governed-ontology-describe` (filling in missing descriptions) and `skills/governed-ontology-build` (draft, review, approval, apply, load, audit and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
 - If the database does not answer within 5 seconds at startup, the stdio server starts anyway and lists the tools of every store (`query`, `sql`, `neighbors`, `paths`), so a client or a registry can still see them. Each call then connects again and, while the database is still unreachable, fails with `cannot connect to the database` and what to check; nothing runs without the database. `--http` still refuses to start without it, as it checks the login first.
 

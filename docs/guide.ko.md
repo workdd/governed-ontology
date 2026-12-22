@@ -12,7 +12,7 @@
 
 ```bash
 pip install governed-ontology
-ant auth login                                  # 또는 ANTHROPIC_API_KEY. init 이 Claude 를 호출합니다
+ant auth login                                  # 또는 ANTHROPIC_API_KEY. --llm-naming 과 설명 초안에 씁니다. 다른 모델도 됩니다
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 관계형 원본, 읽기 전용 (MariaDB 는 mysql://...)
 export ONTOLOGY_DSN=postgresql://...          # 그래프를 둘 PostgreSQL (AGE 가 있어도, 없어도 됨)
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 스키마와 권한으로 초안 생성
@@ -42,7 +42,7 @@ governed-ontology audit --graph shopgraph                                       
 | **모든 Cypher 경로에서 지켜지는 권한** | 생성된 행 수준 보안이 라벨 있는 매치와 없는 매치, 엣지와 양 끝 노드를 모두 막고, RLS 를 무시하는 AGE 함수는 실행을 거부합니다. 원본 컬럼 값으로 행마다 볼 수 있는 역할을 정할 수 있습니다. 인덱스를 만들면 고객 2,000명, 주문 10,000건에서 읽기 역할의 고객 한 명 조회가 5 ms 입니다([한계](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
 | **어느 시점이든 조회** | 적재할 때마다 바뀐 버텍스와 엣지를 새 버전으로 남깁니다. 라벨에 `updated_at` 같은 원본 변경 시각 컬럼을 지정하면 버전이 그 시각에 시작합니다. `governed_ontology.as_of` 설정 하나로 모든 쿼리가 과거 조회가 됩니다. |
 | **승인을 거친 온톨로지 변경** | 새 온톨로지 버전은 제안되고, 다른 사람이 승인해 인증된 뒤에야 적용할 수 있습니다. 클라이언트가 아니라 PostgreSQL 이 강제합니다. |
-| **권한을 따르는 의미** | `init` 이 설명, 동의어, 월매출 같은 업무 용어 초안을 씁니다. 컬럼 주석이 있으면 먼저 쓰고, 나머지는 기본으로 Claude 가 씁니다(`--no-llm-describe` 로 끔). 스펙과 함께 승인되고, DB 가 역할마다 읽을 수 있는 라벨의 설명과, 가리키는 라벨을 모두 읽을 수 있는 용어만 내줍니다. |
+| **권한을 따르는 의미** | `init` 이 설명, 동의어, 월매출 같은 업무 용어 초안을 씁니다. 컬럼 주석이 있으면 먼저 쓰고, 나머지는 설정한 모델(Claude, 또는 로컬을 포함한 OpenAI 호환 엔드포인트)이 씁니다. 모델이 없어도 그래프는 만들어지고, 쓰던 에이전트가 MCP 로 설명을 제안할 수 있습니다. 스펙과 함께 승인되고, DB 가 역할마다 읽을 수 있는 라벨의 설명과, 가리키는 라벨을 모두 읽을 수 있는 용어만 내줍니다. |
 | **유출 감사** | `audit` 가 역할마다 그래프를 조회해 승인된 스펙이 허용하는 범위와 비교하고, 스펙에 없는 권한도 보고합니다. |
 
 ## 그래프 저장소

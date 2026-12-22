@@ -50,13 +50,22 @@ CREATE TABLE IF NOT EXISTS governed_ontology.apply_log (
   PRIMARY KEY (graph, version)
 );
 
+-- true for a version propose_meaning wrote: its proposer gave descriptions, not the spec, and may not read it
+ALTER TABLE governed_ontology.ontology_version ADD COLUMN IF NOT EXISTS meaning_only boolean NOT NULL DEFAULT false;
+
 """
 
 TRIGGERS = r"""
 CREATE OR REPLACE FUNCTION governed_ontology.tg_version_insert() RETURNS trigger
 LANGUAGE plpgsql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
-  NEW.proposed_by := current_user;
+  -- propose_meaning, which runs as the table's owner, names the role it acts for; anyone else is who they are
+  IF NOT coalesce(NEW.meaning_only, false) OR NOT EXISTS (
+      SELECT 1 FROM pg_roles r, pg_class c
+      WHERE r.rolname = current_user AND c.oid = TG_RELID AND (r.oid = c.relowner OR r.rolsuper)) THEN
+    NEW.meaning_only := false;
+    NEW.proposed_by := current_user;
+  END IF;
   NEW.proposed_at := now();
   NEW.status := 'review';
   NEW.certified_at := NULL;
@@ -205,7 +214,7 @@ DROP POLICY IF EXISTS version_insert ON governed_ontology.ontology_version;
 CREATE POLICY version_insert ON governed_ontology.ontology_version FOR INSERT WITH CHECK (true);
 DROP POLICY IF EXISTS version_read ON governed_ontology.ontology_version;
 CREATE POLICY version_read ON governed_ontology.ontology_version FOR SELECT
-  USING (proposed_by = current_user OR governed_ontology.may_approve(graph, version, current_user)
+  USING ((proposed_by = current_user AND NOT meaning_only) OR governed_ontology.may_approve(graph, version, current_user)
          OR governed_ontology.has_voted(graph, version, current_user));
 DROP POLICY IF EXISTS approval_insert ON governed_ontology.ontology_approval;
 CREATE POLICY approval_insert ON governed_ontology.ontology_approval FOR INSERT WITH CHECK (true);
@@ -311,6 +320,63 @@ CREATE OR REPLACE FUNCTION governed_ontology.definitions(g text) RETURNS jsonb
 LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
   SELECT governed_ontology.definitions_for(g, current_user)
 $f$;
+
+-- Propose descriptions for labels who may read, as the next version of the newest certified spec. A reader cannot
+-- read the spec, so the merge happens here: only empty slots of labels it reads are filled, nothing else changes,
+-- and the version waits for an approver like any other. m maps a label to {description, synonyms, properties}.
+CREATE OR REPLACE FUNCTION governed_ontology.propose_meaning_for(g text, m jsonb, who name) RETURNS int
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
+DECLARE s jsonb; v int; l record; src jsonb; was jsonb; made jsonb; words text; other text; bad text; wrote boolean := false;
+BEGIN
+  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+    RAISE EXCEPTION 'session cannot act as %', who;
+  END IF;
+  SELECT spec INTO s FROM governed_ontology.governing(g);
+  IF s IS NULL THEN RAISE EXCEPTION '% has no approved version', g; END IF;
+  FOR l IN SELECT key, value FROM jsonb_each(m) LOOP
+    src := s->'labels'->l.key;
+    IF src IS NULL OR NOT governed_ontology.reads_label(g, s, l.key, who) THEN
+      RAISE EXCEPTION 'no label % that this role may read', l.key;
+    END IF;
+    SELECT string_agg(p, ', ') INTO bad FROM jsonb_object_keys(coalesce(l.value->'properties', '{}')) p
+      WHERE NOT coalesce(src->'properties', '[]') ? p;
+    IF bad IS NOT NULL THEN RAISE EXCEPTION 'label % has no property %', l.key, bad; END IF;
+    was := coalesce(src->'meaning', '{}');
+    made := jsonb_strip_nulls(jsonb_build_object(
+      'description', coalesce(nullif(was->>'description', ''), nullif(l.value->>'description', '')),
+      'synonyms', CASE WHEN jsonb_array_length(coalesce(was->'synonyms', '[]')) > 0 THEN was->'synonyms'
+                       ELSE nullif(coalesce(l.value->'synonyms', '[]'), '[]') END,
+      'properties', nullif(coalesce(l.value->'properties', '{}') || coalesce(was->'properties', '{}'), '{}')));
+    IF made = was - 'by' THEN CONTINUE; END IF;
+    -- every reader of the label gets this text, so it may not name another label or its table
+    SELECT string_agg(x, E'\n') INTO words FROM (
+      SELECT l.value->>'description' UNION ALL SELECT jsonb_array_elements_text(coalesce(l.value->'synonyms', '[]'))
+      UNION ALL SELECT value FROM jsonb_each_text(coalesce(l.value->'properties', '{}'))) t(x);
+    SELECT string_agg(o.key, ', ') INTO other FROM jsonb_each(s->'labels') o
+      WHERE o.key <> l.key AND o.key IS DISTINCT FROM src->'source'->>'from' AND o.key IS DISTINCT FROM src->'source'->>'to'
+        AND (words ~ ('(?<![A-Za-z0-9_])' || o.key || '(?![A-Za-z0-9_])')
+             OR (words ~* ('(?<![A-Za-z0-9_])' || regexp_replace(o.value->'source'->>'table', '([^A-Za-z0-9_])', '\\\1', 'g')
+                           || '(?![A-Za-z0-9_])')
+                 AND (NOT o.value->'source' ? 'from' OR NOT EXISTS (
+                   SELECT 1 FROM jsonb_each(s->'labels') x WHERE NOT x.value->'source' ? 'from'
+                     AND x.value->'source'->>'table' = o.value->'source'->>'table'))));
+    IF other IS NOT NULL THEN
+      RAISE EXCEPTION 'the text for % names another label or its table (%): say it another way', l.key, other;
+    END IF;
+    s := jsonb_set(s, ARRAY['labels', l.key, 'meaning'],
+                   made || jsonb_build_object('by', concat_ws('+', nullif(was->>'by', ''), 'agent:' || who)));
+    wrote := true;
+  END LOOP;
+  IF NOT wrote THEN RAISE EXCEPTION 'nothing to propose: these slots already have text'; END IF;
+  v := governed_ontology.max_version(g) + 1;
+  s := jsonb_set(s, '{version}', to_jsonb(v));
+  INSERT INTO governed_ontology.ontology_version (graph, version, spec, proposed_by, meaning_only) VALUES (g, v, s, who, true);
+  RETURN v;
+END $f$;
+CREATE OR REPLACE FUNCTION governed_ontology.propose_meaning(g text, m jsonb) RETURNS int
+LANGUAGE sql SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT governed_ontology.propose_meaning_for(g, m, current_user)
+$f$;
 """
 
 
@@ -409,6 +475,25 @@ def definitions(conn: psycopg.Connection, graph: str) -> dict[str, dict]:
         raise GovernanceError("governance tables are older than rules and metrics: "
                               "run `governed-ontology ontology install` again") from e
     return row[0] or {"rules": {}, "metrics": {}}
+
+
+def propose_meaning(conn: psycopg.Connection, graph: str, meaning: dict[str, dict]) -> int:
+    """Propose descriptions for labels the current role may read; the number of the version awaiting approval."""
+    try:
+        return conn.execute("SELECT governed_ontology.propose_meaning(%s, %s::jsonb)",
+                            (graph, json.dumps(meaning))).fetchone()[0]
+    except psycopg.errors.UndefinedFunction as e:
+        raise GovernanceError("governance tables are older than description proposals: "
+                              "run `governed-ontology ontology install` again") from e
+    except psycopg.errors.RaiseException as e:
+        raise GovernanceError(e.diag.message_primary) from e
+
+
+def awaiting(conn: psycopg.Connection, graph: str) -> int | None:
+    """The newest version, when it still waits for approval. Whoever may read the graph may know that much."""
+    row = conn.execute("SELECT v, (SELECT status FROM governed_ontology.version_state(%s, v)) "
+                       "FROM governed_ontology.max_version(%s) v", (graph, graph)).fetchone()
+    return row[0] if row[1] == "review" else None
 
 
 def readable_spec(conn: psycopg.Connection, graph: str) -> Spec:

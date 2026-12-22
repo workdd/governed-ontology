@@ -17,11 +17,13 @@
 
 ```bash
 pip install governed-ontology
-export ANTHROPIC_API_KEY=...   # Claude drafts the descriptions; no key: add --no-llm-describe below
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
 # quickstart prints the next line filled in
-claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph
+claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
+# then, in Claude Code, ask: fill in the descriptions for mygraph
 ```
+
+No API key is needed: your own agent proposes the descriptions, and you approve them. To have a model write them during `quickstart` instead, set `ANTHROPIC_API_KEY`, or `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL` for any OpenAI-compatible endpoint, including one you run locally ([details](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)).
 
 Plain PostgreSQL is enough, with no extension to install. The login must be able to create a role (or pass `--approver`), and the roles that hold `SELECT` on your tables become the graph's readers.
 
@@ -61,7 +63,7 @@ On 70 public [BIRD](https://bird-bench.github.io/) databases with their foreign 
 | [Guide](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | Walkthrough, stores and sources, the ontology spec, relation inference, commands, dashboard, MCP, REST, deployment |
 | [Access control and versioning](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | Every Cypher path that plain RLS leaves open, how access is taken away, governance rules, architecture, limits |
 | [Demos](https://github.com/workdd/governed-ontology/tree/main/demos) | The shop on each store, and chunks that follow their document's access |
-| [Agent skills](https://github.com/workdd/governed-ontology/tree/main/skills) | `governed-ontology-build` and `governed-ontology-query` for Claude Code |
+| [Agent skills](https://github.com/workdd/governed-ontology/tree/main/skills) | `governed-ontology-build`, `governed-ontology-describe` and `governed-ontology-query` for Claude Code |
 | [Benchmark](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | How the BIRD comparison is run and scored |
 | [Design notes](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | In Korean |
 

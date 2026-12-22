@@ -29,7 +29,10 @@ using an option you have not seen here.
      have no foreign key; every candidate must pass a value inclusion check.
    - `--valid-from-column updated_at` starts each row's versions at that column instead of the load time.
    - It drafts what labels and properties mean and business terms on them by default, from column
-     comments first, so it needs Claude credentials (`--no-llm-describe` skips it). Reviewed text is kept on re-drafts; only empty slots are filled.
+     comments first, when a model is configured: `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL` for any
+     OpenAI-compatible endpoint, or `ANTHROPIC_API_KEY`. Without one the texts stay empty; the
+     `governed-ontology-describe` skill fills them in later through a proposal. `--no-llm-describe` skips it.
+     Reviewed text is kept on re-drafts; only empty slots are filled.
    - Read every warning it prints. A role that can read only some columns is not mapped: RLS hides
      rows, not properties.
 2. **Review with the user.** Show the draft. Decide with them: label names, edge directions,
