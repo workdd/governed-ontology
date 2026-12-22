@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.1 (2026-12-22)
 
 Fixes for what a first-time user ran into (#223).
 
