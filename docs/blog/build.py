@@ -8,6 +8,9 @@ A post starts with front matter holding `title:` and `date:` (YYYY-MM-DD), then 
 
 The comparison pages docs/comparison-*.md (no front matter) become site/<name>.html, with a link
 to the Auto Ontology comparison in every page's header and in the dashboard's navigation.
+
+The dashboard copy opens with the README's one-line introduction, "Quick start" and "Pick by goal" sections, so the site's
+first screen and the README stay the same text.
 """
 
 from __future__ import annotations
@@ -23,6 +26,18 @@ HERE = Path(__file__).resolve().parent
 NAV_ANCHOR = '<a href="#query">Query</a>'
 NAV_LINK = '<a href="blog/">Blog</a>'
 COMPARE_LINK = '<a href="comparison-auto-ontology.html">vs Auto Ontology</a>'
+SITE = "https://workdd.github.io/governed-ontology/"
+START_LINK = '<a href="#start">Get started</a>'
+OVERVIEW_ANCHOR = '<a href="#overview">Overview</a>'
+START_SECTIONS = ("## Quick start", "## Pick by goal")
+START = """<section id="start">
+<style>
+  #start pre {{ background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }}
+  #start h2:not(:first-of-type) {{ margin-top: 24px; }}
+</style>
+{body}
+</section>
+"""
 # links from one comparison page to another stay on the site
 DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
 
@@ -52,6 +67,7 @@ PAGE = """<!doctype html>
   th, td {{ border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }}
   th {{ background: var(--panel); }}
   li {{ margin: 4px 0; }}
+  img {{ max-width: 100%; height: auto; }}
 </style>
 </head>
 <body>
@@ -94,13 +110,27 @@ def build_docs(site: Path, docs_dir: Path = HERE.parent) -> list[str]:
         if not title:
             raise ValueError(f"{path.name}: a page starts with a # title")
         body_html = DOC_LINK.sub(r'href="\1.html"', render(text))
-        lang = "ko" if path.stem.endswith(".ko") else "en"
+        lang = next((code for code in ("ko", "zh-CN") if path.stem.endswith(f".{code}")), "en")
         site.mkdir(parents=True, exist_ok=True)
         (site / f"{path.stem}.html").write_text(
             PAGE.format(title=html.escape(title.group(1)), root="", body=body_html, lang=lang), encoding="utf-8"
         )
         written.append(f"{path.stem}.html")
     return written
+
+
+def start_section(readme: Path = HERE.parents[1] / "README.md") -> str:
+    """The README's first steps and its table of goals, as a section for the dashboard copy."""
+    text = readme.read_text(encoding="utf-8")
+    intro = re.search(r"^\*\*.+\n(?=\n## Quick start\n)", text, re.M)
+    parts = [intro.group(0)] if intro else []
+    for heading in START_SECTIONS:
+        found = re.search(rf"^{re.escape(heading)}\n.*?(?=^## |^<p |^\*\*Status|\Z)", text, re.M | re.S)
+        if not found:
+            raise ValueError(f"{readme.name} has no {heading!r} section for the site's first screen")
+        parts.append(found.group(0))
+    body = render("\n".join(parts)).replace(f'href="{SITE}"', 'href="#scenarios"')  # already on the demo
+    return START.format(body=body)
 
 
 def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> list[str]:
@@ -136,6 +166,10 @@ def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> l
             if NAV_ANCHOR not in page:
                 raise ValueError("site/index.html has no Query link in its navigation to put the Blog link after")
             page = page.replace(NAV_ANCHOR, NAV_ANCHOR + "\n  " + NAV_LINK + "\n  " + COMPARE_LINK, 1)
+            if OVERVIEW_ANCHOR not in page or "<main>" not in page:
+                raise ValueError("site/index.html has no Overview link or <main> to put the first steps before")
+            page = page.replace(OVERVIEW_ANCHOR, START_LINK + "\n  " + OVERVIEW_ANCHOR, 1)
+            page = page.replace("<main>", "<main>\n" + start_section(), 1)
             index.write_text(page, encoding="utf-8")
             written.append("index.html")
     return written

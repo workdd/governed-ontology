@@ -51,7 +51,9 @@ def test_comparison_pages_render_with_their_language_and_links_between_them(tmp_
         page = (tmp_path / f"{md.stem}.html").read_text(encoding="utf-8")
         assert f"{md.stem}.html" in written
         assert page.startswith("<!doctype html>") and '<meta charset="utf-8">' in page
-        assert f'<html lang="{"ko" if md.stem.endswith(".ko") else "en"}">' in page
+        lang = md.stem.partition(".")[2] or "en"  # comparison-auto-ontology.ko -> ko
+        assert f'<html lang="{lang}">' in page
+        assert "&lt;p" not in page and "&lt;img" not in page  # raw HTML would show as text
         assert "<h1>" in page and "<table>" in page
         assert "blob/main/docs/comparison-" not in page  # the language switch stays on the site
     post = (tmp_path / "blog" / "age-rls-leaks" / "index.html").read_text(encoding="utf-8")
@@ -64,3 +66,23 @@ def test_the_dashboard_copy_gets_a_comparison_link_once(tmp_path):
     blog.build(tmp_path)
     blog.build(tmp_path)
     assert (tmp_path / "index.html").read_text(encoding="utf-8").count(blog.COMPARE_LINK) == 1
+
+
+def test_the_dashboard_copy_opens_with_the_readme_first_steps_once(tmp_path):
+    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
+    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
+    blog.build(tmp_path)
+    blog.build(tmp_path)
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert page.count('<section id="start">') == 1 and page.count(blog.START_LINK) == 1
+    start = page[page.index('<section id="start">'):page.index('<section id="overview">')]
+    assert "governed-ontology quickstart --dsn" in start and "claude mcp add" in start
+    assert "<h2>Pick by goal</h2>" in start and "<table>" in start
+    assert "<strong>Connect AI agents" in start and 'href="#scenarios"' in start
+    assert "Status" not in start and "&lt;p" not in start  # only the two sections
+
+
+def test_a_readme_without_the_first_steps_is_refused(tmp_path):
+    (tmp_path / "README.md").write_text("# no sections\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Quick start"):
+        blog.start_section(tmp_path / "README.md")

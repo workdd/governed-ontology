@@ -1,6 +1,6 @@
 # governed-ontology and NVIDIA Auto Ontology
 
-**English** | [한국어](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md)
+**English** | [한국어](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md) | [简体中文](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)
 
 | | Version compared | Source |
 | --- | --- | --- |
@@ -27,6 +27,8 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 | **Access control** | PostgreSQL row-level security per label and per row (`row_acl`), readers taken from source grants, generated policies for unlabeled matches and edges, an `audit` that queries as each role | Application roles `admin` and `viewer` ([access.json](https://github.com/NVIDIA/auto-ontology/blob/f6a21107b6da9522f470114262e692e54c0c796a/frontend/auth/access.json)), SSO, API tokens, and per-connection schema and table allow and deny lists. We found no per-user row filtering of source data in the docs (**unverified** in code) |
 | **Point-in-time queries** | `as_of` (valid time) and `known_at` (load time) on AGE and plain PostgreSQL; not on Neo4j | Not documented |
 | **Agents (MCP)** | MCP server that logs in as one database user (or one role per bearer token); read-only Cypher or SQL, `as_of`, terms and metrics; also a REST API | Read-only MCP server over the public API: term lookup, `check_answerable`, `ask_question` (answer, SQL and rows); REST API; web chat |
+| **Terms and descriptions** | Drafted from column comments and an LLM by `init`; approved with the spec; shown per role by the database | Drafted by models from schemas, metadata and query history; certified by experts ([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
+| **Runs as** | One Python package against your database; a container image and a Helm chart for the REST API and scheduled loads | Web app, backend, ingestion and MCP services ([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
 | **License** | Apache-2.0 | Apache-2.0 |
 | **External LLM** | Optional. Drafting meaning and terms uses Claude by default (Anthropic SDK or the local `claude` CLI); `--no-llm-describe` and `--naming FILE` run without any. Only schema goes out unless `--llm-samples` is set | Required for compilation and for answering. Four model roles; NVIDIA endpoints by default, or any OpenAI-compatible endpoint, including self-hosted NIM |
 | **Maturity** | Alpha. One contributor. Container image, Helm chart, read-only dashboard. Tested in CI on PostgreSQL 16 with AGE 1.6.0 and PostgreSQL 17 | Releases up to v1.4.0, Helm chart, SSO, web UI. 41 contributors on GitHub as of 2026-12-21 |
@@ -77,6 +79,31 @@ They do different amounts of the job. **Auto Ontology generates** a semantic lay
 | Relation discovery on a private MariaDB dataset | governed-ontology 0.13.0, 0.15.0 and 0.16.0, run for this page on 2026-12-22; Auto Ontology runs from 2026-11, reused | Private datasets, below |
 
 The BIRD numbers come from public data. The private numbers are aggregates only; we cannot publish the data, so they cannot be reproduced from this repository. We did not run a new head-to-head on the `demos/shop` data for this page: the BIRD bench already compares both on public data, and shop's relations are all declared.
+
+### Relation discovery on BIRD
+
+Both tools find relations that a schema does not declare, so that is where we measured them: 70 public [BIRD](https://bird-bench.github.io/) databases (10 dev, 60 train) with their foreign keys removed and used as the answer key (637 column pairs), the same Claude model behind every LLM call.
+
+![637 declared keys in 70 BIRD databases: governed-ontology found 418, Auto Ontology 303; LLM calls 70 against 2,770](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg)
+
+- Of the 637 declared keys, governed-ontology found 418 (66%) and Auto Ontology 303 (48%). Both found 249, governed-ontology alone 169, Auto Ontology alone 54, and both missed 165.
+- Precision: 93% against 89% (31 and 37 wrong edges). Some wrong edges are real references that BIRD does not declare, such as `tags.wikipostid -> posts.id`.
+- LLM calls: 70 against 2,770; 12 minutes against 152. Auto Ontology's calls also write terms, metrics and descriptions; governed-ontology writes those with `--llm-describe`, on by default since 0.6.0; this comparison ran without it.
+
+![Recall per database: governed-ontology higher on 31, equal on 30, Auto Ontology higher on 9](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg)
+
+- Per database, governed-ontology found more of the keys in 31, Auto Ontology in 9, and they tied in 30.
+- Where governed-ontology falls behind, the key points at a column that is not a primary or unique key (it links only to those), is composite, or is named after its own table, such as `c_nationkey -> n_nationkey`. Cases and every database: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
+
+The same comparison as a graph, on codebase_community (every database: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)):
+
+![codebase_community table graph, each key coloured by which tool found it](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg)
+
+- Both tools found the keys into `users`. Auto Ontology missed four keys into `posts`, among them the self-reference `posts.parentid`; governed-ontology found all 13.
+- Other arms, on the 10 dev databases: `--llm-propose` (one call per table, 68) finds one more key; adding the LLM judge (`--llm`) found the same keys with 367 more calls ([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
+- Measured after [#38](https://github.com/workdd/governed-ontology/issues/38), with no naming rule in the code. The dev results for Auto Ontology are the earlier run; the train databases ran with the same Auto Ontology commit. Read the recall as optimistic: BIRD's column names are cleaner than most legacy schemas. The naming step was designed after earlier runs on the 10 dev databases; the 60 train databases were not used before this run.
+
+Method, caveats and the commands to reproduce: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md).
 
 ## Private datasets
 
