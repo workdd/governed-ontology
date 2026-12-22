@@ -42,6 +42,9 @@ _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # A statement that calls set_config('role', ...) would run the rest of itself as another role the
 # login may switch to; U& escapes could spell the name without these letters.
 _ROLE_SWITCH = re.compile(r"set_config|u&", re.IGNORECASE)
+# Functions that answer for a role given by name. The database checks who asks; one whose functions are older than
+# 0.18.1 checks the login, which on a shared server may act as every caller.
+_ASKS_FOR = re.compile(r"(label_shapes|terms|definitions|timeline|thinned|tag|propose_meaning)_for\b|blocked_then", re.IGNORECASE)
 _TOKEN_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s+([0-9a-f]{64})$")
 
 
@@ -108,6 +111,12 @@ def check_http_login(conn: psycopg.Connection, roles: list[str]) -> None:
             raise ValueError(f"login {user} cannot switch to role {r}: GRANT {r} TO {user}")
         if row[0]:
             raise ValueError(f"role {r} is a superuser or has BYPASSRLS; tokens must name reader roles")
+        if not conn.execute("SELECT has_database_privilege(%s, current_database(), 'TEMPORARY')", (r,)).fetchone()[0]:
+            raise ValueError(f"role {r} may not make temporary objects, which keep a caller's query in its role: "
+                             f"GRANT TEMPORARY ON DATABASE {conn.info.dbname} TO {r}")
+    if conn.execute("SELECT pg_is_in_recovery()").fetchone()[0]:
+        raise ValueError("the database is a read-only replica, where a caller's query cannot be kept in its role: "
+                         "give the primary's address")
 
 MAX_ROWS = 1000
 
@@ -183,9 +192,17 @@ class Tools:
                 conn.execute(f"SET ROLE {qi(role)}")
             yield conn
 
+    def _backend(self, conn: psycopg.Connection):
+        """The graph's backend; on a shared server, one that runs a caller's text where the role cannot change."""
+        b = backend.for_connection(conn, self.graph)
+        b.sealed = self.role_of is not None
+        return b
+
     def _refuse_role_switch(self, text: str) -> None:
         if self.role_of is not None and _ROLE_SWITCH.search(text):
             raise ToolError("set_config and U& escapes are refused on a shared server: they could switch role")
+        if self.role_of is not None and _ASKS_FOR.search(text):
+            raise ToolError("functions that answer for a named role are refused on a shared server")
 
     def store(self, connect_timeout: int | None = None) -> str:
         """The store the graph lives in: age (Cypher), postgres (SQL), neo4j or memgraph. Unreachable without a database."""
@@ -238,7 +255,7 @@ class Tools:
                 raise ToolError(str(e)) from e
 
     def _postgres(self, conn: psycopg.Connection) -> backend.PostgresBackend:
-        b = backend.for_connection(conn, self.graph)
+        b = self._backend(conn)
         if not isinstance(b, backend.PostgresBackend):
             raise ToolError(f"graph {self.graph} is in the {b.name} store: use query with Cypher")
         return b
@@ -388,7 +405,7 @@ class Tools:
         with self._connect() as conn:
             as_of, warning = self._times(conn, as_of, known_at, role)
             try:
-                rows = backend.for_connection(conn, self.graph).query(cypher, columns, graph=self.graph, role=role,
+                rows = self._backend(conn).query(cypher, columns, graph=self.graph, role=role,
                                                           as_of=as_of, known_at=known_at)
             except backend.PermissionDenied as e:
                 raise ToolError(f"permission denied: {e}") from e
