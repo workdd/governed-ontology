@@ -846,7 +846,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: load
-              image: ghcr.io/workdd/governed-ontology:0.19.1
+              image: ghcr.io/workdd/governed-ontology:0.20.0
               args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
               envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
 ```
@@ -1174,7 +1174,7 @@ A permission error is 403, a refused or malformed request 400, a missing or wron
 The image holds the CLI, the REST API and the MCP server; releases push it to `ghcr.io/workdd/governed-ontology`, and `docker build -t governed-ontology .` builds it from a checkout. It runs as a non-root user.
 
 ```bash
-docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.19.1 status --graph shopgraph
+docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.20.0 status --graph shopgraph
 ```
 
 `charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL, and a Neo4j or Memgraph if the graph is there, that run elsewhere:

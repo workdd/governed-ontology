@@ -5,6 +5,7 @@
 - **Access is a drawing** (#226): roles on the left, labels on the right, a line for each membership and each grant, dashed with its rule where a row rule applies. Pick a role to follow its lines; a label it has no grant on gets a lock. Click a line for the rows it gives and the audit result. It follows the timeline: a past instant shows the access of then and of now combined. The table of row counts, the audit of all roles and the rules are below it.
 - **Loads shows what each load changed** (#226): added, changed and removed rows per label, counted as the picked role sees them, with failed runs marked and linked to their error. Click a load to see it on the graph, and a node for its old and new values. A label the role cannot read shows no count.
 - **Fixes**: for a login that no row policy applies to, the first bar of the timeline counted old versions too. In a static copy, Access showed today's row counts at a past instant.
+- The READMEs and the first page say what access per role and scheduled loads prevent and save, with the measurements behind it.
 - Nothing to do after upgrading: no change to the database, the spec or the token file.
 
 ## 0.19.1 (2026-12-22)
