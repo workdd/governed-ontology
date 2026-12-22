@@ -30,7 +30,7 @@
 | **용어와 설명** | `init` 이 컬럼 주석과 LLM 으로 초안 작성, 스펙과 함께 승인, DB 가 역할별로 걸러 제공 | 스키마, 메타데이터, 쿼리 이력에서 모델이 초안 작성, 전문가가 인증([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
 | **실행 형태** | 데이터베이스에 붙는 Python 패키지 하나. REST API 와 정기 적재용 컨테이너 이미지와 Helm 차트 | 웹 앱, 백엔드, 수집, MCP 서비스([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
 | **라이선스** | Apache-2.0 | Apache-2.0 |
-| **외부 LLM 의존** | 선택. 의미와 용어 초안은 기본으로 Claude(Anthropic SDK 나 로컬 `claude` CLI). `--no-llm-describe`, `--naming FILE` 이면 LLM 없이 동작. `--llm-samples` 를 주지 않으면 스키마만 나감 | compile 과 답변에 필수. 모델 역할 4개. 기본은 NVIDIA 엔드포인트, 자체 호스팅 NIM 을 포함한 OpenAI 호환 엔드포인트도 가능 |
+| **외부 LLM 의존** | 선택. 의미와 용어 초안은 지정한 OpenAI 호환 엔드포인트나 Claude(Anthropic SDK)로 만든다. 둘 다 없거나 `--no-llm-describe`, `--naming FILE` 이면 LLM 없이 동작. `--llm-samples` 를 주지 않으면 스키마만 나감 | compile 과 답변에 필수. 모델 역할 4개. 기본은 NVIDIA 엔드포인트, 자체 호스팅 NIM 을 포함한 OpenAI 호환 엔드포인트도 가능 |
 | **운영 성숙도** | 알파. 기여자 1명. 컨테이너 이미지, Helm 차트, 읽기 전용 대시보드. CI 에서 PostgreSQL 16 + AGE 1.6.0, PostgreSQL 17 로 검증 | v1.4.0 까지 릴리스, Helm 차트, SSO, 웹 UI. 2026-12-21 기준 GitHub 기여자 41명 |
 
 ## governed-ontology 가 나은 점

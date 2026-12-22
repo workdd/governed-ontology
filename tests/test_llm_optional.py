@@ -106,10 +106,10 @@ def test_a_failing_endpoint_says_what_happened_and_never_shows_the_key(endpoint)
 
 
 def test_the_endpoint_comes_before_claude_and_no_key_means_no_llm(monkeypatch, no_llm):
-    assert pick_client("sdk") is None
+    assert pick_client() is None
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    assert type(pick_client("sdk")).__name__ == "Anthropic"
-    assert isinstance(pick_client("sdk", "http://localhost:1/v1", None, "m"), OpenAIClient)
+    assert type(pick_client()).__name__ == "Anthropic"
+    assert isinstance(pick_client("http://localhost:1/v1", None, "m"), OpenAIClient)
 
 
 @pytest.mark.integration

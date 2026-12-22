@@ -41,9 +41,9 @@ On the 10 dev databases all four arms ran. Precision, recall and F1 per arm: [re
 | governed: `--llm-propose` | 0.89 | 0.93 | 68 |
 | NVIDIA Auto Ontology | 0.74 | 0.89 | 388 |
 
-### The package's own calls, through Claude Code
+### The package's own calls
 
-The arms above sent the prompts through a local proxy. `naming-cc` and `judge-cc` run the same arms through the package's `ClaudeNamer` and `ClaudeJudge` with `--llm-backend claude-code`, on the 10 dev databases that are loaded.
+The arms above sent the prompts through a local proxy. `naming-cc` and `judge-cc` ran the same arms through the package's `ClaudeNamer` and `ClaudeJudge`, on the 10 dev databases that are loaded. They used `--llm-backend claude-code`, which 0.19.0 removed, so these two arms can no longer be run; the figures stay as measured.
 
 | Arm | Relations found | Same as the proxy run | LLM calls | Failed calls |
 | --- | --- | --- | --- | --- |

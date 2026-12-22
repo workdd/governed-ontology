@@ -267,14 +267,9 @@ It never widens access. A label keeps only the readers that still have SELECT on
 
 Start with `--llm-naming`. Add `--llm-propose` when the schema has references that patterns cannot describe, such as composite code tables. `--llm` is rarely worth it: on the BIRD benchmark it found no key that `--llm-naming` missed, with 367 LLM calls against 10. With `--llm-propose`, `--llm` does nothing: proposal mode makes no value-only candidates, so the judge is never called.
 
-**Experimental.** The three LLM options are new. Their prompts were measured on BIRD through the `claude` CLI ([benchmark](../bench/README.md)), but the Anthropic SDK calls that `init` makes are tested only with a stub client, not against the live API. Review every inferred relation before you approve a spec; a refusal, an API error or an unreadable answer adds nothing.
+**Experimental.** The three LLM options are new. Their prompts were measured on BIRD ([benchmark](../bench/README.md)), but the Anthropic SDK calls that `init` makes are tested only with a stub client, not against the live API. Review every inferred relation before you approve a spec; a refusal, an API error or an unreadable answer adds nothing.
 
 **With another model.** With `ONTOLOGY_LLM_ENDPOINT` set, all of these calls go to that endpoint instead of Claude ([settings](#which-model-writes-the-descriptions)).
-
-**Through Claude Code.** `--llm-backend claude-code` (or `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code`) sends the same prompts and schemas through the local `claude` CLI instead of the SDK. It uses the login Claude Code already has, such as a Claude subscription, so no API key is needed.
-- **What the call sees:** the CLI runs `claude -p` with tools, MCP servers and settings off, in the temp directory. The call sees only the prompt.
-- **Measured:** on the BIRD dev databases, naming through Claude Code found 68 relations against 69 through the proxy, and all 68 are among the proxy's. The judge found the same 69 as the proxy, and all 369 calls succeeded ([benchmark](../bench/README.md)).
-- **Scope:** it is meant for your own local work and evaluation. For anything shared or automated, use the SDK with an API key.
 
 `--infer` alone has no naming and no judge, so it adds nothing. Without a judge, name-less candidates are counted but their values are not read, since nothing could accept them: on sources with many columns or with keys that have no index, that check used to take most of the run.
 
