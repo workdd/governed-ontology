@@ -73,6 +73,8 @@ stateDiagram-v2
 | `_acl` 이 없거나, 현재 역할이 `_acl` 역할의 멤버 | 행 단위 권한 |
 | `_valid_from ≤ as_of < _valid_to` | 유효 시점 ([시점 적재 구조](load-and-time.md) 04절) |
 | `known_at` 이 설정되면 그때까지 적재된 버전. 이때 `known_at` 이후에 닫힌 버전은 `as_of < _valid_to` 를 만족하지 않아도 열린 것으로 봅니다 | 적재 시점 |
+| `_acl_now` 가 없거나, 현재 역할이 `_acl_now` 역할의 멤버 | 과거 버전에 적힌 최신 버전의 행 권한. 그 뒤 회수된 행을 과거에서도 숨김 |
+| 테이블이 `blocked_then()` 목록에 없음 | 그 시점에 라벨 읽기 권한이 없던 역할에게 과거를 숨김 |
 | 엣지 라벨이면: 시작 노드와 끝 노드가 모두 이 역할에게 보임 | 숨은 노드의 id 가 엣지의 `start_id`, `end_id` 로 새지 않게 함 |
 
 ## 부모 테이블
@@ -107,6 +109,7 @@ _ag_label_edge   정책:  has_table_privilege(tableoid, 'SELECT') AND 행 조건
 | --- | --- |
 | `governed_ontology.member_of()` | 현재 역할이 속한 역할 목록. 쿼리마다 한 번만 계산합니다 |
 | `governed_ontology.as_of()`, `known_at()` | 세션 설정에서 시점을 읽습니다 |
+| `governed_ontology.blocked_then(그래프, 역할)` | 물어본 시점에 역할이 읽을 수 없던 라벨 테이블의 목록을 `reader_history` 에서 찾습니다 |
 | `governed_ontology.prop()` | agtype 속성에서 값 하나를 꺼냅니다 |
 
 - 보조 함수는 모두 `search_path` 를 고정합니다. 읽기 역할이 자기 스키마에 `pg_has_role` 같은 이름의 함수를 만들어 가로채지 못하게 하기 위해서입니다.
@@ -121,7 +124,7 @@ flowchart TD
   l -- "있음" --> p{"부모 테이블을 거치는가<br>(라벨 없는 MATCH, 엣지 순회)"}
   p -- "예" --> pp["부모 정책: 그 행의 자식 테이블<br>SELECT 권한 다시 확인"]
   p -- "아니오" --> rc
-  pp --> rc["행 조건: _acl, 유효 시점, 적재 시점"]
+  pp --> rc["행 조건: _acl, 유효 시점, 적재 시점, 그 시점과 현재의 권한"]
   rc --> e{"엣지인가"}
   e -- "예" --> ep["양끝 노드가 모두 보여야 통과"]
   e -- "아니오" --> ok["결과에 포함"]
@@ -157,4 +160,4 @@ flowchart TD
 | 읽기 역할 | 스펙이 허용한 행 | 위 05절 |
 | 모든 역할 | 카탈로그 메타데이터: 대략의 행 수(`pg_class`), 라벨 이름, 정책 내용, 역할 이름 | PostgreSQL 이 모든 역할에 보여 주는 정보입니다. 숨겨야 하면 별도 데이터베이스로 나눕니다 |
 
-`as_of` 와 `known_at` 은 보기 필터이지 보안 경계가 아닙니다. 누구나 바꿀 수 있고, 바꿔도 권한 밖의 행은 보이지 않습니다. 자세한 위협 모델은 [security.md](security.md#threat-model) 에 있습니다.
+`as_of` 와 `known_at` 은 보기 필터이지 보안 경계가 아닙니다. 누구나 바꿀 수 있고, 바꿔도 그 시점과 현재의 권한이 둘 다 허용하는 행만 보입니다. 자세한 위협 모델은 [security.md](security.md#threat-model) 에 있습니다.

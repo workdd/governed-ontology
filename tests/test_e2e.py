@@ -625,7 +625,7 @@ def test_a_parent_moving_changes_the_childs_access_from_then_on(database):
         conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")   # Cyd moves
         stats = loader.load(conn, conn, spec, T2)
         assert stats.created.get("Orders") == 1                  # order 102 gets a new version
-        assert order_ids(conn, "sales_north", BETWEEN) == [100, 102]
+        assert order_ids(conn, "sales_north", BETWEEN) == [100]  # past rows need the access of then and now
         assert order_ids(conn, "sales_north", T2) == [100]
         conn.execute("UPDATE shop.customers SET region = 'west' WHERE id = 1")    # a region no reader holds
         loader.load(conn, conn, spec, T2 + timedelta(days=1))

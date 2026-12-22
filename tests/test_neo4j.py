@@ -716,6 +716,59 @@ def test_enterprise_as_of_and_known_at_read_a_slice_with_the_same_privileges(ent
 
 
 @pytest.mark.integration
+def test_enterprise_the_past_needs_the_access_of_then_and_of_now(enterprise):
+    conn, spec, b = enterprise
+    conn.execute("CREATE ROLE all_regions IN ROLE sales, region_north, region_south")
+    try:
+        _past_access(conn, spec, b)
+    finally:
+        conn.execute("DROP ROLE all_regions")
+
+
+def _past_access(conn, spec, b) -> None:
+    spec.labels["Payments"].readers = ["finance"]
+    b.apply(spec)
+    conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")  # Cyd: north, then south
+    b.load(conn, spec, T2)
+    q, jan, feb = "MATCH (c:Customers) RETURN c.name", "2026-01-15", "2026-02-15"
+    assert _at(b, q, "sales_north", as_of=jan) == ["Ada"]
+    assert _at(b, q, "all_regions", as_of=jan) == ["Ada", "Brook", "Cyd"]
+    spec.labels["Payments"].readers = ["finance", "sales"]
+    b.apply(spec)
+    b.load(conn, spec, T3)  # no row changes: only who reads Payments
+    pay = "MATCH (p:Payments) RETURN p.id"
+    assert _at(b, pay, "sales_north") == [1000, 1001]
+    assert _at(b, pay, "sales_north", as_of=feb) == [] == _at(b, pay, "sales_north", as_of=jan)
+    assert _at(b, pay, "finance", as_of=feb) == [1000, 1001]
+    for day in (jan, feb):
+        results = b.audit(spec, [*READERS, "all_regions"], as_of=datetime.fromisoformat(day).replace(tzinfo=UTC))
+        assert results and not [str(r) for r in results if not r.ok or r.missing]
+    b.snapshot(spec, datetime(2026, 1, 15, tzinfo=UTC), "jancopy")  # both rules hold in a copy
+    copy = neo4j_backend.Neo4jBackend(conn, b.driver, "jancopy")
+    try:
+        def names(role, query):
+            return sorted(db.loads(r[0]) for r in copy.query(query, ["x"], graph="jancopy", role=role))
+        assert names("sales_north", q) == ["Ada"]
+        assert names("all_regions", q) == ["Ada", "Brook", "Cyd"]
+        assert names("sales_north", pay) == [] and names("finance", pay) == [1000, 1001]
+    finally:
+        b._run("DROP DATABASE jancopy IF EXISTS", system=True)
+
+
+def test_a_slice_asks_for_both_row_acl_values():
+    both = neo4j_backend.BOTH
+    assert neo4j_backend._slice_acl({"_acl": "a", "_acl_now": "b"}) == {"_acl": "a" + both + "b"}
+    assert neo4j_backend._slice_acl({"_acl": "", "_acl_now": "b"}) == {"_acl": ""}  # nobody stays nobody
+    assert neo4j_backend._slice_acl({"_acl_now": "b"}) == {"_acl": "b"} == neo4j_backend._slice_acl({"_acl": "b"})
+    cmd = "GRANT MATCH {*} ON GRAPH `g` FOR (n:C) WHERE n._acl IN ['a', 'b', 'it\\'s'] TO `go_g__r`"
+    wide = neo4j_backend._with_both(cmd, {"a" + both + "b", "a" + both + "c", "b" + both + "it's"})
+    assert "'a\\nb'" in wide and "'b\\nit\\'s'" in wide and "c'" not in wide and wide.endswith(" TO `go_g__r`")
+    one = "GRANT MATCH {*} ON GRAPH `g` FOR (n:C) WHERE n._acl = 'a' TO `go_g__r`"
+    assert neo4j_backend._with_both(one, {"a" + both + "b"}) == one.replace("= 'a'", "IN ['a']")
+    assert neo4j_backend._with_both("GRANT ACCESS ON DATABASE `g` TO `r`", {"a" + both + "b"}).endswith("TO `r`")
+
+
+@pytest.mark.integration
 def test_enterprise_time_slices_are_shared_rebuilt_and_dropped(enterprise, monkeypatch):
     conn, spec, b = enterprise
     _history(conn, spec, b)

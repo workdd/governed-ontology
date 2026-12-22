@@ -56,8 +56,8 @@ from typing import TYPE_CHECKING, Any
 
 import psycopg
 
+from . import access_history, loader
 from . import audit as audit_mod
-from . import loader
 from .audit import NO_GRANT, ProbeResult
 from .backend import BackendError, PermissionDenied, QueryError
 from .policy import _ensure_role, qi
@@ -126,7 +126,7 @@ def bq(name: str) -> str:
 
 
 def _lit(v: str) -> str:
-    return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return "'" + v.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n") + "'"
 
 
 def principal(graph: str, role: str) -> str:
@@ -310,6 +310,62 @@ class _Writes:
         return made
 
 
+def follow_acl(tx: Any, label: str, edge: bool) -> None:
+    """As loader.follow_acl: _acl_now on closed versions whose row has another row ACL value now."""
+    def rows(name: str) -> list[Any]:
+        pattern = f"()-[x:{bq(name)}]->()" if edge else f"(x:{bq(name)})"
+        return list(tx.run(f"MATCH {pattern} RETURN elementId(x) AS id, x._key AS k, x._acl AS acl, x._acl_now AS now, "
+                           "x._valid_from AS f, x._valid_to AS t"))
+    closed = [r for r in rows(label + CLOSED) if r["t"] is not None]
+    if not closed:
+        return
+    latest = {r["k"]: r["acl"] for r in rows(label)}
+    ended: dict[str, tuple] = {}
+    for r in closed:
+        end = (datetime.fromisoformat(r["t"]), datetime.fromisoformat(r["f"] or r["t"]))
+        if r["k"] not in latest and (r["k"] not in ended or end > ended[r["k"]][0]):
+            ended[r["k"]] = (end, r["acl"])
+    latest |= {k: acl for k, (_, acl) in ended.items()}
+    out = []
+    for r in closed:
+        want = latest[r["k"]] if latest[r["k"]] != r["acl"] else None
+        if want != r["now"]:
+            out.append({"id": r["id"], "now": want})
+    pattern = f"()-[x:{bq(label + CLOSED)}]->()" if edge else f"(x:{bq(label + CLOSED)})"
+    for i in range(0, len(out), CHUNK):  # a null removes the property
+        tx.run(f"UNWIND $rows AS r MATCH {pattern} WHERE elementId(x) = r.id SET x._acl_now = r.now",
+               rows=out[i:i + CHUNK]).consume()
+
+
+BOTH = "\n"  # joins two _acl values in a time slice: a role needs both
+
+
+def _slice_acl(p: dict[str, Any]) -> dict[str, Any]:
+    """A version as a time slice holds it. Neo4j's privileges compare one property, so _acl becomes the
+    value of then and the value of now together, where they differ."""
+    now = p.pop("_acl_now", None)
+    if now is not None:
+        then = p.get("_acl")
+        p["_acl"] = now if then is None else "" if "" in (then, now) else then + BOTH + now
+    return p
+
+
+_ACL_LIST = re.compile(r"(_acl`?) (?:IN \[(.*)\]|= ('(?:[^'\\]|\\.)*'))(?= )")
+
+
+def _with_both(cmd: str, both: set[str]) -> str:
+    """A privilege command whose _acl list also names the joined values both of whose parts it lists."""
+    m = _ACL_LIST.search(cmd.replace('"', "'"))
+    if not m:
+        return cmd
+    roles = {re.sub(r"\\(.)", r"\1", x) for x in re.findall(r"'((?:[^'\\]|\\.)*)'", m.group(2) or m.group(3) or "")}
+    more = roles | {b for b in both if set(b.split(BOTH)) <= roles}
+    return cmd[:m.start()] + f"{m.group(1)} IN [{', '.join(_lit(r) for r in sorted(more))}]" + cmd[m.end():]
+
+
+_ON_LABEL = re.compile(r"(?:NODE|RELATIONSHIP) (\w+) TO |FOR \(\w+:(\w+)\)")
+
+
 class _Store:
     """The loader's view of the graph: one Neo4j transaction for the whole load."""
 
@@ -363,8 +419,25 @@ class _Store:
     def writes(self, label: str, edge: bool) -> _Writes:
         return _Writes(self, label, edge)
 
-    def labels(self) -> list[tuple[str, bool]]:
-        return sorted((n, e) for n, e in self.b._label_names(self.tx).items()
+    def follow_acl(self, label: str, edge: bool) -> None:
+        if self.b.time_slices:
+            follow_acl(self.tx, label, edge)
+
+    def record_readers(self, spec: Spec, as_of: datetime, loaded_at: datetime) -> None:
+        """As access_history.record, on the marker: a reader's PostgreSQL login builds slices, and may not
+        read who else reads a label."""
+        if not self.b.time_slices:
+            return
+        rec = self.tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) RETURN m.readers AS r").single()
+        entries = json.loads(rec["r"] or "[]")
+        now = access_history.readers_of(spec)
+        if not entries or entries[-1][2] != now:
+            entries.append([as_of.isoformat(), loaded_at.isoformat(), now])
+        self.tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.readers = $r, m.last_loaded_at = $l",
+                    r=json.dumps(entries), l=loaded_at.isoformat()).consume()
+
+    def labels(self, tx: Any = None) -> list[tuple[str, bool]]:
+        return sorted((n, e) for n, e in self.b._label_names(tx or self.tx).items()
                       if not n.startswith("_") and not n.endswith(CLOSED))
 
 
@@ -585,10 +658,27 @@ class Neo4jBackend:
             with self._session() as s:
                 s.execute_write(lambda tx: self._claim(tx, spec.graph))
             self._renames(spec)
+            if self.time_slices:
+                self._past_access(spec)
             for role in sorted(spec.all_roles()):
                 self.conn.execute(_ensure_role(role))
             self._grant(spec)
             return self.ensure_indexes(spec) if indexes else 0
+
+    def _past_access(self, spec: Spec) -> None:
+        """What a load keeps for past access (follow_acl, record_readers), for loads made before it was kept."""
+        def write(tx: Any) -> None:
+            for name, edge in _Store(self, spec.graph).labels(tx):
+                follow_acl(tx, name, edge)
+            m = tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) RETURN m.readers AS r").single()
+            old = access_history.from_versions(self.conn, spec.graph) if m["r"] is None else []
+            if old:
+                last = self.conn.execute("SELECT max(loaded_at) FROM governed_ontology.load_log WHERE graph = %s",
+                                         (spec.graph,)).fetchone()[0]
+                tx.run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.readers = $r, m.last_loaded_at = $l", l=last.isoformat(),
+                       r=json.dumps([[a.isoformat(), l.isoformat(), r] for a, l, r in old])).consume()
+        with self._session() as s:
+            s.execute_write(write)
 
     def _held(self, name: str, edge: bool) -> bool:
         """Whether a label holds rows, current or closed."""
@@ -629,6 +719,12 @@ class Neo4jBackend:
                   g=spec.graph, p=json.dumps(moves), v=spec.version, t=uuid.uuid4().hex, h=uuid.uuid4().hex)
         for old, new, edge in moves:
             self._move(old, new, edge)
+            readers = json.loads(self._marker(spec.graph).get("readers") or "[]")
+            for entry in readers:  # the label keeps who could read it, as it keeps its rows
+                if old in entry[2]:
+                    entry[2][new] = entry[2].pop(old)
+            if readers:
+                self._run(f"MATCH (m:{MARKER} {{slot: 'graph'}}) SET m.readers = $r", r=json.dumps(readers))
 
     def _move(self, old: str, new: str, edge: bool) -> None:
         """Move every version of label old, current and closed, to new, in batches: a stopped move is
@@ -680,6 +776,7 @@ class Neo4jBackend:
     def _write_privileges(self, spec: Spec, roles: dict[str, tuple[set[str], set[str]]]) -> None:
         """One Neo4j role and user per reader, from compile_role; drop the graph's others."""
         prefix = principal(spec.graph, "")
+        both = self._joined_acls(self.database) if self.time_slices else set()  # only a snapshot has them
         users = self._users()
         existing = {r["role"] for r in self._run("SHOW ROLES YIELD role RETURN role", system=True)}
         wanted = {principal(spec.graph, r) for r in roles}
@@ -696,7 +793,7 @@ class Neo4jBackend:
                 s.run(f"CREATE ROLE {n}").consume()
                 s.run(f"GRANT ROLE {n} TO {n}").consume()
                 for cmd in compile_role(spec, self.database, role, uses, member):
-                    s.run(cmd).consume()
+                    s.run(_with_both(cmd, both)).consume()
 
     def _verify_grants(self, spec: Spec, roles: dict[str, tuple[set[str], set[str]]]) -> None:
         """Check the privileges just written before readers may use them; Neo4j's were measured (#162)."""
@@ -936,17 +1033,28 @@ class Neo4jBackend:
             top_k = at_k = None
             if k is not None:
                 top_k, at_k = self._bounds(("_loaded_at", "_closed_at"), k)
-            if (top_v is None or t >= top_v) and (k is None or top_k is None or k >= top_k):
-                return self.database  # nothing changed after t (and k): the current graph
             m = self._marker(graph)
+            then = self._readers_then(m, t, k)
+            if (top_v is None or t >= top_v) and (k is None or top_k is None or k >= top_k) and then is None:
+                return self.database  # nothing changed after t (and k): the current graph
             key = json.dumps([graph, self.database, _iso(at_v), _iso(at_k), k is not None,
-                              m.get("history"), m.get("grants")])
+                              m.get("history"), m.get("grants"), then], sort_keys=True)
             name = slice_prefix(graph) + hashlib.sha256(key.encode()).hexdigest()[:16]
             self.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('governed_ontology.slice:' || %s, 0))",
                               (name,))
             if not self._slice_ready(name):
-                self._build_slice(graph, name, t, k)
+                self._build_slice(graph, name, t, k, then)
         return name
+
+    @staticmethod
+    def _readers_then(m: dict[str, Any], t: datetime, k: datetime | None) -> dict[str, list[str]] | None:
+        """The readers each label had at the instant, None when they are the current ones."""
+        entries = [(datetime.fromisoformat(a), datetime.fromisoformat(l), r) for a, l, r in json.loads(m.get("readers") or "[]")]
+        if not entries or not m.get("last_as_of"):
+            return None
+        last = datetime.fromisoformat(m["last_as_of"])
+        then = access_history.pick(entries, (last, datetime.fromisoformat(m.get("last_loaded_at") or m["last_as_of"])), t, k)
+        return None if then == entries[-1][2] else then
 
     def _slice_ready(self, name: str) -> bool:
         if not self._run("SHOW DATABASES YIELD name, currentStatus WHERE name = $n AND currentStatus = 'online' "
@@ -954,11 +1062,12 @@ class Neo4jBackend:
             return False
         return bool(self._run(f"MATCH (m:{SLICE_MARKER}) WHERE m.complete RETURN 1", database=name))
 
-    def _build_slice(self, graph: str, name: str, t: datetime, k: datetime | None) -> None:
+    def _build_slice(self, graph: str, name: str, t: datetime, k: datetime | None,
+                     then: dict[str, list[str]] | None = None) -> None:
         self._run(f"DROP DATABASE {bq(name)} IF EXISTS WAIT", system=True)  # one left half built
         self._run(f"CREATE DATABASE {bq(name)} WAIT", system=True)
         self._copy(name, t, k)
-        self._copy_privileges(graph, name)
+        self._copy_privileges(graph, name, then)
         self._run(f"CREATE (m:{SLICE_MARKER} {{graph: $g, as_of: $t, known_at: $k, complete: true}})", database=name,
                   g=graph, t=t.isoformat(), k=_iso(k))
         self._prune_slices(graph, keep=name)
@@ -988,8 +1097,9 @@ class Neo4jBackend:
         params = {"t": t, "k": k}
 
         def props(p: dict) -> dict:
+            p = _slice_acl(dict(p))
             if not frozen:
-                return dict(p)
+                return p
             out = {x: v for x, v in p.items() if x not in ("_valid_from", "_valid_to")}
             out["_snapshot_of"] = t.isoformat()
             return out
@@ -1035,17 +1145,30 @@ class Neo4jBackend:
                 copied += flush_edges(rel)
         return copied
 
-    def _copy_privileges(self, graph: str, target: str) -> None:
-        """Give every reader of graph the same privileges on target as on graph's database."""
+    def _joined_acls(self, database: str) -> set[str]:
+        """The _acl values in database that ask for two roles (see _slice_acl)."""
+        return {r["a"] for r in self._run("MATCH (n) WHERE n._acl CONTAINS $b RETURN DISTINCT n._acl AS a",
+                                          database=database, b=BOTH)}
+
+    def _copy_privileges(self, graph: str, target: str, then: dict[str, list[str]] | None = None) -> None:
+        """Give every reader of graph the privileges on target it has on graph's database, less the labels
+        it could not read then."""
         prefix = principal(graph, "")
+        both = self._joined_acls(target)
         with self._session(system=True) as s:
             roles = [r["role"] for r in s.run("SHOW ROLES YIELD role RETURN role") if r["role"].startswith(prefix)]
             for role in roles:
                 cmds = [r["command"] for r in s.run("SHOW ROLE $r PRIVILEGES AS COMMANDS YIELD command RETURN command",
                                                     r=role)]
                 for cmd in cmds:
-                    if _on_database(cmd, self.database):
-                        s.run(_moved(cmd, self.database, target)).consume()
+                    if not _on_database(cmd, self.database):
+                        continue
+                    m = _ON_LABEL.search(_norm(cmd))
+                    label = (m.group(1) or m.group(2)) if m else None
+                    if then is not None and label in then and not access_history.could_read(
+                            self.conn, role[len(prefix):], then[label]):
+                        continue
+                    s.run(_with_both(_moved(cmd, self.database, target), both)).consume()
 
     def snapshot(self, spec: Spec, at: datetime, target: str) -> Spec:
         """Copy the graph as of at into a new Neo4j database named target, holding graph target, with the
@@ -1062,8 +1185,11 @@ class Neo4jBackend:
         self._enterprise()
         target_spec = copy_mod.deepcopy(spec)
         target_spec.graph = target
+        then = self._readers_then(self._marker(spec.graph), at, None)
         for l in target_spec.labels.values():
             l.renamed_from = None
+            if then is not None and l.name in then:  # the copy has no loads of its own to compare with
+                l.readers = [r for r in l.readers if access_history.could_read(self.conn, r, then[l.name])]
         target_spec.validate()
         from .backend import _in_postgres
         if _in_postgres(self.conn, target) is not None:
@@ -1152,14 +1278,17 @@ class Neo4jBackend:
 
     # -- audit
 
-    def _rows(self, spec: Spec, database: str | None = None):
-        """The versions in database (default the graph's: the open ones) as the Neo4j login reads them."""
+    def _rows(self, spec: Spec, database: str | None = None, closed: bool = False):
+        """The versions in database (default the graph's: the open ones, with closed all) as the Neo4j login reads them."""
+        def names(label: str) -> str:
+            return bq(label) + ("|" + bq(label + CLOSED) if closed else "")
+
         def vertex_rows(label: str):
-            for r in self._run(f"MATCH (x:{bq(label)}) RETURN elementId(x) AS id, properties(x) AS p", database=database):
+            for r in self._run(f"MATCH (x:{names(label)}) RETURN elementId(x) AS id, properties(x) AS p", database=database):
                 yield r["id"], _decode(r["p"])
 
         def edge_rows(label: str):
-            for r in self._run(f"MATCH (a)-[x:{bq(label)}]->(b) RETURN elementId(x) AS id, elementId(a) AS s, "
+            for r in self._run(f"MATCH (a)-[x:{names(label)}]->(b) RETURN elementId(x) AS id, elementId(a) AS s, "
                                "elementId(b) AS e, properties(x) AS p", database=database):
                 yield r["id"], r["s"], r["e"], _decode(r["p"])
         return vertex_rows, edge_rows
@@ -1227,6 +1356,9 @@ class Neo4jBackend:
     def _audit(self, spec: Spec, roles: list[str], at: datetime, database: str | None) -> list[ProbeResult]:
         vertex_rows, edge_rows = self._rows(spec, database)
         edge_list = [(gid, s, e) for l in spec.edges() for gid, s, e, _ in edge_rows(l.name)]
+        # the slice holds one instant: a row's latest version, and today's readers, are in the graph's own database
+        every = self._rows(spec, closed=True) if database is not None else (None, None)
+        then = self._readers_then(self._marker(spec.graph), at, None) if database is not None else None
         users = self._users()
         results: list[ProbeResult] = []
         for role in roles:
@@ -1235,8 +1367,8 @@ class Neo4jBackend:
                 continue
             user = principal(spec.graph, role)
             unknown: set = set()
-            vertices, edges = audit_mod.expected_from(spec, at, audit_mod.membership(self.conn, role),
-                                                      vertex_rows, edge_rows, unknown)
+            vertices, edges = audit_mod.expected_from(spec, at, audit_mod.membership(self.conn, role), vertex_rows,
+                                                      edge_rows, unknown, then, *every)
             if user not in users:
                 results.append(ProbeResult(role, "all", denied=True,
                                            note=f"no {self.product} user for this role: it reads nothing (apply again?)"))
