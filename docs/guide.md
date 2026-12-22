@@ -1,6 +1,6 @@
 # Guide
 
-The full walkthrough and reference. Back to the [README](../README.md).
+The full walkthrough and reference. Back to the [README](../README.md). The overview part is also in [Korean](guide.ko.md) and [Chinese](guide.zh-CN.md).
 
 ## Try it in five minutes
 
@@ -101,6 +101,72 @@ support          label:Orders         denied (permission denied for table Orders
 ...
 0 leaking probe(s) out of 16
 ```
+
+## Step by step on your own database
+
+`quickstart` approves version 1 for you. Each step on its own, for a graph others will use:
+
+```bash
+pip install governed-ontology
+ant auth login                                  # or ANTHROPIC_API_KEY: init asks Claude
+export ONTOLOGY_SOURCE_DSN=postgresql://...   # the relational source, read only (or mysql://... for MariaDB)
+export ONTOLOGY_DSN=postgresql://...          # where the graph lives: PostgreSQL with AGE, or without it
+governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # draft from schema and grants
+# edit ontology.yaml: set governance.approvers (and row ACLs) before proposing
+governed-ontology ontology install                                                 # governance tables, once
+governed-ontology ontology propose ontology.yaml                                   # review ...
+ONTOLOGY_DSN=postgresql://reviewer@... \
+governed-ontology ontology approve --graph shopgraph --version 1                   # ... by an approver role
+governed-ontology apply --graph shopgraph                                          # labels + access policy
+governed-ontology load  --graph shopgraph --as-of 2026-01-01                       # versioned rows
+governed-ontology audit --graph shopgraph                                          # leak check per role
+```
+
+The same steps on a synthetic shop database, with their output: [try it in five minutes](#try-it-in-five-minutes).
+
+## What it does
+
+**Status: alpha.** Every release is tested in CI on PostgreSQL 16 with AGE 1.6.0, and on PostgreSQL 17 without AGE for the plain store. Reader roles cannot reach hidden rows, edges or paths through any Cypher shape, nor learn a hidden value from an error. They can still see catalog metadata that PostgreSQL shows to every role: approximate row counts, label names, policy text and role names. Superusers, table owners and roles in `vle_roles` are trusted with the whole graph. The LLM options of `init` are experimental. Details: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).
+
+**Scope.** A governed graph projection of relational data: tables and keys become labels and edges, and access, history and change approval come with them. On top of that mapping it keeps what labels mean and the business terms defined on them, drafted by an LLM and approved like the rest of the spec; each role gets only the meaning of labels it can read. It does not model ontological constraints such as class hierarchies or axioms.
+
+| | |
+| --- | --- |
+| **Ontology from the source** | Tables become vertex labels, foreign keys become edge labels, and the source's `SELECT` grants become each label's readers. |
+| **Relations nobody declared** | Columns that reference another table without a foreign key are found by the schema's own naming conventions, which Claude reads once or you write, and confirmed against the data; Claude can judge the ones whose names say nothing. Each inferred edge carries its evidence into review. |
+| **Chunks that keep their document's access** | `row_acl: {from: EDGE}` gives each retrieval chunk the access of the document it came from, through an edge, with history: when a document is shared, its chunks follow from that time on. [Example](https://github.com/workdd/governed-ontology/tree/main/demos/notes) |
+| **Access that holds on every Cypher path** | Generated row-level security covers labeled and unlabeled matches, edges and their endpoints, and denies the AGE functions that ignore RLS. A source column can decide which role sees each row. With indexes, a reader's one-customer query on 2,000 customers and 10,000 orders takes 5 ms ([limits](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)). |
+| **Any point in time** | Each load keeps changed vertices and edges as new versions, starting at a source change-time column such as `updated_at` when the label names one. One setting, `governed_ontology.as_of`, turns every query into a query on the past. |
+| **Approved ontology changes** | New ontology versions are proposed, approved by someone else and certified before they can be applied. PostgreSQL enforces this, not the client. |
+| **Meaning that follows access** | `init` drafts descriptions, synonyms and business terms such as monthly revenue, from column comments first, with Claude by default (`--no-llm-describe` skips it). They are approved with the spec, and the database hands each role only the descriptions of labels it can read and only terms whose labels it can all read. |
+| **Leak audit** | `audit` queries the graph as each role and compares the result with what the approved spec allows, and reports grants the spec does not list. |
+
+## Graph stores
+
+The graph lives in Apache AGE, queried with Cypher, or in plain PostgreSQL tables, queried with read-only SQL plus neighbour and path lookups. The plain store needs no extension, so it runs on managed PostgreSQL services where AGE cannot be installed. Both use the same spec, approval, row-level security, history and audit; a database without AGE gets the plain store with nothing to configure ([guide](#without-age-plain-postgresql)). A graph can also live in Neo4j Enterprise, where Neo4j's own privileges enforce access and approval, the load log and role membership stay in PostgreSQL ([guide](#neo4j-enterprise)). It can live in Memgraph Enterprise the same way, with label-level access only ([guide](#memgraph-enterprise)).
+
+| Store | Queries | Access enforced by | `as_of`, `known_at` |
+| --- | --- | --- | --- |
+| Apache AGE | Cypher | PostgreSQL row-level security | Yes |
+| Plain PostgreSQL | Read-only SQL, neighbours, paths | PostgreSQL row-level security | Yes |
+| Neo4j Enterprise 5.26 | Cypher | Neo4j label and property privileges | Yes: each instant reads a copy of the graph at that instant, built on first use |
+| Neo4j Community | Not supported | None: Community has no roles, so it cannot keep readers apart. `apply` refuses it | |
+| Memgraph Enterprise 3.15 | Cypher, no `CALL` | Memgraph label and edge type privileges, no row ACL. Not measured by this project (licence); `apply` probes every reader on your instance before use | No: the current graph only |
+| Memgraph Community | Not supported | None: no privileges or impersonation without a licence key. `apply` refuses it | |
+| SQL Server 2022 graph tables | Not supported | Row-level security, but a reader can read hidden rows through errors in its own `WHERE` clause ([findings](https://github.com/workdd/governed-ontology/blob/main/docs/sqlserver.md)) | |
+
+Neo4j and Memgraph support is Enterprise only: their Community editions give no isolation between readers.
+
+## Sources
+
+The relational source that `init`, `grants`, `load` and `simulate` read can be PostgreSQL or MariaDB/MySQL; the graph stays in one of the stores above.
+
+| Source | `--source` | Readers come from | Tested in CI |
+| --- | --- | --- | --- |
+| PostgreSQL | `postgresql://...` | table ACLs (`SELECT` grants) | PostgreSQL 16 and 17 |
+| MariaDB, MySQL | `mysql://user:password@host:3306/database`, needs `pip install 'governed-ontology[mariadb]'` | `mysql.tables_priv`, `mysql.db`, `mysql.columns_priv`: give the login `SELECT` on them, or readers are reported as unconfirmed and `load` never revokes on them | MariaDB 11.4; MySQL uses the same driver and catalog, not run in CI |
+
+On MariaDB a database plays the part of a schema (`--schema` defaults to the DSN's database), a grantee's host is dropped (`'alice'@'%'` reads as the role `alice`, which must exist in the graph database), and relations are checked with exact, case-sensitive comparison, as graph keys are ([guide](#mariadb-and-mysql-sources)).
 
 ## The ontology spec
 
@@ -703,7 +769,7 @@ The demo loads the synthetic shop four times, one change each month:
 | 2026-03-01 | Brook's order 101 is cancelled: it and its payment are deleted |
 | 2026-04-01 | Ada is renamed "Ada L." |
 
-Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live.
+Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live. CI rebuilds the [live demo](https://workdd.github.io/governed-ontology/) from `demos/shop/demo.sh` on a fresh PostgreSQL with AGE.
 
 **Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
 
@@ -731,7 +797,7 @@ Each scenario runs one query side by side; each column draws what that role, at 
 
 ## Use it from an agent (MCP)
 
-`governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past.
+`governed-ontology mcp` lets Claude Code, Claude Desktop, Cursor or any MCP client read the graph. It logs in with the DSN you give it and never changes role, so the agent sees exactly what that database user sees: ungranted labels raise a permission error, row ACLs and edges with a hidden endpoint are filtered, and `as_of` reads the past. The limit lives in PostgreSQL, not in the prompt: an agent talked into asking for hidden rows gets a permission error or no rows, exactly as that user would.
 
 ```bash
 pip install governed-ontology
@@ -768,7 +834,7 @@ Claude Desktop (`claude_desktop_config.json`):
 
 - Give the agent its own login role, as you would a person. A superuser DSN would let it see everything.
 - Write clauses are refused, and each query runs in a read-only transaction as a second check.
-- Agent skills: copy `skills/governed-ontology-query` (querying over MCP) and `skills/governed-ontology-build` (building and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
+- Agent skills: copy `skills/governed-ontology-query` (querying over MCP and reading denied or empty results) and `skills/governed-ontology-build` (draft, review, approval, apply, load, audit and upkeep with the CLI) into `.claude/skills/` of a project, or `~/.claude/skills/`.
 - There is no `approve` or `apply` tool. An agent can at most propose; a person in an approver role decides.
 - If the database does not answer within 5 seconds at startup, the stdio server starts anyway and lists the tools of every store (`query`, `sql`, `neighbors`, `paths`), so a client or a registry can still see them. Each call then connects again and, while the database is still unreachable, fails with `cannot connect to the database` and what to check; nothing runs without the database. `--http` still refuses to start without it, as it checks the login first.
 

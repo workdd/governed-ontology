@@ -1,6 +1,6 @@
 # governed-ontology 와 NVIDIA Auto Ontology
 
-[English](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md) | **한국어**
+[English](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md) | **한국어** | [简体中文](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)
 
 | | 비교한 버전 | 출처 |
 | --- | --- | --- |
@@ -27,6 +27,8 @@
 | **접근 제어** | 라벨별, 행별(`row_acl`) PostgreSQL 행 수준 보안. 원본 권한에서 독자를 가져옴. 라벨 없는 매치와 엣지까지 막는 정책 생성. 역할별로 조회해 보는 `audit` | 앱 역할 `admin`, `viewer`([access.json](https://github.com/NVIDIA/auto-ontology/blob/f6a21107b6da9522f470114262e692e54c0c796a/frontend/auth/access.json)), SSO, API 토큰, 연결별 스키마, 테이블 허용, 거부 목록. 원본 데이터를 사용자별로 행 단위 필터링한다는 내용은 문서에서 찾지 못함(코드는 **미검증**) |
 | **시점 조회** | AGE 와 일반 PostgreSQL 에서 `as_of`(유효 시점), `known_at`(적재 시점). Neo4j 는 미지원 | 문서에 없음 |
 | **에이전트(MCP)** | DB 사용자 하나로 로그인하는 MCP 서버(또는 bearer 토큰마다 역할 하나). 읽기 전용 Cypher, SQL, `as_of`, 용어, 지표. REST API 도 있음 | 공개 API 위의 읽기 전용 MCP 서버: 용어 조회, `check_answerable`, `ask_question`(답, SQL, 행). REST API, 웹 채팅 |
+| **용어와 설명** | `init` 이 컬럼 주석과 LLM 으로 초안 작성, 스펙과 함께 승인, DB 가 역할별로 걸러 제공 | 스키마, 메타데이터, 쿼리 이력에서 모델이 초안 작성, 전문가가 인증([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
+| **실행 형태** | 데이터베이스에 붙는 Python 패키지 하나. REST API 와 정기 적재용 컨테이너 이미지와 Helm 차트 | 웹 앱, 백엔드, 수집, MCP 서비스([README](https://github.com/NVIDIA/auto-ontology/blob/cf26d76c1370243cc896fe012d3391282d2aa36a/README.md)) |
 | **라이선스** | Apache-2.0 | Apache-2.0 |
 | **외부 LLM 의존** | 선택. 의미와 용어 초안은 기본으로 Claude(Anthropic SDK 나 로컬 `claude` CLI). `--no-llm-describe`, `--naming FILE` 이면 LLM 없이 동작. `--llm-samples` 를 주지 않으면 스키마만 나감 | compile 과 답변에 필수. 모델 역할 4개. 기본은 NVIDIA 엔드포인트, 자체 호스팅 NIM 을 포함한 OpenAI 호환 엔드포인트도 가능 |
 | **운영 성숙도** | 알파. 기여자 1명. 컨테이너 이미지, Helm 차트, 읽기 전용 대시보드. CI 에서 PostgreSQL 16 + AGE 1.6.0, PostgreSQL 17 로 검증 | v1.4.0 까지 릴리스, Helm 차트, SSO, 웹 UI. 2026-12-21 기준 GitHub 기여자 41명 |
@@ -77,6 +79,31 @@
 | 비공개 MariaDB 데이터셋 관계 탐지 | governed-ontology 0.13.0, 0.15.0, 0.16.0, 2026-12-22 에 이 문서를 위해 실행. Auto Ontology 의 2026-11 실행 결과 재사용 | 아래 비공개 데이터셋 |
 
 BIRD 수치는 공개 데이터에서 왔습니다. 비공개 수치는 집계값뿐이고 데이터를 공개할 수 없어 이 레포로 재현할 수 없습니다. 이 문서를 위해 `demos/shop` 데이터로 새로 비교하지는 않았습니다. BIRD 벤치가 이미 공개 데이터로 둘을 비교하고 있고, shop 의 관계는 모두 선언돼 있기 때문입니다.
+
+### BIRD 관계 탐지
+
+두 도구 모두 스키마에 선언되지 않은 관계를 찾으므로 그 부분을 측정했습니다. 공개 [BIRD](https://bird-bench.github.io/) 데이터베이스 70개(dev 10개, train 60개)에서 외래 키를 지우고 정답으로 썼습니다(컬럼 쌍 637개). LLM 호출은 모두 같은 Claude 모델을 썼습니다.
+
+![BIRD 데이터베이스 70개의 선언된 키 637개: governed-ontology 418개, Auto Ontology 303개 발견, LLM 호출 70번 대 2,770번](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/agreement.svg)
+
+- 선언된 키 637개 중 governed-ontology 는 418개(66%), Auto Ontology 는 303개(48%)를 찾았습니다. 함께 찾은 것이 249개, governed-ontology 만 찾은 것이 169개, Auto Ontology 만 찾은 것이 54개, 둘 다 놓친 것이 165개입니다.
+- 정밀도는 93% 대 89% 입니다(틀린 엣지 31개, 37개). 틀린 엣지 중에는 `tags.wikipostid -> posts.id` 처럼 실제로 참조하지만 BIRD 가 선언하지 않은 관계도 있습니다.
+- LLM 호출은 70번 대 2,770번, 시간은 12분 대 152분입니다. Auto Ontology 의 호출에는 용어, 지표, 설명 생성도 들어 있습니다. governed-ontology 는 이것을 `--llm-describe` 로 만들고 0.6.0 부터 기본으로 켜져 있습니다. 이 비교는 그것 없이 돌렸습니다.
+
+![DB 별 재현율: governed-ontology 가 높은 DB 31개, 같은 DB 30개, Auto Ontology 가 높은 DB 9개](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/recall_scatter.svg)
+
+- DB 별로 보면 governed-ontology 가 더 많이 찾은 DB 가 31개, Auto Ontology 가 더 많이 찾은 DB 가 9개, 같은 DB 가 30개입니다.
+- governed-ontology 가 뒤처진 키는 대부분 기본키나 유니크 키가 아닌 컬럼을 가리키는 키(governed-ontology 는 이 두 가지로만 연결합니다), 복합키, `c_nationkey -> n_nationkey` 처럼 자기 테이블 이름이 붙은 컬럼입니다. 사례와 DB 별 결과: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
+
+같은 비교를 codebase_community 그래프로 그리면 다음과 같습니다(전체 DB: [bench/graphs](https://github.com/workdd/governed-ontology/tree/main/bench/graphs)).
+
+![codebase_community 테이블 그래프, 키마다 어느 도구가 찾았는지 색으로 표시](https://raw.githubusercontent.com/workdd/governed-ontology/main/bench/graphs/codebase_community.svg)
+
+- `users` 로 가는 키는 두 도구 모두 찾았습니다. `posts` 로 가는 키 중 자기 참조 `posts.parentid` 를 포함한 4개를 Auto Ontology 가 놓쳤고, governed-ontology 는 13개를 모두 찾았습니다.
+- 다른 방식(dev 10개 기준): 테이블마다 한 번 호출하는 `--llm-propose`(68번)는 키를 하나 더 찾습니다. LLM 판정(`--llm`)을 더하면 호출만 367번 늘고 찾은 키는 같습니다([bench/relations.svg](https://github.com/workdd/governed-ontology/blob/main/bench/relations.svg)).
+- [#38](https://github.com/workdd/governed-ontology/issues/38) 이후, 코드에 이름 규칙이 없는 상태로 측정했습니다. dev 의 Auto Ontology 결과는 이전 실행 결과이고, train 은 같은 Auto Ontology 커밋으로 돌렸습니다. recall 은 낙관적인 값으로 보세요. BIRD 의 컬럼 이름은 대부분의 레거시 스키마보다 깔끔합니다. 명명 관례 단계는 dev 10개로 이전에 측정한 뒤 설계했고, train 60개는 이번 측정 전에 쓰지 않았습니다.
+
+방법, 주의할 점, 재현 명령: [bench/README.md](https://github.com/workdd/governed-ontology/blob/main/bench/README.md)
 
 ## 비공개 데이터셋
 
