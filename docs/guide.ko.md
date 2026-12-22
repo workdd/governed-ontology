@@ -225,6 +225,8 @@ governed-ontology load-history                                         # 같은 
 governed-ontology load-history --graph shopgraph --failed              # 실패만
 ```
 
+예시 데이터로 그린 화면을 [라이브 데모](https://workdd.github.io/governed-ontology/#loads)에서 볼 수 있습니다.
+
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="예시 데이터의 Loads 화면: 그래프 네 개의 상태, 주기, 다음 실행. 아래에는 실행별 소요 시간 막대와 빨간색 실패, 오류 내용" width="100%"></p>
 
 | 항목 | 뜻 |

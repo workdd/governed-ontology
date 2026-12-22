@@ -10,12 +10,14 @@ The comparison pages docs/comparison-*.md (no front matter) become site/<name>.h
 to the Auto Ontology comparison in every page's header and in the dashboard's navigation.
 
 The dashboard copy opens with the README's one-line introduction, "Quick start" and "Pick by goal" sections, so the site's
-first screen and the README stay the same text.
+first screen and the README stay the same text. Its Loads section is drawn by the dashboard's own code from the made-up
+runs of loads_sample.py, and says so: readers, whose view the copy shows, see no load runs.
 """
 
 from __future__ import annotations
 
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -23,6 +25,9 @@ from pathlib import Path
 from markdown_it import MarkdownIt
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))  # for loads_sample, also when a test loads this file by its path
+import loads_sample  # noqa: E402
+
 NAV_ANCHOR = '<a href="#query">Query</a>'
 NAV_LINK = '<a href="blog/">Blog</a>'
 COMPARE_LINK = '<a href="comparison-auto-ontology.html">vs Auto Ontology</a>'
@@ -34,10 +39,31 @@ START = """<section id="start">
 <style>
   #start pre {{ background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }}
   #start h2:not(:first-of-type) {{ margin-top: 24px; }}
+  main > section {{ scroll-margin-top: 64px; }}  /* a linked section's heading stays below the fixed bar */
 </style>
 {body}
 </section>
 """
+LOADS_NOTE = """<div class="card" id="ld-sample" style="margin-bottom:12px"><span class="tag warn">Sample data</span>
+      These graphs, times and errors are made up, to show what the login that loads sees. No load of this demo is listed:
+      the roles in View as only read, and readers see no load runs.</div>"""
+# what the dashboard copy says or does that is not true of the sample; each must be in the page once
+LOADS_EDITS = (
+    ('<div id="ld-list"></div>', LOADS_NOTE + '\n    <div id="ld-list"></div>'),
+    ("g.next_run && !STATIC ? ", "g.next_run ? "),  # a real copy hides the next run, which is soon past
+    ("every answer here came from the database. ",
+     "every answer here except Loads, which shows sample data, came from the database. "),
+    # sections above fill in after the browser has jumped to #loads; stay there until the visitor moves
+    ("\nstart();\n", """
+if (location.hash === "#loads") {
+  const keep = new ResizeObserver(() => $("loads").scrollIntoView());
+  keep.observe(document.querySelector("main"));
+  for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(e, () => keep.disconnect(), { once: true });
+  setTimeout(() => keep.disconnect(), 5000);
+}
+start();
+"""),
+)
 # links from one comparison page to another stay on the site
 DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
 
@@ -130,7 +156,19 @@ def start_section(readme: Path = HERE.parents[1] / "README.md") -> str:
             raise ValueError(f"{readme.name} has no {heading!r} section for the site's first screen")
         parts.append(found.group(0))
     body = render("\n".join(parts)).replace(f'href="{SITE}"', 'href="#scenarios"')  # already on the demo
+    body = body.replace(f'href="{SITE}#', 'href="#')
     return START.format(body=body)
+
+
+def add_loads_sample(site: Path) -> list[str]:
+    """Write the sample runs as the Loads answer of every role the dashboard copy offers."""
+    static = site / "data" / "static.json"
+    roles = json.loads(static.read_text(encoding="utf-8"))["roles"] if static.exists() else []
+    names = [f"data/loads-{role}.json" for role in roles] or ["data/loads.json"]
+    (site / "data").mkdir(exist_ok=True)
+    for name in names:
+        (site / name).write_text(json.dumps(loads_sample.loads(), default=lambda t: t.isoformat()), encoding="utf-8")
+    return names
 
 
 def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> list[str]:
@@ -170,8 +208,13 @@ def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> l
                 raise ValueError("site/index.html has no Overview link or <main> to put the first steps before")
             page = page.replace(OVERVIEW_ANCHOR, START_LINK + "\n  " + OVERVIEW_ANCHOR, 1)
             page = page.replace("<main>", "<main>\n" + start_section(), 1)
+            for old, new in LOADS_EDITS:
+                if page.count(old) != 1:
+                    raise ValueError(f"site/index.html should have {old.strip()!r} once, to show the sample loads")
+                page = page.replace(old, new)
             index.write_text(page, encoding="utf-8")
             written.append("index.html")
+        written += add_loads_sample(site)
     return written
 
 

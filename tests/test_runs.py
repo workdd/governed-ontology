@@ -1,11 +1,13 @@
 """Every load leaves a run behind, failed and killed ones too, and only those who manage a graph see them."""
 
+import importlib.util
 import json
 import signal
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import click
 import psycopg
@@ -94,6 +96,14 @@ def load(dsn, *args, ok=True):
     return r
 
 
+def _pages_sample():
+    path = Path(__file__).resolve().parents[1] / "docs" / "blog" / "loads_sample.py"
+    spec = importlib.util.spec_from_file_location("loads_sample", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.loads()
+
+
 def report(dsn, **kw):
     with db.connect(dsn) as conn:
         return runs.report(conn, "shopgraph", **kw)
@@ -117,6 +127,8 @@ def test_a_load_records_what_it_did(served):  # noqa: F811
     assert second["versions_created"] == second["versions_closed"] >= 2 and second["seconds"] > 0
     assert (r["state"], r["max_age"], r["schedule"], r["time_zone"]) == ("fresh", "1d", "0 2 * * *", "UTC")
     assert r["next_run"] > r["now"] and r["missed"] is None and r["failures"] == []
+    sample = _pages_sample()["graphs"][0]  # the Pages copy's made-up runs keep the shape of real ones
+    assert sample.keys() == r.keys() and sample["runs"][0].keys() == second.keys()
 
 
 @pytest.mark.integration
