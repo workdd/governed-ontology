@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from conftest import NEO4J_PASSWORD
 from test_e2e import T1, T2, roles
 
-from governed_ontology import backend, db, governance, instants, introspect, neo4j_backend, prune
+from governed_ontology import backend, changes, db, governance, instants, introspect, neo4j_backend, prune
 from governed_ontology.cli import main
 from governed_ontology.mcp_server import ToolError, Tools
 from governed_ontology.spec import RowAcl, Spec, SpecError
@@ -733,6 +733,14 @@ def _past_access(conn, spec, b) -> None:
     q, jan, feb = "MATCH (c:Customers) RETURN c.name", "2026-01-15", "2026-02-15"
     assert _at(b, q, "sales_north", as_of=jan) == ["Ada"]
     assert _at(b, q, "all_regions", as_of=jan) == ["Ada", "Brook", "Cyd"]
+    days = [datetime(2026, m, 15, tzinfo=UTC) for m in (1, 2, 3)]
+
+    def changed(role, a, z):
+        with conn.transaction(), db.as_role(conn, role):
+            return changes.compare(conn, "shopgraph", a, z)
+    moved = changed("all_regions", *days[:2])
+    assert [(x["key"], x["fields"]) for x in moved["changes"]] == [("[3]", {"region": ["north", "south"]})]
+    assert [x["change"] for x in changed("sales_north", *days[:2])["changes"]] == []
     spec.labels["Payments"].readers = ["finance", "sales"]
     b.apply(spec)
     b.load(conn, spec, T3)  # no row changes: only who reads Payments
@@ -740,6 +748,8 @@ def _past_access(conn, spec, b) -> None:
     assert _at(b, pay, "sales_north") == [1000, 1001]
     assert _at(b, pay, "sales_north", as_of=feb) == [] == _at(b, pay, "sales_north", as_of=jan)
     assert _at(b, pay, "finance", as_of=feb) == [1000, 1001]
+    late = changed("sales_north", *days[1:])
+    assert late["not_compared"] == ["Payments"] and late["changes"] == []
     for day in (jan, feb):
         results = b.audit(spec, [*READERS, "all_regions"], as_of=datetime.fromisoformat(day).replace(tzinfo=UTC))
         assert results and not [str(r) for r in results if not r.ok or r.missing]

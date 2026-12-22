@@ -62,6 +62,8 @@ def _role(value: str | None) -> str | None:
 
 MAX_RUNS = 6
 MAX_DRAW = 40  # vertices per label drawn in a scenario column
+MAX_CHANGES = 200  # changes listed between two instants; all are counted
+STATIC_COMPARED = 8  # newest instants a static copy can compare with each other
 MAX_LABELS = 6  # vertex labels drawn when an instant is opened, unless the page names them
 STATIC_INSTANTS = 12  # loads and approvals a static copy can open, besides every tag
 MAX_EDGES = 400  # edges per edge label among the drawn vertices
@@ -326,6 +328,15 @@ class Data:
             near = instants.thinned(conn, self.graph, run["as_of"], role=role)
         return _json({"run": run, "graph": g, "warning": instants.warning(run["as_of"], near) if near is not None else None})
 
+    def changes(self, a: str, b: str | None = None, role: str | None = None) -> dict[str, Any]:
+        """What role sees added, removed and changed from instant a to instant b."""
+        try:
+            return self.tools.changes(a, b or None, limit=MAX_CHANGES, role=_role(role)) | {"viewing_as": role}
+        except ToolError as e:
+            raise DashboardError(str(e)) from e
+        except psycopg.Error as e:
+            raise DashboardError(e.diag.message_primary or str(e)) from e
+
     def _refuse_every_version(self, role: str | None) -> None:
         """A login that row-level security does not filter reads all versions at once, not those of an instant."""
         if self.tools.store() not in ("age", "postgres"):
@@ -510,6 +521,11 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
         files[f"timeline{suffix}"] = line
         for i, g in enumerate(graphs):
             files[f"graph{suffix}-{i}"] = g
+        # the page offers these pairs, older first; approvals and applies change no row
+        pairs = list(dict.fromkeys(e["as_of"] for e in line["events"] if e["kind"] in ("load", "tag")))[:STATIC_COMPARED]
+        for j, b in enumerate(pairs):
+            for i, a in enumerate(pairs[j + 1:], j + 1):
+                files[f"changes{suffix}-{i}-{j}"] = data.changes(a, b, role)
     files["static"] = {"roles": roles or []}
     vs = [v["version"] for v in files["versions"]["versions"]]
     for a in vs:
@@ -601,6 +617,8 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                     out = data.loads(q.get("role"))
                 elif u.path == "/api/timeline":
                     out = data.timeline(q.get("role"), int(q.get("limit", 100)))
+                elif u.path == "/api/changes":
+                    out = data.changes(q["from"], q.get("to"), q.get("role"))
                 elif u.path == "/api/graph":
                     labels = [l for l in q.get("labels", "").split(",") if _IDENT.match(l)] or None
                     out = data.graph_at(q.get("role"), q.get("as_of"), labels)

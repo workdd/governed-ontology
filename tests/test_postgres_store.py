@@ -335,7 +335,7 @@ def test_mcp_offers_sql_tools_for_a_postgres_graph(served):
     async def names_of(server):
         return sorted(t.name for t in await server.list_tools())
     assert asyncio.run(names_of(build(served["nina"], "shopgraph"))) == [
-        "definitions", "diff", "labels", "metric", "neighbors", "paths", "spec", "sql", "terms", "timeline",
+        "changes", "definitions", "diff", "labels", "metric", "neighbors", "paths", "spec", "sql", "terms", "timeline",
         "versions", "whoami"]
 
 

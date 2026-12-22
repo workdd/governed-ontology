@@ -75,6 +75,8 @@ sql -c "UPDATE shop.customers SET name = 'Ada L.' WHERE id = 1"
 echo "== a tag names the end of January and keeps it from cleanup; the timeline lists every instant to go back to"
 "${go[@]}" tag january-close --graph shopgraph --as-of 2026-01-31 --note "the January report was made from this"
 "${go[@]}" timeline --graph shopgraph
+echo "== what changed since then"
+"${go[@]}" changes --graph shopgraph --from january-close --to 2026-04-01
 echo "== what a retention policy would delete (nothing is deleted without --yes)"
 "${go[@]}" prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever
 

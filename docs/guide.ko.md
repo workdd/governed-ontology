@@ -252,6 +252,7 @@ governed-ontology load-history --graph shopgraph --failed              # 실패�
 ```bash
 governed-ontology timeline --graph shopgraph                           # 적재, 승인, 태그를 최신순으로 출력
 governed-ontology tag january-close --graph shopgraph --as-of 2026-01-31 --note "월말 보고"
+governed-ontology changes --graph shopgraph --from january-close --to 2026-04-01   # 두 시점 사이의 추가, 삭제, 변경. --to 를 빼면 현재
 governed-ontology metric METRIC --graph shopgraph --as-of january-close  # 날짜나 태그 이름
 governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # prune 의 영향을 받지 않는 별도 사본
 governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # 미리보기. --yes 를 주면 삭제
@@ -262,6 +263,7 @@ governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-
 - **적재 주기가 시점 해상도입니다**: 적재 사이의 시점을 조회하면 앞선 적재가 읽은 값이 나옵니다. 그 사이에 바뀌었다가 되돌아간 값은 남지 않습니다. 1시간마다 적재하면 시간 단위로 돌아갈 수 있고, 분 단위로는 돌아갈 수 없습니다. 라벨에 `valid_from` 을 지정하면 적재 전 마지막 변경은 원본의 변경 시각으로 기록되지만, 같은 구간의 앞선 변경은 남지 않고 삭제는 적재 시각에 기록됩니다.
 - **저장 공간**: 새로 생기거나 바뀐 행만 새 버전으로 씁니다. 바뀐 버텍스에 연결된 엣지도 새 버전이 됩니다. 버텍스와 엣지 480,500개(AGE 133 MB)인 합성 쇼핑몰에서 변경이 없으면 0 MB, 주문, 결제, 리뷰의 1%가 바뀌면 1.7 MB(1.3%), 엣지 130,000개가 연결된 상품 500개가 모두 바뀌면 48 MB(36%) 늘었습니다. 적재마다 바뀌는 컬럼(카운터, 마지막 접속 시각)은 엣지가 많이 연결된 라벨의 `properties` 에서 뺍니다.
 - **태그**: 시점에 이름을 붙이고 정리 대상에서 뺍니다. 적재하는 계정과 그래프의 승인자가 만들고 지웁니다. `--as-of` 를 빼면 마지막 적재 시점에 붙습니다. 데이터를 복사하지 않고, 그 시점에 유효한 행을 지우지 않게만 합니다.
+- **두 시점 비교**: `changes` 는 두 시점 사이에 추가, 삭제, 변경된 버텍스와 엣지를 라벨별 건수와 속성의 이전 값, 이후 값으로 보여 줍니다. MCP 도구 `changes`, REST `GET /v1/changes?from=...&to=...`, 대시보드 Time 의 Compare 도 같은 결과를 냅니다. 각 시점을 그 시점의 권한으로 읽으므로, 담당 지역으로 옮겨 온 고객은 추가로 나오고 이전 지역은 나오지 않습니다. 한쪽 시점에 읽을 수 없던 라벨은 비교하지 않고 `not_compared` 에 이름을 적습니다. 주문의 고객이 바뀌면 엣지 하나가 삭제되고 하나가 추가됩니다. 두 시점 사이에 바뀌었다가 되돌아간 값은 나오지 않습니다. 온톨로지 버전 비교는 `diff` 로 합니다.
 - **정리 정책**: `prune` 은 아래 기준으로 남길 적재를 고르고, 남길 시점에 필요 없는 과거 버전만 지웁니다. `--yes` 가 없으면 남는 적재, 온전히 볼 수 없게 되는 적재, 지울 버전 수만 보여 줍니다. Helm 차트에서는 `prune.enabled` 로 주기 실행합니다.
 - **정리한 뒤**: 행이 지워진 시점은 `timeline` 에 thinned 로 나옵니다. MCP 와 REST 응답에는 온전히 볼 수 있는 가장 가까운 적재를 알려 주는 `warning` 이 붙고, 목록만 돌려주는 `neighbors` 와 사본을 만드는 `snapshot` 은 거부합니다. DB 에 직접 보낸 SQL 에는 경고가 없습니다.
 

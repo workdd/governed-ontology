@@ -70,6 +70,16 @@ def main() -> None:
     january = d.graph_at("sales_all", tag["as_of"])["graph"]
     assert ("Cyd", "north") in [(v["text"], v["group"]) for v in january["vertices"]], january
 
+    # between January's close and April's load: Cyd moved, Ada was renamed, order 103 came and 101 went
+    april = next(e["as_of"] for e in line if e["kind"] == "load")
+    moved = d.changes(tag["as_of"], april, "sales_all")
+    seen = {(x["change"], x["label"], x["key"]) for x in moved["changes"] if x["kind"] == "vertex"}
+    assert seen == {("changed", "Customers", "[1]"), ("changed", "Customers", "[3]"), ("added", "Orders", "[103]"),
+                    ("removed", "Orders", "[101]")}, moved
+    # sales_south never learns where Cyd was before
+    south = [x for x in d.changes(tag["as_of"], april, "sales_south")["changes"] if x["label"] == "Customers"]
+    assert [(x["change"], x["text"]) for x in south] == [("added", "Cyd")] and "north" not in str(south), south
+
     # meaning and terms follow access: a role gets a term only when it can read every label the term reads
     import psycopg
     with psycopg.connect(dsn) as conn:

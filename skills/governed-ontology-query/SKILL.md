@@ -25,6 +25,8 @@ user sees, so the answer is limited to what this login may see. Say so when it m
 | `query` | Read-only Cypher. `columns` names the RETURN items in order; `as_of` and `known_at` take ISO dates; `max_rows` up to 1000 |
 | `sql`, `neighbors`, `paths` | Offered instead of `query` when the graph is kept in plain PostgreSQL tables (see below) |
 | `versions`, `spec`, `diff` | The ontology's versions, a spec as YAML, and what changed between two versions |
+| `timeline` | The instants that can be read again: loads, approvals and tags. A tag's name works as `as_of` |
+| `changes` | What was added, removed and changed between two instants, as this login sees it. Name the labels in `not_compared` when you report it |
 | `propose` | Only when the server runs with `--allow-propose`. A person must still approve |
 
 ## How to answer

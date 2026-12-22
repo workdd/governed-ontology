@@ -198,6 +198,15 @@
       <div class="chart" id="tl-draw" style="margin-top:8px"></div>
       <div class="legend" id="tl-legend"></div>
     </div>
+    <h3>What changed between two instants</h3>
+    <p class="muted" style="margin:4px 0 8px">Vertices and edges added, removed and changed, as the selected role sees them. A row that came into its reach counts as added.</p>
+    <div class="row">
+      <label class="muted">From <select id="ch-from"></select></label>
+      <label class="muted">To <select id="ch-to"></select></label>
+      <button class="primary" id="ch-run">Compare</button>
+      <span class="muted" id="ch-note"></span>
+    </div>
+    <div id="ch-out"></div>
     <h3>Rows visible at each load</h3>
     <div class="charts" id="charts"></div>
     <table id="ltable"></table>
@@ -245,6 +254,7 @@ async function get(path, p) {
     const base = path.replace("/api/", ""), role = p && p.get("role");
     const name = base + (base === "diff" ? `-${p.get("from")}-${p.get("to")}`
                  : base === "matrix" && p.get("audit") ? "-audit"
+                 : base === "changes" ? (role ? "-" + role : "") + `-${p.get("i")}-${p.get("j")}`
                  : base === "graph" ? (role ? "-" + role : "") + "-" + p.get("i")
                  : role && ["overview", "history", "loads", "timeline"].includes(base) ? "-" + role : "");
     const res = await fetch(`data/${name}.json`);
@@ -423,8 +433,55 @@ async function timeline() {
     state.instants = [...new Set(t.events.map(e => e.as_of))];
     state.events = t.events;
     drawTimeline(t);
+    offerInstants(t.events);
     if (state.at) openInstant(state.at);
   } catch (e) { $("tl-graph").hidden = true; fail($("tl-list"), e); }
+}
+// the two selects: loads and tags, since approvals change no row; a static copy holds the newest eight
+function offerInstants(events) {
+  const names = new Map();
+  for (const e of events) if (e.kind === "load" || e.kind === "tag")
+    names.set(e.as_of, [...(names.get(e.as_of) || []), e.kind === "tag" ? e.name : "load"]);
+  state.pairs = [...names.keys()].slice(0, STATIC ? 8 : undefined);
+  for (const id of ["ch-from", "ch-to"]) {
+    const was = $(id).value;
+    $(id).replaceChildren(...state.pairs.map(t => el("option", { value: t }, `${when(t)} (${names.get(t).join(", ")})`)));
+    if (state.pairs.includes(was)) $(id).value = was;
+    else if (id === "ch-from" && state.pairs.length > 1) $(id).value = state.pairs[1];
+  }
+  $("ch-run").disabled = state.pairs.length < 2;
+  $("ch-out").replaceChildren(); $("ch-note").textContent = "";
+}
+const CHANGE_CLASS = { added: "ok", removed: "bad", changed: "warn" };
+async function compareInstants() {
+  // older first, whichever way they were picked
+  const [i, j] = [state.pairs.indexOf($("ch-from").value), state.pairs.indexOf($("ch-to").value)].sort((a, b) => b - a);
+  if (i === j) { $("ch-out").replaceChildren(el("div", { class: "muted" }, "Pick two different instants")); return; }
+  $("ch-note").textContent = "comparing";
+  try {
+    const p = new URLSearchParams({ from: state.pairs[i], to: state.pairs[j] });
+    if ($("role").value) p.set("role", $("role").value);
+    if (STATIC) { p.set("i", i); p.set("j", j); }
+    const c = await get("/api/changes", p);
+    const say = v => v === null || v === undefined ? "none" : typeof v === "object" ? JSON.stringify(v) : String(v);
+    const end = e => `${e[0]} ${e[1]}`;
+    const counts = el("div", { class: "row" }, Object.entries(c.labels).map(([l, n]) => el("span", {}, l + " ",
+      ["added", "removed", "changed"].filter(k => n[k]).map(k => tag(`${n[k]} ${k}`, CHANGE_CLASS[k])))));
+    const t = el("table");
+    table(t, ["Change", "Label", "Key", "What"], c.changes.map(x => el("tr", {},
+      el("td", {}, tag(x.change, CHANGE_CLASS[x.change])), el("td", {}, x.label), el("td", {}, x.from ? "" : x.key),
+      el("td", {}, x.text ? el("b", {}, x.text + " ") : null, x.from ? `${end(x.from)} → ${end(x.to)} ` : null,
+         x.was_to !== undefined ? `(was ${end(x.was_from)} → ${end(x.was_to)}) ` : null,
+         x.fields ? Object.entries(x.fields).map(([k, [a, b]]) => el("div", {}, `${k}: ${say(a)} → `, el("b", {}, say(b))))
+                  : el("span", { class: "muted" }, Object.entries(x.properties).map(([k, v]) => `${k}: ${say(v)}`).join(", "))))));
+    $("ch-out").replaceChildren(...(c.warnings || []).map(w => el("div", { class: "err" }, w)),
+      c.changes.length ? counts : el("div", { class: "muted" }, "No change that this role may see"),
+      c.not_compared.length ? el("div", { class: "muted" },
+        `Not compared, because this role could not read them at one of the two: ${c.not_compared.join(", ")}`) : "",
+      c.changes.length ? t : "",
+      c.truncated ? el("div", { class: "muted" }, "More changes are left out; governed-ontology changes lists them.") : "");
+    $("ch-note").textContent = `${when(c.from)} to ${when(c.to)}`;
+  } catch (e) { fail($("ch-out"), e); $("ch-note").textContent = ""; }
 }
 function drawTimeline(t) {
   if (!t.events.length) { $("tl-list").replaceChildren(el("div", { class: "muted" }, t.note || "No loads yet")); return; }
@@ -896,6 +953,7 @@ $("run-audit").onclick = () => matrix(true);
 $("run-diff").onclick = diff;
 $("run-query").onclick = query;
 $("sc-run").onclick = runScenario;
+$("ch-run").onclick = compareInstants;
 async function start() {
   if (STATIC) {  // View as offers the exported roles; times are fixed
     const roles = (await (await fetch("data/static.json")).json()).roles;

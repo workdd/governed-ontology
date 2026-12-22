@@ -100,6 +100,12 @@ def openapi(allow_propose: bool) -> dict[str, Any]:
                 {"name": "since", "in": "query", "schema": {"type": "string"}},
                 {"name": "until", "in": "query", "schema": {"type": "string"}},
                 {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 100}}]}},
+        "/v1/changes": {"get": {
+            "summary": "Vertices and edges added, removed and changed between two instants", "responses": ok, "parameters": [
+                {"name": "from", "in": "query", "required": True, "schema": {"type": "string"}},
+                {"name": "to", "in": "query", "schema": {"type": "string"}, "description": "default: now"},
+                {"name": "label", "in": "query", "schema": {"type": "string"}},
+                {"name": "limit", "in": "query", "schema": {"type": "integer", "default": 200}}]}},
         "/v1/versions": {"get": {"summary": "Ontology versions with approvals", "responses": ok}},
         "/v1/spec": {"get": {"summary": "A spec version as YAML (default: the applied one)", "responses": ok,
                              "parameters": [{"name": "version", "in": "query", "schema": {"type": "integer"}}]}},
@@ -225,6 +231,8 @@ def make_handler(tools: Tools, token: str | None, port: int | None = None):
                                                            {"as_of", "known_at", "since", "until"}),
                 ("GET", "/v1/timeline"): lambda: tools.timeline(args.get("since"), args.get("until"),
                                                                 int(args.get("limit", 100))),
+                ("GET", "/v1/changes"): lambda: tools.changes(args["from"], args.get("to"), args.get("label"),
+                                                              int(args.get("limit", 200))),
                 ("GET", "/v1/versions"): tools.versions,
                 ("GET", "/v1/spec"): lambda: {"yaml": tools.spec(int(args["version"]) if "version" in args else None)},
                 ("GET", "/v1/diff"): lambda: {"changes": tools.diff(int(args["from"]), int(args["to"]))},
