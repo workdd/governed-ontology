@@ -51,6 +51,18 @@ class Describer(Protocol):
     #                                                                 "derived": [...]}, as DEFINITIONS_SCHEMA
 
 
+class NoDescriber:
+    """Stands in when no LLM is configured: column comments are still used."""
+
+    name = "none"
+
+    def labels(self, prompt_tables, spec, samples):
+        return {}
+
+    def terms(self, spec, existing, labels=None):
+        return []
+
+
 # ---- filling a spec ---------------------------------------------------
 def _needs(l: Label) -> bool:
     m = l.meaning or Meaning()
@@ -62,6 +74,13 @@ def _names_others(spec: Spec, l: Label, text: str, where: str, notes: list[str])
     if other:
         notes.append(f"describe: {where} names other labels {other}, left empty")
     return bool(other)
+
+
+def missing(l: Label) -> dict[str, Any]:
+    """What l's meaning still lacks; empty when nothing. Synonyms are welcome but not missed."""
+    m = l.meaning or Meaning()
+    props = [p for p in l.properties if p not in m.properties]
+    return ({"description": True} if not m.description else {}) | ({"properties": props} if props else {})
 
 
 def _by(m: Meaning, source: str) -> None:

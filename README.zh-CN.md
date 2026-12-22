@@ -15,11 +15,13 @@
 
 ```bash
 pip install governed-ontology
-export ANTHROPIC_API_KEY=...   # Claude 起草描述；没有密钥时在下面的命令后加 --no-llm-describe
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
 # quickstart 会输出填好的下一行
-claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph
+claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
+# 然后在 Claude Code 中提出：fill in the descriptions for mygraph
 ```
+
+不需要 API 密钥：由你自己的代理提出描述，由人来批准。如果希望在 `quickstart` 期间由模型撰写，请设置 `ANTHROPIC_API_KEY`；要使用任何兼容 OpenAI 的端点（包括你在本地运行的），请设置 `ONTOLOGY_LLM_ENDPOINT` 和 `ONTOLOGY_LLM_MODEL`（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)）。
 
 普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建角色（否则用 `--approver` 指定），对表拥有 `SELECT` 权限的角色成为图谱的读者。
 
@@ -60,7 +62,7 @@ Auto Ontology 起草语义层，并通过 SQL 回答问题。governed-ontology �
 | [完整指南（英文）](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md) | 演练、本体规格、关系推断、命令、仪表盘、MCP、REST、部署 |
 | [访问控制与版本管理（英文）](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 普通 RLS 遗漏的每条 Cypher 路径、如何收回访问权限、治理规则、架构、限制 |
 | [演示](https://github.com/workdd/governed-ontology/tree/main/demos) | 各存储上的商店，以及继承文档权限的分块 |
-| [智能体技能](https://github.com/workdd/governed-ontology/tree/main/skills) | 用于 Claude Code 的 `governed-ontology-build` 和 `governed-ontology-query` |
+| [智能体技能](https://github.com/workdd/governed-ontology/tree/main/skills) | 用于 Claude Code 的 `governed-ontology-build`、`governed-ontology-describe` 和 `governed-ontology-query` |
 | [基准测试（英文）](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 对比如何运行和评分 |
 | [设计笔记](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 韩文 |
 

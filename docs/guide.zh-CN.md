@@ -12,7 +12,7 @@
 
 ```bash
 pip install governed-ontology
-ant auth login                                  # 或设置 ANTHROPIC_API_KEY：init 会调用 Claude
+ant auth login                                  # 或设置 ANTHROPIC_API_KEY：用于 --llm-naming 和描述草稿，也可换成其他模型
 export ONTOLOGY_SOURCE_DSN=postgresql://...   # 关系型源数据库，只读（MariaDB 用 mysql://...）
 export ONTOLOGY_DSN=postgresql://...          # 图谱所在的 PostgreSQL（有无 AGE 均可）
 governed-ontology init --schema shop --graph shopgraph --llm-naming -o ontology.yaml   # 根据模式和授权生成草稿
@@ -42,7 +42,7 @@ governed-ontology audit --graph shopgraph                                       
 | **在每条 Cypher 路径上都成立的访问控制** | 生成的行级安全覆盖带标签和不带标签的匹配、边及其两端顶点，并拒绝执行会忽略 RLS 的 AGE 函数。源数据中的某一列可以决定每一行由哪个角色可见。 建立索引后，在 2,000 个客户和 10,000 个订单上，读者查询单个客户只需 5 ms（[限制](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#limits)）。 |
 | **任意时间点** | 每次加载都把发生变化的顶点和边保存为新版本；若标签指定了源表的变更时间列（如 `updated_at`），版本从该时间开始。只需一个设置 `governed_ontology.as_of`，所有查询都变成对过去的查询。 |
 | **经过批准的本体变更** | 新的本体版本需要提出、由他人批准并认证后才能应用。这由 PostgreSQL 强制执行，而不是客户端。 |
-| **随权限而定的含义** | `init` 起草描述、同义词以及“月收入”之类的业务术语，优先使用列注释，其余默认由 Claude 起草（`--no-llm-describe` 可关闭）。它们随规格一起审批；数据库只把可读标签的描述、以及所涉标签全部可读的术语交给每个角色。 |
+| **随权限而定的含义** | `init` 起草描述、同义词以及“月收入”之类的业务术语，优先使用列注释，其余由所配置的模型起草（Claude，或任何兼容 OpenAI 的端点，包括本地运行的）。没有模型也能建图，你自己的智能体可以通过 MCP 提出描述。它们随规格一起审批；数据库只把可读标签的描述、以及所涉标签全部可读的术语交给每个角色。 |
 | **泄露审计** | `audit` 以每个角色的身份查询图谱，与已批准规格允许的范围比较，并报告规格中未列出的授权。 |
 
 ## 图存储

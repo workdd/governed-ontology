@@ -15,11 +15,13 @@
 
 ```bash
 pip install governed-ontology
-export ANTHROPIC_API_KEY=...   # Claude 가 설명 초안을 씁니다. 키가 없으면 아래 명령에 --no-llm-describe 를 붙입니다
 governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
 # quickstart 가 아래 줄에 값을 채워 출력합니다
-claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph
+claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
+# 그다음 Claude Code 에서 이렇게 요청합니다: fill in the descriptions for mygraph
 ```
+
+API 키는 필요 없습니다. 쓰던 에이전트가 설명을 제안하고, 사람이 승인합니다. `quickstart` 중에 모델이 설명을 쓰게 하려면 `ANTHROPIC_API_KEY` 를 설정합니다. 직접 띄운 로컬 모델을 포함해 OpenAI 호환 엔드포인트를 쓰려면 `ONTOLOGY_LLM_ENDPOINT` 와 `ONTOLOGY_LLM_MODEL` 을 설정합니다([자세히](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)).
 
 확장을 설치하지 않은 일반 PostgreSQL 에서 그대로 돌아갑니다. 접속 계정은 역할을 만들 수 있어야 하고(아니면 `--approver` 지정), 테이블에 `SELECT` 권한이 있는 역할이 그래프의 읽기 권한자가 됩니다.
 
@@ -61,7 +63,7 @@ Auto Ontology 는 시맨틱 레이어 초안을 만들고 SQL 로 질문에 답�
 | [접근 권한 구조](https://github.com/workdd/governed-ontology/blob/main/docs/access-control.md), [적재와 시점](https://github.com/workdd/governed-ontology/blob/main/docs/load-and-time.md) | 한국어 |
 | [접근 제어와 버전 관리(영어)](https://github.com/workdd/governed-ontology/blob/main/docs/security.md) | 일반 RLS 가 열어 두는 Cypher 경로, 권한 회수, 거버넌스 규칙, 구조, 한계 |
 | [데모](https://github.com/workdd/governed-ontology/tree/main/demos) | 저장소별 쇼핑몰, 문서 권한을 따르는 청크 |
-| [에이전트 스킬](https://github.com/workdd/governed-ontology/tree/main/skills) | Claude Code 용 `governed-ontology-build`, `governed-ontology-query` |
+| [에이전트 스킬](https://github.com/workdd/governed-ontology/tree/main/skills) | Claude Code 용 `governed-ontology-build`, `governed-ontology-describe`, `governed-ontology-query` |
 | [벤치마크(영어)](https://github.com/workdd/governed-ontology/blob/main/bench/README.md) | BIRD 비교 실행과 채점 방법 |
 | [설계 노트](https://github.com/workdd/governed-ontology/blob/main/docs/design.md) | 한국어 |
 

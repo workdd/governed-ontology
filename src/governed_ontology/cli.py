@@ -15,6 +15,7 @@ from . import backend, carry, db, governance, introspect
 from . import infer as infer_mod
 from . import instants as instants_mod
 from . import source as source_mod
+from .judge import DEFAULT_MODEL as CLAUDE_MODEL
 from .spec import Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
@@ -72,6 +73,29 @@ def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:
     return "\n".join(lines)
 
 
+def _llm_options(f):
+    """The model that drafts text: --llm-endpoint when set, else Claude, else none."""
+    for o in reversed((
+        click.option("--llm-endpoint", envvar="ONTOLOGY_LLM_ENDPOINT", metavar="URL",
+                     help="An OpenAI-compatible API to use instead of Claude, hosted or one you run (vLLM, Ollama), such "
+                          "as http://localhost:11434/v1. Name its model with --llm-model."),
+        click.option("--llm-api-key", envvar="ONTOLOGY_LLM_API_KEY", metavar="KEY",
+                     help="Key for --llm-endpoint, if it needs one. Prefer the variable: other users of this machine "
+                          "can see command lines."),
+        click.option("--llm-model", envvar="ONTOLOGY_LLM_MODEL", help=f"Default for Claude: {CLAUDE_MODEL}."),
+        click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
+                     envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
+                     help="How to reach Claude. sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the "
+                          "local `claude` CLI with its own login; for local use."),
+        click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
+                     help="Draft what labels, properties and business terms mean, from column comments first, then with "
+                          "the LLM. With no LLM configured only the comments are used. With --from-spec only empty "
+                          "slots are filled. --no-llm-describe skips it."),
+    )):
+        f = o(f)
+    return f
+
+
 @click.group()
 @click.version_option(package_name="governed-ontology")
 def main() -> None:
@@ -102,15 +126,7 @@ def main() -> None:
               help="Naming conventions for name candidates: a YAML file with a `naming` section, such as an "
                    "earlier spec. Without --naming or --llm-naming there are no name candidates.")
 @click.option("--llm-naming", is_flag=True, help="Let Claude read the schema's naming conventions, once per schema.")
-@click.option("--llm-model", default="claude-opus-5-5", show_default=True)
-@click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
-              envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
-              help="sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the local `claude` CLI "
-                   "with its own login, such as a Claude subscription; for local use.")
-@click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
-              help="Claude drafts what labels, properties and business terms mean, so init needs Claude "
-                   "credentials (an API key, `ant auth login`, or --llm-backend claude-code). Column comments "
-                   "are used first; with --from-spec only empty slots are filled. --no-llm-describe skips it.")
+@_llm_options
 @click.option("--llm-samples", is_flag=True, help="Also send up to 5 example values per candidate to the LLM.")
 @click.option("--vector", "vector_on", is_flag=True,
               help="Also accept value-only candidates by local vector similarity (no LLM). Off by default.")
@@ -135,7 +151,8 @@ def main() -> None:
                                              "neither has nor excludes.")
 def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
-         llm_model: str, llm_backend: str, llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
+         llm_endpoint: str | None, llm_api_key: str | None, llm_model: str | None, llm_backend: str,
+         llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
          strict: bool, llm_describe: bool, keys_from_data: bool = True, vector_on: bool = False,
          vector_model: str = "hash", vector_min_z: float = 0.0, vector_min_distinct: int = 1,
          vector_max_density: float = 0.5) -> None:
@@ -148,11 +165,14 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
         raise click.UsageError("use --naming or --llm-naming, not both")
     if strict and not from_spec:
         raise click.UsageError("--strict needs --from-spec")
+    if llm_endpoint and not llm_model:
+        raise click.UsageError("name the endpoint's model with --llm-model or ONTOLOGY_LLM_MODEL")
+    llm_model = llm_model or CLAUDE_MODEL
     describer_client = None
-    if llm_describe:  # before the source is read, so a missing login fails at once
-        from .judge import ready_client
+    if llm_describe:  # before the source is read, so a wrong setting fails at once
+        from .judge import pick_client
         try:
-            describer_client = ready_client(llm_backend)
+            describer_client = pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model)
         except RuntimeError as e:
             raise click.ClickException(f"{e}; or pass --no-llm-describe to draft without descriptions") from e
     reviewed = Spec.load(from_spec) if from_spec else None
@@ -164,9 +184,12 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
         warnings[:0] = getattr(conn, "notes", []) + key_notes
         if infer or llm or llm_propose or naming_file or llm_naming or vector_on:
-            from .judge import make_client
+            from .judge import make_client, pick_client
             try:
-                client = make_client(llm_backend) if (llm or llm_propose or llm_naming) else None
+                client = None
+                if llm or llm_propose or llm_naming:
+                    client = (pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model) if llm_endpoint
+                              else make_client(llm_backend))
             except RuntimeError as e:
                 raise click.ClickException(str(e)) from e
             naming = _naming(tables, naming_file, llm_naming, llm_model, client)
@@ -244,9 +267,12 @@ def _schemas(given) -> list[str]:
 
 
 def _describe(spec: Spec, tables, source: str, schema: str, model: str, client, samples: bool) -> None:
-    from .describe import ClaudeDescriber, fill_meaning
+    from .describe import ClaudeDescriber, NoDescriber, fill_meaning
+    if client is None:
+        click.echo("describe: no LLM is configured, so only column comments are used. Set ONTOLOGY_LLM_ENDPOINT or "
+                   "ANTHROPIC_API_KEY to draft the rest, or let your agent do it over MCP.", err=True)
     try:
-        describer = ClaudeDescriber(model=model, client=client)
+        describer = NoDescriber() if client is None else ClaudeDescriber(model=model, client=client)
         before = len(spec.terms)
         if samples:
             with source_mod.connect(source) as conn:
@@ -378,6 +404,25 @@ def approve(dsn: str, graph: str, version: int, comment: str | None) -> None:
         except governance.GovernanceError as e:
             raise click.ClickException(str(e)) from e
     click.echo(f"{graph} v{version}: {state}")
+
+
+@ontology.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--version", type=int, help="Default: the applied version.")
+@click.option("-o", "--output", type=click.Path(dir_okay=False), help="Write it here instead of stdout.")
+def show(dsn: str, graph: str, version: int | None, output: str | None) -> None:
+    """Print a version's spec, for example one an agent proposed; with -o, as the file to edit next."""
+    with db.connect(dsn) as conn:
+        try:
+            spec = governance.get_spec(conn, graph, version) if version else governance.applied_spec(conn, graph)
+        except governance.GovernanceError as e:
+            raise click.ClickException(str(e)) from e
+    if output:
+        Path(output).write_text(spec.to_yaml(), encoding="utf-8")
+        click.echo(f"wrote {output}: {graph} v{spec.version}", err=True)
+    else:
+        click.echo(spec.to_yaml(), nl=False)
 
 
 @ontology.command()
@@ -672,21 +717,18 @@ def snapshot(dsn: str, graph: str, as_of: str, target: str, spec_file: str | Non
 @click.option("--approver", help="Role that approves version 1; you must be a member. "
                                  "Default: GRAPH_approver, created and granted to you.")
 @click.option("-o", "--output", type=click.Path(dir_okay=False), help="Where to write the spec. Default: GRAPH.yaml.")
-@click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
-              help="As in init: Claude drafts descriptions and terms, so this needs Claude credentials.")
-@click.option("--llm-model", default="claude-opus-5-5", show_default=True)
-@click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
-              envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
-              help="As in init: sdk (API key or `ant auth login`) or claude-code (a logged-in `claude` CLI).")
+@_llm_options
 @click.pass_context
 def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[str, ...], graph: str, approver: str | None,
-               output: str | None, llm_describe: bool, llm_model: str, llm_backend: str) -> None:
+               output: str | None, llm_describe: bool, llm_endpoint: str | None, llm_api_key: str | None,
+               llm_model: str | None, llm_backend: str) -> None:
     """From a schema to a graph an agent can query, in one command: init, propose, approve, apply, load.
 
     For trying governed-ontology on your own data. Version 1 is approved by an approver role on your behalf;
     before other people rely on the graph, set governance.approvers to real reviewers and use
     `ontology propose` and `ontology approve` for the next version.
     """
+    from .describe import missing
     source = source or dsn
     output = output or f"{graph}.yaml"
     approver = approver or f"{graph}_approver"
@@ -696,7 +738,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
             raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
                                        "`ontology approve` for the next one, or pick another --graph")
     ctx.invoke(init, source=source, schemas=schemas, graph=graph, output=output, llm_describe=llm_describe,
-               llm_model=llm_model, llm_backend=llm_backend)
+               llm_endpoint=llm_endpoint, llm_api_key=llm_api_key, llm_model=llm_model, llm_backend=llm_backend)
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
     Path(output).write_text(spec.to_yaml(), encoding="utf-8")
@@ -732,10 +774,14 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
                    "then run quickstart again with another --graph", err=True)
         return
     as_reader = _with_role(dsn, readers[0])
+    undescribed = any(missing(l) for l in spec.labels.values())
     click.echo(
         f"\n{graph} is ready. Readers: {', '.join(readers)}.\n"
         f"Connect an agent as one of them; it sees only what that role may read:\n\n"
-        f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}\n\n"
+        f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}"
+        + (" --allow-propose\n\n"
+           f"In Claude Code, ask: fill in the descriptions for {graph}\n"
+           "It can only propose them; they take effect once you approve and apply them.\n\n" if undescribed else "\n\n") +
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
         f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "
         "use `ontology propose` and `ontology approve` for the next version.")

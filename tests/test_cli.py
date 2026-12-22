@@ -1,6 +1,5 @@
 """The README walkthrough, run through the CLI."""
 
-import os
 from urllib.parse import quote
 
 import psycopg
@@ -375,18 +374,6 @@ def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tm
     assert out.exit_code == 1
     assert "describe: term x: mentions ['Y'] outside its labels; nothing written" in out.output
     assert not out_file.exists()
-
-
-def test_init_needs_claude_by_default(tmp_path, monkeypatch):
-    for k in [k for k in os.environ if k.startswith("ANTHROPIC")]:
-        monkeypatch.delenv(k)
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.delenv("GOVERNED_ONTOLOGY_LLM_BACKEND", raising=False)
-    # checked before the source is read: this DSN is never opened
-    out = run("init", "--source", "postgresql://nobody@127.0.0.1:1/none", "--schema", "s", "--graph", "ggg",
-              ok=False)
-    assert out.exit_code == 1
-    assert "no Claude credentials" in out.output and "--no-llm-describe" in out.output
 
 
 def test_init_claude_code_backend_needs_the_cli(monkeypatch):

@@ -9,10 +9,13 @@ source data to a third party by default.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import tempfile
 import types
+import urllib.error
+import urllib.request
 
 from .infer import Candidate, Naming, Proposal, Verdict, describe
 from .introspect import Table
@@ -56,7 +59,7 @@ NO_CREDENTIALS = "no Anthropic credentials (run `ant auth login` or set ANTHROPI
 
 
 class LLMCallError(Exception):
-    """A call through ClaudeCodeClient failed; the message says why."""
+    """A call through ClaudeCodeClient or OpenAIClient failed; the message says why."""
 
 
 def _sdk():
@@ -106,6 +109,79 @@ class ClaudeCodeClient:
         used = next(iter(d.get("modelUsage") or {}), model)
         return types.SimpleNamespace(stop_reason="end_turn", model=used,
                                      content=[types.SimpleNamespace(type="text", text=json.dumps(out))])
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the API key to wherever it points."""
+
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class OpenAIClient:
+    """Calls any server with an OpenAI-compatible chat completions API: a hosted provider, or vLLM, Ollama and
+    the like on your own machine. It stands in for the SDK client: `beta.messages.create` with a system prompt,
+    one user message and a JSON schema. The schema goes with the prompt as well as in response_format, and a
+    server that refuses response_format is asked again without it."""
+
+    def __init__(self, endpoint: str, model: str, api_key: str | None = None, timeout: int = 600):
+        if not re.match(r"https?://[^/\s]+", endpoint):
+            raise RuntimeError(f"the LLM endpoint {endpoint!r} must be an http(s) URL such as http://localhost:11434/v1")
+        url = endpoint.rstrip("/")
+        self.url = url if url.endswith("/chat/completions") else f"{url}/chat/completions"
+        self.model, self.timeout, self._key, self._formats = model, timeout, api_key, True
+        self._open = urllib.request.build_opener(_NoRedirect).open
+        self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(create=self.create))
+
+    def _post(self, body: dict) -> dict:
+        headers = {"Content-Type": "application/json"} | ({"Authorization": f"Bearer {self._key}"} if self._key else {})
+        with self._open(urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers),
+                        timeout=self.timeout) as res:
+            return json.loads(res.read())
+
+    def create(self, *, system: str, messages: list[dict], output_config: dict, **_):
+        schema = output_config["format"]["schema"]
+        body = {"model": self.model, "messages": [
+            {"role": "system", "content": f"{system}\n\nAnswer with one JSON object and nothing else. Its JSON schema:\n"
+                                          f"{json.dumps(schema)}"}, *messages]}
+        if self._formats:
+            body["response_format"] = {"type": "json_schema",
+                                       "json_schema": {"name": "answer", "strict": True, "schema": schema}}
+        try:
+            try:
+                d = self._post(body)
+            except urllib.error.HTTPError as e:
+                if e.code not in (400, 422, 501) or not self._formats:
+                    raise
+                self._formats = False
+                del body["response_format"]
+                d = self._post(body)
+        except urllib.error.HTTPError as e:
+            raise LLMCallError(f"the LLM endpoint answered {e.code} {e.reason} ({self.url}, model {self.model})") from e
+        except (OSError, ValueError) as e:  # URLError and timeouts are OSErrors
+            raise LLMCallError(f"the LLM endpoint gave no answer ({self.url}): {getattr(e, 'reason', e)}") from e
+        try:
+            choice = d["choices"][0]
+            text = choice["message"]["content"] or ""
+        except (KeyError, IndexError, TypeError) as e:
+            raise LLMCallError(f"the LLM endpoint's answer has no message ({self.url})") from e
+        text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+        start, end = text.find("{"), text.rfind("}")  # models without response_format like to wrap JSON in prose or a fence
+        return types.SimpleNamespace(
+            stop_reason={"length": "max_tokens", "content_filter": "refusal"}.get(choice.get("finish_reason"), "end_turn"),
+            model=str(d.get("model") or self.model), content=[types.SimpleNamespace(type="text", text=text[start:end + 1])])
+
+
+def pick_client(backend: str, endpoint: str | None = None, api_key: str | None = None, model: str | None = None):
+    """The client for drafting: the endpoint when one is set, else Claude, else None: no LLM is configured."""
+    if endpoint:
+        return OpenAIClient(endpoint, model or "", api_key)
+    if backend != "sdk":
+        return ready_client(backend)
+    try:
+        return ready_client(backend)
+    except RuntimeError:
+        return None
 
 
 def make_client(backend: str):
