@@ -4,13 +4,13 @@ The full walkthrough and reference. Back to the [README](../README.md). The over
 
 ## Try it in five minutes
 
-On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command and ends with a `claude mcp add` command for one of the reader roles. It needs no API key. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
+On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command. It ends with a `governed-ontology start` command, to look at the graph in the browser, and a `claude mcp add` command for one of the reader roles. It needs no API key. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
 
-To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765:
+To only look first, with nothing installed but Docker, this starts the app on a made-up market and prints a link to open:
 
 ```bash
 git clone https://github.com/workdd/governed-ontology && cd governed-ontology
-docker compose -f demos/shop/compose.yaml up        # down --volumes removes it
+docker compose up        # docker compose down --volumes removes it
 ```
 
 To run each step yourself:
@@ -742,7 +742,8 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `simulate` | Before approving: per role and label, the rows a proposed spec would add or remove (`--spec v2.yaml`, `--role`, `--json`). Applies the approved and proposed specs to throwaway graphs from one source snapshot, reads them as each role, and rolls back. Needs an approver (or superuser); roles it cannot act as are reported as unknown |
 | `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
-| `dashboard` | Read-only web app on 127.0.0.1: the graph as each role sees it at each instant, what changed, audit, versions, load history, queries |
+| `start` | The app in your browser, on this machine only: connect to a database, look at its graphs, or build one from your tables after seeing who will read it |
+| `dashboard` | Read-only web app on 127.0.0.1 for one graph, and static copies of it: the graph as each role sees it at each instant, what changed, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`), a PostgreSQL or a [MariaDB/MySQL](#mariadb-and-mysql-sources) DSN.
 
@@ -926,10 +927,30 @@ Until 0.17.0 a past row needed today's label grant and only the row ACL of then:
 ## Dashboard
 
 ```bash
-governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765
+governed-ontology start                                                # asks for the connection in the browser
+governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # one graph, for scripts: http://127.0.0.1:8765
 ```
 
-A read-only app, served on the loopback interface only. Every number is queried as a database role.
+Both show the same app, on this machine only. Every number is queried as a database role. `start` can also change the connection, switch between graphs and build one; `dashboard` only reads, asks for no link, and writes static copies.
+
+### Start on your own machine
+
+`governed-ontology start` opens your browser on a link that works once. The browser that opens it gets a session cookie; anything else gets a page that says to use the link. Stop the command to end the session.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/start-connect.png" alt="The connection form: host, port, database, user and password, kept in memory until the command stops" width="100%"></p>
+
+1. **Connect.** Fill in the form, or start with `--dsn` or `ONTOLOGY_DSN`. The password stays in the memory of the command: it is not written to disk, and no page, error or log line repeats it.
+2. **Pick a graph.** The only graph of a database opens at once. Click its name at the top to get back to the list.
+3. **Or build one.** Pick a schema and see, before anything is made, which roles will read which labels and which logins are in them. *Build graph* then does what `quickstart` does, with exactly what the screen showed. It writes no spec file: `governed-ontology ontology show --graph GRAPH -o GRAPH.yaml` does.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/start-preview.png" alt="Before building: the roles that will read the graph with their logins, and the labels it makes" width="100%"></p>
+
+- Building needs a login that may create a schema and a role (`CREATE` on the database and `CREATEROLE`), or a superuser where Apache AGE is installed. Without those rights the screen shows the command to give to someone who has them.
+- When a [model](#which-model-writes-the-descriptions) is set up, a checkbox offers to have it describe the labels. It gets table and column names and comments, no rows.
+- `--no-browser` prints the link without opening it. `--port` and `--allowed-host localhost:9000` (behind a port-forward) work as on `dashboard`.
+- **In Docker:** `docker compose up` in a clone of the repository runs it with sample data. For your own database, set `ONTOLOGY_DSN`; a database on this machine is at `host.docker.internal`. In your own setup use `start --container` and publish the port on this machine only, as in `-p 127.0.0.1:8765:8765`.
+
+### The screens
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-explore.png" alt="Explore: the graph sales_all sees, with View as on top, the labels and counts on the right, and a timeline of loads with change bars at the bottom" width="100%"></p>
 

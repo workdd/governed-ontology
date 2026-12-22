@@ -62,7 +62,7 @@ def opened(chromium, url):
     page.set_default_timeout(15_000)
     page.on("console", lambda m: problems.append(m.text) if m.type in ("error", "warning") else None)
     page.on("pageerror", lambda e: problems.append(str(e)))
-    own = (url.split("#")[0].split("?")[0], "data:", "blob:")
+    own = ("/".join(url.split("/")[:3]) + "/", "data:", "blob:")
     page.on("request", lambda r: None if r.url.startswith(own) else problems.append(r.url))
     try:
         page.goto(url)

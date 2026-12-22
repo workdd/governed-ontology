@@ -134,6 +134,16 @@ details { margin-top: 8px; } summary { cursor: pointer; color: var(--mute); }
 .link { stroke: #dfe3e0; stroke-dasharray: 4 4; } line.link.on { stroke: #5f6866; stroke-dasharray: none; stroke-width: 1.4; }
 .box .body { fill: #fff; stroke: #c3cac6; } .box text { font-size: 12px; fill: var(--ink); } .box.gone .body { stroke-dasharray: 4 3; } .box.part .body { stroke-dasharray: 1 3; } .box.gone text, .box.part text { fill: #8b9390; }
 
+/* start: one column, no screens and no timeline until a graph is open */
+[data-view=start] #nav, [data-view=start] #time { display: none; }
+[data-view=start] #main { grid-column: 1 / -1; }
+.home { max-width: 800px; margin: 0 auto; padding: 36px 24px 64px; }
+.home h2 { margin-top: 34px; } .home td { vertical-align: middle; } .home .act { text-align: right; } .home a { color: var(--lens); }
+.fields { display: grid; grid-template-columns: 3fr 1fr; gap: 14px; margin: 18px 0 8px; } .fields.three { grid-template-columns: repeat(3, 1fr); margin-top: 0; } .fields label { font-weight: 600; } .fields input { display: block; width: 100%; margin-top: 4px; font-weight: 400; }
+.command { display: flex; align-items: flex-start; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 8px 8px 14px; margin: 8px 0; } .command pre { flex: 1; padding: 5px 0; }
+.steps-list { list-style: none; padding: 0; margin: 18px 0; } .steps-list li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 9px 0; } .steps-list .waiting { color: var(--mute); } .steps-list .now { font-weight: 600; }
+a.pill { color: inherit; text-decoration: none; } a.pill:hover { border-color: var(--lens); }
+
 @media (max-width: 960px) {
   html, body { height: auto; } body { display: block; }
   #top { flex-wrap: wrap; padding: 10px 14px; } .find { flex: 1 1 200px; }

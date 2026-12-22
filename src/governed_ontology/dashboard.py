@@ -762,7 +762,9 @@ def check_allowed_host(value: str) -> str:
     return f"{host}:{int(port)}"
 
 
-def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
+def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (), gate=None):
+    """The server's request handler. With a gate (start.Start) a request also needs its session, the graph shown is
+    the one opened there, and its own questions and actions are answered too."""
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", *(check_allowed_host(h) for h in extra_hosts)}
     # a browser drops the default port 80 from Host, so localhost:80 also arrives as plain localhost
     allowed_hosts |= {h.rsplit(":", 1)[0] for h in allowed_hosts if h.endswith(":80")}
@@ -773,12 +775,15 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
         def log_message(self, fmt, *args):  # quiet
             pass
 
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
+        def _send(self, code: int, body: bytes, ctype: str, **headers: str) -> None:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for k, v in headers.items():
+                self.send_header(k, v)
             self.send_header("Content-Security-Policy",
                              "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
                              "frame-ancestors 'none'")
@@ -797,19 +802,42 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                 return False
             return True
 
+        def _inside(self, u) -> bool:
+            """Past the gate, if there is one. The Host is checked first: a wrong one learns nothing."""
+            if gate is None:
+                return True
+            if not self._guard(api=False):
+                return False
+            answer = gate.admit(self.command, u, self.headers.get("Cookie", ""))
+            if answer is None:
+                return True
+            code, body, headers = answer
+            self._send(code, body.encode(), "text/html; charset=utf-8", **headers)
+            return False
+
         def do_GET(self):
             u = urlparse(self.path)
+            if not self._inside(u):
+                return
+            data = gate.data if gate else fixed
             name = "index.html" if u.path == "/" else u.path[1:]
             if name in web_files():
                 if self._guard(api=False):
-                    self._send(200, web_files()[name], CONTENT_TYPES[Path(name).suffix])
+                    body = web_files()[name]
+                    if gate and name == "index.html":
+                        body = body.replace(b'<html lang="en">', b'<html lang="en" data-start="1">', 1)
+                    self._send(200, body, CONTENT_TYPES[Path(name).suffix])
                 return
             if not self._guard(api=True):
                 return
             q = {k: v[-1] for k, v in parse_qs(u.query).items()}
             try:
                 seen = q.get("role"), q.get("as_of"), q.get("known_at")
-                if u.path == "/api/session":
+                if gate and u.path == "/api/start":
+                    out = gate.state()
+                elif data is None:
+                    raise DashboardError("No graph is open.")
+                elif u.path == "/api/session":
                     out = data.session()
                 elif u.path == "/api/activity":
                     out = data.activity(q.get("role"))
@@ -850,13 +878,29 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
             except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # a store or driver error: say why, instead of closing the connection
-                self._json(502, {"error": f"the graph cannot be read: {runs.error_text(e)}"})
+                self._json(502, {"error": gate.clean(e) if gate else f"the graph cannot be read: {runs.error_text(e)}"})
+
+        def _act(self, action) -> None:
+            try:
+                n = min(int(self.headers.get("Content-Length", 0)), 100_000)
+                body = json.loads(self.rfile.read(n) or b"{}")
+                if not isinstance(body, dict):
+                    raise DashboardError("send a JSON object")
+                self._json(200, action(body))
+            except (DashboardError, json.JSONDecodeError) as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:
+                self._json(502, {"error": gate.clean(e)})
 
         def do_POST(self):
-            if not self._guard(api=True):
+            if not self._inside(urlparse(self.path)) or not self._guard(api=True):
                 return
             path = urlparse(self.path).path
-            if path not in ("/api/query", "/api/compare"):
+            if gate and path in gate.actions:
+                self._act(gate.actions[path])
+                return
+            data = gate.data if gate else fixed
+            if data is None or path not in ("/api/query", "/api/compare"):
                 self._json(404, {"error": "not found"})
                 return
             try:
