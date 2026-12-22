@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.1 (2026-12-22)
+
+**Security fix. Upgrade if you run `governed-ontology mcp --http` with a token file.** On such a server a person with a valid token could reach data that only another role in the same token file may read.
+
+- **Affected**: 0.10.0 to 0.18.0, only the shared MCP server (`mcp --http --tokens`), with the graph in plain PostgreSQL or in Apache AGE.
+- **Not affected**: `mcp` over stdio, the REST API (`api`), the dashboard, and readers who connect to PostgreSQL as their own login. The Neo4j and Memgraph stores do not use this path.
+- **What changed**: a caller's query now runs where PostgreSQL itself refuses to change role until the query ends. The database functions that answer for a role given by name now check the role the caller acts as, not the server's login.
+- **How to upgrade**:
+  1. Install 0.18.1 (or its image) and restart the server.
+  2. Run `governed-ontology install` once per database, as the login that installed it, to renew the functions.
+  3. If you revoked `TEMPORARY` on the database from `PUBLIC`, grant it to each role in the token file. The server checks this when it starts and prints the `GRANT` to run.
+  4. If the server connects to a read-only replica, give it the primary's address: it refuses a replica now.
+
 ## 0.18.0 (2026-12-22)
 
 - **Behaviour change: the past needs the access of then and of now** (#205), on every store that keeps time. Until 0.17.0 a query at a past instant (`as_of`, `known_at`) used today's label grants and the row ACL of then. So access that had been taken away stayed open in the past, and a new reader saw a label's whole history.

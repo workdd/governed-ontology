@@ -101,11 +101,14 @@ def ensure_indexes(conn: psycopg.Connection, graph: str, label: str, edge: bool)
 
 
 def cypher(conn: psycopg.Connection, graph: str, query: str, columns: list[str]) -> list[tuple]:
+    return conn.execute(cypher_sql(graph, query, columns)).fetchall()
+
+
+def cypher_sql(graph: str, query: str, columns: list[str]) -> str:
     if "$$" in query:
         raise ValueError("query must not contain $$")
     cols = ", ".join(f"{qi(c)} ag_catalog.agtype" for c in columns)
-    sql = f"SELECT * FROM ag_catalog.cypher({ql(graph)}, $$ {query} $$) AS ({cols})"
-    return conn.execute(sql).fetchall()
+    return f"SELECT * FROM ag_catalog.cypher({ql(graph)}, $$ {query} $$) AS ({cols})"
 
 
 def to_agtype_value(v: Any) -> Any:

@@ -228,6 +228,14 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
   END
 $f$;
 
+-- Whether the session may ask on behalf of who: as the role it switched to, else as its login. On a server that logs in
+-- once and switches to each caller's role, the login may act as every caller; the caller may not.
+CREATE OR REPLACE FUNCTION governed_ontology.acts_for(who name) RETURNS boolean
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT pg_has_role(me, who, 'USAGE') OR pg_has_role(me, who, 'SET')
+  FROM (SELECT coalesce(nullif(current_setting('role', true), 'none'), session_user)::name) x(me)
+$f$;
+
 -- what a reader needs from the applied spec: the shape of the labels it may read,
 -- without readers lists or inference evidence. Callable for a role the session can act as.
 CREATE OR REPLACE FUNCTION governed_ontology.label_shapes_for(g text, who name) RETURNS jsonb
@@ -236,7 +244,7 @@ DECLARE s jsonb;
 BEGIN
   -- the session must be able to use or become the role, not merely be a member:
   -- a membership granted WITH INHERIT FALSE, SET FALSE gives neither
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   SELECT v.spec INTO s FROM governed_ontology.ontology_version v
@@ -257,7 +265,7 @@ CREATE OR REPLACE FUNCTION governed_ontology.terms_for(g text, who name) RETURNS
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE s jsonb;
 BEGIN
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   SELECT v.spec INTO s FROM governed_ontology.ontology_version v
@@ -280,7 +288,7 @@ CREATE OR REPLACE FUNCTION governed_ontology.definitions_for(g text, who name) R
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE s jsonb;
 BEGIN
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   SELECT v.spec INTO s FROM governed_ontology.ontology_version v
@@ -324,7 +332,7 @@ def install(conn: psycopg.Connection) -> None:
         conn.execute(TRIGGERS)
         from . import instants, runs
         runs.ensure(conn, create=False)  # loads that ran before this: their history opens to approvers
-        instants.ensure(conn, create=False)  # and the tags
+        instants.ensure(conn, create=False, replace=True)  # and the tags
 
 
 def propose(conn: psycopg.Connection, spec: Spec) -> None:
