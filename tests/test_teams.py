@@ -250,7 +250,7 @@ def test_signing_in_and_out_in_a_browser(chromium, shop):  # noqa: F811
             page.click(f"#nav a[data-view={view}]")
             settled(page)
             assert "Secretson" not in page.content(), view
-        shop["tokens"].write_text(f"p_olaf {token_hash(OLAF)}\n")  # taken away while the page is open
+        shop["tokens"].write_text(f"p_olaf {token_hash(OLAF)}\n", encoding="utf-8")  # taken away while the page is open
     with running(teams.serve(shop["team"], port=0)) as url, opened(chromium, url) as page:
         page.fill("input[name=key]", OLAF)
         page.click("form button")
