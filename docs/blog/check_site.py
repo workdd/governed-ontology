@@ -24,6 +24,7 @@ MAX_MB = 40  # what a visitor downloads is a few files of it; this catches an ex
 BASE = "/governed-ontology/"  # Pages serves the site under this path, so links that only work at / fail here too
 PICTURES = "https://raw.githubusercontent.com/workdd/governed-ontology/main/"  # of the comparison pages
 SCREENS = ("explore", "compare", "changes", "access", "versions", "loads", "query")
+DRAWN = {"access": "() => accessMap.edges('.path').length", "loads": "() => loadMap.cy.nodes('.added, .changed').length"}
 OLD_LINKS = {"#loads": "demo/#loads", "#time": "demo/#time", "?scenario=2": "demo/shop/?scenario=2",
              "?scenario=2#scenarios": "demo/shop/?scenario=2#scenarios", "#scenarios": "demo/shop/#scenarios"}
 
@@ -104,6 +105,10 @@ def main(site: Path, shots: Path | None) -> list[str]:
             for screen in SCREENS:
                 page.goto(f"{root}{demo}#{screen}")
                 ready(page)
+                if screen in DRAWN and not page.evaluate(DRAWN[screen]):
+                    problems.append(f"{demo}#{screen}: nothing is drawn")
+                if screen == "loads" and not (page.query_selector(".per") and page.query_selector(".failure")):
+                    problems.append(f"{demo}#loads: no bars, or no failed run")
                 shoot(page, f"{demo.strip('/').replace('/', '-')}-{screen}")
         page.close()
 

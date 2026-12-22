@@ -48,6 +48,7 @@ const roleNow = () => (state.role === null ? session.start_as || "" : state.role
 
 async function render() {
   const mine = ++turn, current = () => mine === turn, role = roleNow(), screen = SCREENS[state.view];
+  document.body.dataset.asked = String(mine);
   for (const a of $("nav").querySelectorAll("a")) a.toggleAttribute("aria-current", a.dataset.view === state.view);
   $("role").value = role;
   document.title = `${t(`nav.${state.view}`)} · ${session.graph}`;
@@ -73,7 +74,7 @@ async function render() {
   };
   if (screen.timeline) timeline.draw(ctx);
   await screen.show(ctx);
-  document.body.dataset.ready = String(mine);  // tests wait for this
+  if (current()) document.body.dataset.ready = String(mine);  // tests wait until this is what was asked for
 }
 
 async function load(role) {

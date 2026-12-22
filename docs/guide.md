@@ -846,7 +846,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: load
-              image: ghcr.io/workdd/governed-ontology:0.19.1
+              image: ghcr.io/workdd/governed-ontology:0.20.0
               args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
               envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
 ```
@@ -996,12 +996,12 @@ The address holds the role, the instant and the node, so a link opens the same v
 | Explore | The graph, up to 250 nodes shared between the labels, chosen so that they hang together. Search, or Show its links on a node, reaches the rest. **Model** draws the ontology instead: each label with its count, or locked for this role |
 | Compare roles | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is dashed, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
 | Changes | Every vertex and edge added, removed and changed between the two handles, with old and new values, and the rows visible at each load |
-| Access | Roles by labels, with visible row counts; **Check against the rules** runs the audit and adds leak and over-block results per role; below, the rules |
+| Access | A drawing of who reads what: roles on the left, labels on the right, a line per membership and per grant, dashed with its rule where a row rule applies. Below it, roles by labels with visible row counts; **Check against the rules** runs the audit for every role; then the rules |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
-| Loads | Every graph of the database whose loads you may see: fresh or stale, last success, schedule, next and missed runs, last result. For the picked graph, how long each run took, the failures with their errors, and the latest runs with rows read and versions written |
+| Loads | What each load added, changed and removed, per label, as the picked role sees it, and one load drawn on the graph. Below it, every graph of the database whose loads you may see: fresh or stale, last success, schedule, next and missed runs, last result. For the picked graph, how long each run took, the failures with their errors, and the latest runs with rows read and versions written |
 | Query | Read-only Cypher, or SQL on the postgres store, as the selected role at the instant on the timeline |
 
-Explore, Compare roles, Changes, Access and Query read as the role you pick. Versions and Loads read as your own login, and say so.
+Explore, Compare roles, Changes, Access and Query read as the role you pick, and so do the changes on Loads. Versions and the load runs read as your own login, and say so.
 
 **Known at**, on the timeline, asks what the graph held before a later load corrected it (`known_at`).
 
@@ -1009,17 +1009,23 @@ Explore, Compare roles, Changes, Access and Query read as the role you pick. Ver
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-ontology.png" alt="Model: five labels and four edges with visible counts, Payments locked, and the Customers label with its readers and row rule" width="100%"></p>
 
-**Loads.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. The login that loads and the graph's approvers see runs; other logins see none. The app only reads; it cannot start a load.
+**Access.** The lines that lead to the role you pick are highlighted, and a label it has no grant on gets a lock. Click a role to follow it, or a line to see the rows it gives the role and the audit result: matches, leak or over-blocked. The audit reads every row of the labels, so on a large graph the answer takes a while. At a past instant on the timeline a grant is drawn only if it held then and holds now, as queries of the past are answered; role membership is today's. A red line is access the database gives and no reader in the applied version explains. A login that may not read the applied version sees only its own roles and labels.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/access-graph.png" alt="Access: sales_south is in sales, whose lines lead to five labels; the line to Customers says region = south, Payments has a lock, and the panel says 18 rows are visible and match the rules" width="100%"></p>
+
+**Loads: what each load changed.** A column per load, a row per label. The counts are what the role itself reads before and after the load, so a row that comes into its reach counts as added, and a label it cannot read shows no count at all. "n/a" marks a label it could not read at one of the two instants. Click a load to draw it: added green, changed with an amber ring, removed dashed red. Click a node for its old and new values. A red ✕ is a failed run, and leads to its error; it shows only if your login may see runs. The newest 24 loads are counted, or as many as fit in 8 seconds. Neo4j and Memgraph show no such counts.
+
+**Loads: the runs.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. The login that loads and the graph's approvers see runs; other logins see none. The app only reads; it cannot start a load.
 
 See it with sample data on the [live demo](https://workdd.github.io/governed-ontology/demo/#loads).
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="The Loads screen with sample data: four graphs with their state, schedule and next run; below, a chart of how long each run took with the failed runs in red, and the failures with their errors" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/load-changes.png" alt="The Loads screen of the demo: bars per label for twelve monthly loads as sales_all sees them, a failed run in red, and the October load drawn on the graph, with its 24 added and 3 changed rows listed beside it" width="100%"></p>
 
 Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}` (`sql` in place of `cypher` and `columns` on the postgres store); `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
 To see all of this on the synthetic shop in one command, on a fresh database: `demos/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/demo/) is that run.
 
-**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes the app and every answer it asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the app then reads the files instead of the API, View as offers the roles the scenarios use, the timeline the newest 16 loads and approvals and every tag, and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Loads is exported as those roles see it, so a reader's copy shows no runs; the live demo shows made-up sample runs there instead, and says so. Export only what its viewers may see: the files hold the rows of every exported role.
+**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes the app and every answer it asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the app then reads the files instead of the API, View as offers the roles the scenarios use, the timeline the newest 16 loads and approvals and every tag, and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Loads is exported as those roles see it, so a reader's copy shows no runs; the live demo shows made-up sample runs there instead, and says so. The changes per load are counted from the exported roles' own views. Export only what its viewers may see: the files hold the rows of every exported role.
 
 **View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser, has `BYPASSRLS` or owns the tables is not filtered by row-level security, so the app opens as the reader role that sees most; pick your login in View as to see every row of the instant. The audit needs a login that can read all label tables. The names and row counts of loads need `SELECT` on `governed_ontology.load_log`; without it a role sees only when the loads ran. API calls need a header the app sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
@@ -1168,7 +1174,7 @@ A permission error is 403, a refused or malformed request 400, a missing or wron
 The image holds the CLI, the REST API and the MCP server; releases push it to `ghcr.io/workdd/governed-ontology`, and `docker build -t governed-ontology .` builds it from a checkout. It runs as a non-root user.
 
 ```bash
-docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.19.1 status --graph shopgraph
+docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.20.0 status --graph shopgraph
 ```
 
 `charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL, and a Neo4j or Memgraph if the graph is there, that run elsewhere:

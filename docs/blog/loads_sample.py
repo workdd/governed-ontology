@@ -47,8 +47,21 @@ def _report(graph: str, runs: list[dict[str, Any]]) -> dict[str, Any]:
             "failures": [r for r in runs if r["status"] == "failed"][:FAILURES]}
 
 
-def loads() -> dict[str, Any]:
-    """What /api/loads answers the login that loads, for four made-up graphs."""
+def _own(graph: str, instants: list[str]) -> dict[str, Any]:
+    """Monthly runs of the demo's own graph: one for each load the demo shows. One failed, and was started again by hand."""
+    runs: list[dict[str, Any]] = []
+    for i, at in enumerate(sorted(datetime.fromisoformat(t) for t in instants)):
+        start, took, schedule = at.astimezone(UTC) + timedelta(hours=1, minutes=30), round(3 + 0.2 * i, 1), "30 1 1 * *"
+        again: dict[str, Any] = {"ontology_version": None}
+        if i == max(len(instants) - 3, 1):
+            runs.append(_run(len(runs) + 1, start, 10.0, 0, (0, 0), schedule, "32d", TIMEOUT))
+            start, again = start + timedelta(minutes=50), again | {"trigger": "manual", "schedule": None, "time_zone": None}
+        runs.append(_run(len(runs) + 1, start, took, 80 + 12 * i, (18, 3), schedule, "32d") | {"as_of": at} | again)
+    return _report(graph, runs)
+
+
+def loads(graph: str | None = None, instants: list[str] | None = None) -> dict[str, Any]:
+    """What /api/loads answers the login that loads: for the demo's own graph at its loads' instants, and for made-up ones."""
     rng = random.Random(7)
 
     def series(first: datetime, step: timedelta, count: int, seconds: tuple[float, float], rows: int, schedule: str,
@@ -66,7 +79,8 @@ def loads() -> dict[str, Any]:
         return out
 
     hour, day = timedelta(hours=1), timedelta(days=1)
-    return {"viewing_as": None, "graphs": [
+    own = [_own(graph, instants)] if graph and instants else []
+    return {"viewing_as": None, "graphs": own + [r for r in [
         _report("shopgraph", series(datetime(2026, 12, 20, 19, 0, 2, tzinfo=UTC), hour, 30, (32, 58), 182_000, "0 * * * *",
                                     "2h", {10: (10.0, TIMEOUT), 20: (1.2, COLUMN_GONE)})),
         _report("partsgraph", series(datetime(2026, 11, 1, 3, 30, 1, tzinfo=UTC), 7 * day, 8, (48, 64), 410_000,
@@ -74,4 +88,4 @@ def loads() -> dict[str, Any]:
         _report("supplygraph", series(datetime(2026, 12, 8, 2, 0, 1, tzinfo=UTC), day, 14, (95, 140), 730_000, "0 2 * * *",
                                       "26h", {12: (5.0, TABLE_GONE), 13: (5.0, TABLE_GONE)})),
         _report("trialgraph", [_run(1, datetime(2026, 12, 18, 20, 0, 0, tzinfo=UTC), 2.1, 1_240, (1_240, 0), None, None)]),
-    ]}
+    ] if r["graph"] != graph]}

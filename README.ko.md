@@ -11,6 +11,13 @@
 
 **AI 에이전트를 MCP 로 PostgreSQL 에 연결해도, 에이전트는 자기 DB 역할이 읽을 수 있는 것만 봅니다.** 명령 하나로 스키마를 통제되는 그래프로 만듭니다. 노드마다 누가 볼 수 있는지, 특정 날짜에 어떤 모습이었는지, 변경마다 누가 승인했는지를 관리합니다.
 
+## 무엇을 막고 무엇을 아끼나
+
+| | 없을 때 | 있을 때 | 화면 |
+| --- | --- | --- | --- |
+| 역할별 접근 관리 | Apache AGE 라벨 테이블에 행 수준 보안만 걸면 [Cypher 쿼리 5종 중 4종](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)이 볼 수 없어야 할 데이터를 돌려줍니다 | 5종 모두 막히거나 거부됩니다. 예시 쇼핑몰 감사에서 [검사 16개 중 누출 0개](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
+| 주기 적재 | 적재할 때마다 이전 값을 덮어써서 지난 보고서의 근거가 사라집니다. 아니면 날짜마다 전체 사본을 둬야 합니다 | 과거 시점을 그대로 조회합니다. 8번 적재하며 [확인한 모든 시점이 원본 사본과 일치](https://github.com/workdd/governed-ontology/pull/204)했습니다(역할 3개). 주문, 결제, 리뷰의 1%가 바뀐 적재는 [133 MB 그래프에 1.7 MB](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants)를 더하고, 변경이 없으면 0 MB 입니다 | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
+
 ## 빠른 시작
 
 ```bash

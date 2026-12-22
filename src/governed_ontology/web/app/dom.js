@@ -40,6 +40,7 @@ export function icon(name) {
   const paths = {
     lock: ["M4.5 7V5a3.5 3.5 0 0 1 7 0v2", "M3 7h10v7H3z"], close: ["M4 4l8 8M12 4l-8 8"], search: ["M7 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8", "M10 10l4 4"],
     play: ["M5 3l8 5-8 5z"], pause: ["M5 3v10M11 3v10"], prev: ["M10 3L5 8l5 5"], next: ["M6 3l5 5-5 5"], plus: ["M8 3v10M3 8h10"], minus: ["M3 8h10"],
+    check: ["M3 8.5l3.5 3.5L13 4.5"], warn: ["M8 2.5l6 11H2z", "M8 7v3M8 11.8v.1"],
   };
   return S("svg", { viewBox: "0 0 16 16", class: "icon", "aria-hidden": "true" }, paths[name].map((d) => S("path", { d })));
 }

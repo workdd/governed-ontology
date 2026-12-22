@@ -33,7 +33,7 @@ from urllib.parse import parse_qs, urlparse
 import psycopg
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from . import backend, db, explore, governance, instants, runs
+from . import access_map, backend, db, explore, governance, instants, runs
 from .mcp_server import ToolError, Tools, _json
 from .policy import qi
 from .spec import Spec, SpecError
@@ -83,6 +83,7 @@ MAX_EDGES = explore.MAX_EDGES
 MAX_CANDIDATES = 12  # roles whose rows are counted to pick the one an all-seeing login starts as
 ACTIVITY_LOADS = 24  # newest loads whose changes the timeline draws as bars
 ACTIVITY_SECONDS = 4.0
+LOAD_CHANGES_SECONDS = 8.0  # the same per label and with the links, for the Loads screen
 
 
 def load_scenarios(path: str) -> list[dict[str, Any]]:
@@ -330,11 +331,14 @@ class Data:
                          for l in spec.labels.values()}
                 rows.append({"role": r, "can_view_as": switch, "cells": cells})
             leaks: dict[str, Any] = {}
+            unchecked: dict[str, dict[str, int]] = {}  # rows a probe returned and the audit could not judge
             audit_error = None
             if with_audit:
                 try:
                     for res in backend.for_connection(conn, self.graph).audit(spec, [r for r in roles if r in mine], at):
                         cell = leaks.setdefault(res.role, {})
+                        if res.unverifiable:
+                            unchecked.setdefault(res.role, {})[res.probe] = res.unverifiable
                         cell[res.probe] = ("denied" if res.denied else
                                            f"leak {len(res.leaked)}" if res.leaked else
                                            f"over-blocked {len(res.missing)}" if res.missing else "ok")
@@ -345,7 +349,29 @@ class Data:
                       "kinds": {l.name: ("edge" if l.is_edge else "vertex") for l in spec.labels.values()},
                       "readers": {l.name: l.readers for l in spec.labels.values()},
                       "as_of": at.isoformat() if at else "now", "rows": rows,
-                      "audit": leaks if with_audit else None, "audit_error": audit_error})
+                      "audit": leaks if with_audit else None, "unchecked": unchecked, "audit_error": audit_error})
+
+    def access(self, role: str | None = None, as_of: str | None = None, offered: list[str] | None = None) -> dict[str, Any]:
+        """Roles, memberships and grants to draw, at the instant: what allowed it then and allows it now.
+
+        offered names the roles a page can view as, when it is a copy that offers only those.
+        """
+        role, at = self._as(role), _ts(as_of)
+        with self._open() as conn:
+            spec = self._spec(conn)
+            if spec is None:
+                raise DashboardError(f"{self.graph} has no applied version")
+            b = backend.for_connection(conn, self.graph)
+            viewer = role
+            if role is None:  # the login itself, unless no rule applies to it
+                viewer, free = conn.execute("SELECT rolname::text, rolsuper OR rolbypassrls FROM pg_roles "
+                                            "WHERE rolname = current_user").fetchone()
+                if free or (explore.is_table_store(b) and self._sees_every_version(conn, b, None)):
+                    viewer = None
+            if offered is None:
+                full = explore.is_table_store(b) or b.edition() == "enterprise"
+                offered = explore.roles_to_view_as(conn, spec) if full else []
+            return _json(access_map.build(b, spec, offered, viewer, at))
 
     def versions(self) -> dict[str, Any]:
         return {"versions": self.tools.versions()}
@@ -535,39 +561,66 @@ class Data:
 
     def activity(self, role: str | None = None) -> dict[str, Any]:
         """How many vertices each of the newest loads added, removed and changed in the role's view."""
+        loads, whole, _ = self._each_load(role, ACTIVITY_SECONDS, edges=False)
+        kinds = ("added", "removed", "changed")
+        return _json({"loads": [{"as_of": l["as_of"], **{k: sum(c[k] for c in l["labels"].values()) for k in kinds}}
+                                for l in loads], "partial": not whole})
+
+    def load_changes(self, role: str | None = None) -> dict[str, Any]:
+        """What each of the newest loads added, removed and changed, per label, in the role's view.
+
+        Counted from what the role itself reads at the two instants, never from what the load recorded: that counts
+        rows of labels, and of regions, the role may not see. A label it may not read is not even named.
+        """
+        loads, whole, names = self._each_load(role, LOAD_CHANGES_SECONDS, edges=True)
+        return _json({"loads": loads, "labels": [{"label": n, "kind": "edge" if e else "vertex"} for n, e in names],
+                      "partial": not whole, "viewing_as": role})
+
+    def _each_load(self, role: str | None, seconds: float, edges: bool,
+                   ) -> tuple[list[dict[str, Any]], bool, list[tuple[str, bool]]]:
+        """(the newest loads with their changes per label, whether that is all of them, the labels the role reads)."""
         from . import changes
         role = self._as(role)
         line = self.timeline(role, 1000)
         loads = [e for e in line["events"] if e["kind"] == "load"]  # newest first
         out: list[dict[str, Any]] = []
+        names: list[tuple[str, bool]] = []
         started = time.monotonic()
         try:
             with self.tools._connect(role) as conn:
-                conn.execute(f"SET statement_timeout = '{int(ACTIVITY_SECONDS * 1000)}ms'")
+                conn.execute(f"SET statement_timeout = '{int(seconds * 1000)}ms'")
                 b = backend.for_connection(conn, self.graph)
                 if not explore.is_table_store(b):  # a past instant of the other stores is a copy to build
-                    return {"loads": [], "partial": True}
-                names = [n for n, edge in b.readable_labels(self.graph) if not edge]
+                    return [], False, []
+                names = [(n, e) for n, e in b.readable_labels(self.graph) if edges or not e]
                 for e, before in zip(loads[:ACTIVITY_LOADS], [*loads[1:], None]):
-                    if time.monotonic() - started > ACTIVITY_SECONDS or not names:
+                    if time.monotonic() - started > seconds or not names or (before is None and line["more"]):
                         break
-                    counts = {"added": 0, "removed": 0, "changed": 0}
+                    one: dict[str, Any] = {"as_of": e["as_of"], "loaded_at": e["loaded_at"], "before": before and before["as_of"]}
                     if before is None:  # the first load added everything it brought
-                        for n in names:
-                            counts["added"] += b.count(n, False, graph=self.graph, as_of=e["as_of"])
+                        hidden = changes._unreadable(b, self.graph, _at(e["as_of"]))
+                        with explore.reading(b, Spec(graph=self.graph, version=0, schema=""), None, _iso(_at(e["as_of"]))) as r:
+                            counts = {}
+                            for n in (n for n, _ in names if n not in hidden):
+                                left = max(1, int((seconds - time.monotonic() + started) * 1000))  # reading() gives each 15 s
+                                r.conn.execute(f"SET LOCAL statement_timeout = '{left}ms'")
+                                counts[n] = r.count(n)
+                        pruned = instants.thinned(conn, self.graph, _at(e["as_of"])) is not None
+                        one |= {"pruned": pruned, "incomplete": []}
+                        one |= {"labels": {n: {"kind": "edge" if edge else "vertex", "added": counts[n], "removed": 0,
+                                               "changed": 0} for n, edge in names if counts.get(n)},
+                                "not_compared": sorted(n for n, _ in names if n in hidden)}
                     else:
-                        found = changes.compare(conn, self.graph, _at(before["as_of"]), _at(e["as_of"]), names, 1)
-                        for c in found["labels"].values():
-                            for k in counts:
-                                counts[k] += c[k]
-                    out.append({"as_of": e["as_of"], **counts})
+                        found = changes.compare(conn, self.graph, _at(before["as_of"]), _at(e["as_of"]), [n for n, _ in names], 1)
+                        one |= {k: found[k] for k in ("labels", "not_compared", "incomplete")} | {"pruned": "warnings" in found}
+                    out.append(one)
         except (backend.BackendError, instants.InstantError):
-            pass  # too slow or not readable: the bars that are ready
+            pass  # too slow or not readable: the loads that are ready
         except psycopg.errors.InsufficientPrivilege:
-            return {"loads": [], "partial": False}  # a role that reads nothing here
+            return [], True, []  # a role that reads nothing here
         except psycopg.Error as e:
             raise DashboardError(e.diag.message_primary or str(e)) from e
-        return _json({"loads": out, "partial": len(out) < len(loads) or line["more"]})
+        return out, len(out) == len(loads) and not line["more"], names
 
     def changes(self, a: str, b: str | None = None, role: str | None = None) -> dict[str, Any]:
         """What role sees added, removed and changed from instant a to instant b."""
@@ -759,25 +812,38 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
         files[f"overview-{role}"] = data.overview(role)
         files[f"history-{role}"] = data.history(role)
         files[f"loads-{role}"] = data.loads(role, only=True)
+    matrices: dict[str, Any] = {}  # by instant: the roles share most of them
+
+    def matrix_at(at: str) -> Any:
+        if at not in matrices:
+            matrices[at] = data.matrix(roles, at, with_audit=True)
+        return matrices[at]
     for role in roles or [None]:
         suffix = f"-{role}" if role else ""
+        files[f"access{suffix}-now"] = data.access(role, offered=roles)
         try:
             line = data.timeline(role, STATIC_INSTANTS)
             instants = dict.fromkeys(e["as_of"] for e in line["events"])
-            graphs = [(data.graph_at(role, at), data.overview(role, at)) for at in instants]
-            files[f"activity{suffix}"] = data.activity(role)
+            graphs = [{"graph": data.graph_at(role, at), "overview": data.overview(role, at), "matrix": matrix_at(at),
+                       "access": data.access(role, at, roles)} for at in instants]
+            files[f"activity{suffix}"], files[f"load-changes{suffix}"] = data.activity(role), data.load_changes(role)
         except DashboardError as e:  # no past instants (memgraph), or a role that may open none
             graphs = []
             line = {"events": [], "more": False, "note": str(e)}
+            files[f"load-changes{suffix}"] = {"loads": [], "labels": [], "partial": False, "viewing_as": role}
         files[f"timeline{suffix}"] = line
         files[f"graph{suffix}-now"] = data.graph_at(role)
-        for i, (g, o) in enumerate(graphs):
-            files[f"graph{suffix}-{i}"], files[f"overview{suffix}-{i}"] = g, o
+        for i, answers in enumerate(graphs):
+            files |= {f"{name}{suffix}-{i}": answer for name, answer in answers.items()}
         # the page offers these pairs, older first; approvals and applies change no row
         pairs = list(dict.fromkeys(e["as_of"] for e in line["events"] if e["kind"] in ("load", "tag")))[:STATIC_COMPARED]
         for j, b in enumerate(pairs):
             for i, a in enumerate(pairs[j + 1:], j + 1):
                 files[f"changes{suffix}-{i}-{j}"] = data.changes(a, b, role)
+        if bars := files.get(f"load-changes{suffix}"):  # only loads whose graph is in the copy
+            loads = [l for l in bars["loads"] if l["as_of"] in pairs and l["before"] in (None, *pairs)]
+            files[f"load-changes{suffix}"] = bars | {"loads": loads,
+                                                     "partial": bars["partial"] or len(loads) < len(bars["loads"])}
     files["static"] = {"roles": roles or []}
     files["session"] = data.session() | {"roles": roles or [], "start_as": (roles or [None])[0]}
     vs = [v["version"] for v in files["versions"]["versions"]]
@@ -905,6 +971,10 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
                     out = data.session()
                 elif u.path == "/api/activity":
                     out = data.activity(q.get("role"))
+                elif u.path == "/api/load-changes":
+                    out = data.load_changes(q.get("role"))
+                elif u.path == "/api/access":
+                    out = data.access(q.get("role"), q.get("as_of"))
                 elif u.path == "/api/node":
                     out = data.node(q["label"], q["key"], *seen)
                 elif u.path == "/api/neighbours":

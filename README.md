@@ -13,6 +13,13 @@
 
 **Connect AI agents to your PostgreSQL through MCP, and they see only what their database role may read.** One command turns a schema into a governed graph: who may see each node, what it looked like on any date, and who approved each change.
 
+## What it prevents and saves
+
+| | Without it | With it | See it |
+| --- | --- | --- | --- |
+| Access per role | Row-level security on Apache AGE's label tables alone: [4 of 5 kinds of Cypher query](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated) return data the role may not read | All 5 are blocked or denied. The audit of the example shop: [0 of 16 probes leak](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
+| Scheduled loads | Each load overwrites the last, and what a report was based on is gone; or every date is kept as a full copy | Past dates stay readable: over 8 loads, [every instant checked matched a copy of the source](https://github.com/workdd/governed-ontology/pull/204), for 3 roles. A load where 1% of orders, payments and reviews changed [adds 1.7 MB to a 133 MB graph](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants), one with no change 0 MB | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
+
 ## Quick start
 
 ```bash
