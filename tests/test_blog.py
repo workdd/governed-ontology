@@ -1,6 +1,8 @@
 """The blog under docs/blog renders into the Pages site next to the dashboard copy."""
 
 import importlib.util
+import json
+import re
 from pathlib import Path
 
 import pytest
@@ -86,3 +88,23 @@ def test_a_readme_without_the_first_steps_is_refused(tmp_path):
     (tmp_path / "README.md").write_text("# no sections\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Quick start"):
         blog.start_section(tmp_path / "README.md")
+
+
+def test_the_dashboard_copy_shows_sample_loads_and_says_so(tmp_path):
+    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
+    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "static.json").write_text('{"roles": ["sales", "support"]}', encoding="utf-8")
+    blog.build(tmp_path)
+    written = blog.build(tmp_path)
+    page = (tmp_path / "index.html").read_text(encoding="utf-8")
+    loads = page[page.index('<section id="loads">'):page.index('<section id="scenarios">')]
+    assert loads.count("Sample data") == 1
+    assert "except Loads, which shows sample data" in page
+    assert 'href="#loads">example with sample data' in page  # the README's link stays on the page
+    answers = [(tmp_path / "data" / f"loads-{role}.json").read_text(encoding="utf-8") for role in ("sales", "support")]
+    assert answers[0] == answers[1] and "data/loads-sales.json" in written
+    graphs = json.loads(answers[0])["graphs"]
+    assert {g["state"] for g in graphs} == {"fresh", "stale", "unknown"}
+    assert {r["status"] for g in graphs for r in g["runs"]} == {"succeeded", "failed"}
+    assert set(re.findall(r"\d+\.\d+\.\d+\.\d+", answers[0])) == {"192.0.2.12"}  # documentation addresses only

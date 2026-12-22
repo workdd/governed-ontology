@@ -41,7 +41,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 | 查询过去的时间点 | 当时有效的内容用 `as_of`，当时已加载的内容用 `known_at` | [Access and versions](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#access-and-versions-at-a-glance) |
 | 变更需要审批 | 与真正的审核人一起逐步执行 `init`、`propose`、`approve`、`apply`、`load` | [逐步执行](https://github.com/workdd/governed-ontology/blob/main/docs/guide.zh-CN.md#在自己的数据库上逐步执行) |
 | 团队或服务共同使用 | 每人一个令牌的 `mcp --http`，或提供 REST 的 `api` | [Team server](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#one-server-for-a-team-http)、[REST API](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-a-service-rest-api) |
-| 定时加载与管理 | 由 cron、systemd 或 Helm chart 按每个图谱各自的周期执行 `load`。下次运行、新鲜度、耗时和失败记录在 `dashboard` 与 `load-history` 中查看 | [定时加载与管理](https://github.com/workdd/governed-ontology/blob/main/docs/guide.zh-CN.md#定时加载与管理) |
+| 定时加载与管理 | 由 cron、systemd 或 Helm chart 按每个图谱各自的周期执行 `load`。下次运行、新鲜度、耗时和失败记录在 `dashboard` 与 `load-history` 中查看 | [定时加载与管理](https://github.com/workdd/governed-ontology/blob/main/docs/guide.zh-CN.md#定时加载与管理)，[示例页面（示例数据）](https://workdd.github.io/governed-ontology/#loads) |
 | 部署 | 容器镜像，以及用于 REST API 和定时 `load`、`status`、`audit` 的 Helm chart | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm)、[Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **状态：alpha。** 在 CI 中于 PostgreSQL 16 与 AGE 1.6.0，以及不含 AGE 的 PostgreSQL 17 上测试。超级用户、表的所有者以及 `vle_roles` 中的角色可以看到整个图谱，读者仍能看到标签名等目录元数据：[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)。如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。

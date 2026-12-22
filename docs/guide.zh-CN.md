@@ -223,6 +223,8 @@ governed-ontology load-history                                         # 在终�
 governed-ontology load-history --graph shopgraph --failed              # 只看失败
 ```
 
+可在[在线演示](https://workdd.github.io/governed-ontology/#loads)中查看用示例数据绘制的页面。
+
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="示例数据的 Loads 页面：四个图谱的状态、周期与下次运行；下方是每次运行的耗时柱状图，失败为红色，并列出错误" width="100%"></p>
 
 | 项目 | 含义 |
