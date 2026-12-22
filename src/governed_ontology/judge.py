@@ -10,9 +10,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
-import subprocess
-import tempfile
 import types
 import urllib.error
 import urllib.request
@@ -59,11 +56,11 @@ NO_CREDENTIALS = "no Anthropic credentials (run `ant auth login` or set ANTHROPI
 
 
 class LLMCallError(Exception):
-    """A call through ClaudeCodeClient or OpenAIClient failed; the message says why."""
+    """A call through OpenAIClient failed; the message says why."""
 
 
 def _sdk():
-    """The anthropic module, or stand-ins whose errors are never raised when only Claude Code is used."""
+    """The anthropic module, or stand-ins whose errors are never raised when only OpenAIClient is used."""
     try:
         import anthropic
         return anthropic
@@ -72,43 +69,6 @@ def _sdk():
             status_code = 0
         return types.SimpleNamespace(AuthenticationError=_Never, RateLimitError=_Never, APIStatusError=_Never,
                                      APIConnectionError=_Never, APIError=_Never)
-
-
-class ClaudeCodeClient:
-    """Calls Claude through the local Claude Code CLI (`claude -p`), with the login Claude Code already has,
-    such as a Claude subscription. It stands in for the SDK client: `beta.messages.create` with a system
-    prompt, one user message and a JSON schema. Tools, MCP servers and settings are turned off, and it runs
-    in the temp directory, so the call sees only the prompt. Meant for local development and evaluation
-    with your own Claude Code; use the SDK and an API key for anything shared or automated."""
-
-    def __init__(self, command: str = "claude", timeout: int = 600):
-        if shutil.which(command) is None:
-            raise RuntimeError(f"Claude Code CLI `{command}` not found on PATH")
-        self.command, self.timeout = command, timeout
-        self.beta = types.SimpleNamespace(messages=types.SimpleNamespace(create=self.create))
-
-    def create(self, *, model: str, system: str, messages: list[dict], output_config: dict, **_):
-        schema = output_config["format"]["schema"]
-        cmd = [self.command, "-p", "--model", model, "--no-session-persistence", "--setting-sources", "",
-               "--strict-mcp-config", "--tools", "", "--output-format", "json",
-               "--system-prompt", system, "--json-schema", json.dumps(schema)]
-        try:
-            p = subprocess.run(cmd, input=messages[0]["content"], capture_output=True, text=True,
-                               timeout=self.timeout, cwd=tempfile.gettempdir())
-        except subprocess.TimeoutExpired as e:
-            raise LLMCallError("Claude Code timed out") from e
-        try:
-            d = json.loads(p.stdout)
-        except ValueError as e:
-            raise LLMCallError(f"Claude Code failed (exit {p.returncode}): {(p.stderr or p.stdout).strip()[:200]}") from e
-        if d.get("is_error") or d.get("subtype") != "success":
-            raise LLMCallError(f"Claude Code error: {str(d.get('result') or d.get('subtype'))[:200]}")
-        out = d.get("structured_output")
-        if out is None:
-            raise LLMCallError("Claude Code gave no structured answer")
-        used = next(iter(d.get("modelUsage") or {}), model)
-        return types.SimpleNamespace(stop_reason="end_turn", model=used,
-                                     content=[types.SimpleNamespace(type="text", text=json.dumps(out))])
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -172,39 +132,18 @@ class OpenAIClient:
             model=str(d.get("model") or self.model), content=[types.SimpleNamespace(type="text", text=text[start:end + 1])])
 
 
-def pick_client(backend: str, endpoint: str | None = None, api_key: str | None = None, model: str | None = None):
+def pick_client(endpoint: str | None = None, api_key: str | None = None, model: str | None = None):
     """The client for drafting: the endpoint when one is set, else Claude, else None: no LLM is configured."""
     if endpoint:
         return OpenAIClient(endpoint, model or "", api_key)
-    if backend != "sdk":
-        return ready_client(backend)
-    try:
-        return ready_client(backend)
-    except RuntimeError:
-        return None
+    return claude_client()
 
 
-def make_client(backend: str):
-    """None for the SDK (each caller makes its own), or a ClaudeCodeClient."""
-    if backend == "sdk":
-        return None
-    if backend == "claude-code":
-        return ClaudeCodeClient()
-    raise ValueError(f"unknown LLM backend {backend!r}: use sdk or claude-code")
-
-
-def ready_client(backend: str):
-    """A client with Claude credentials, checked before any work: `init` describes with Claude by default."""
-    if backend == "claude-code":
-        return ClaudeCodeClient()  # raises when `claude` is not on PATH
-    if backend != "sdk":
-        raise ValueError(f"unknown LLM backend {backend!r}: use sdk or claude-code")
+def claude_client():
+    """The Anthropic SDK's client, or None when it has no credentials."""
     import anthropic
     client = anthropic.Anthropic()  # ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile
-    if not (client.api_key or client.auth_token or client.credentials):
-        raise RuntimeError("no Claude credentials: set ANTHROPIC_API_KEY or run `ant auth login`, or pass "
-                           "--llm-backend claude-code to use a logged-in `claude` CLI")
-    return client
+    return client if client.api_key or client.auth_token or client.credentials else None
 
 
 class ClaudeJudge:

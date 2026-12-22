@@ -74,6 +74,15 @@ def _relabel_message(spec: Spec, bad: dict[str, list[str]]) -> str:
     return "\n".join(lines)
 
 
+def _no_llm_backend(ctx, param, value: str | None) -> None:
+    if value not in (None, "", "sdk"):  # sdk was the default, and is what happens anyway
+        raise click.UsageError(
+            f"--llm-backend {value} (GOVERNED_ONTOLOGY_LLM_BACKEND) was removed in 0.19.0: governed-ontology no longer runs the "
+            "claude CLI. Set ONTOLOGY_LLM_ENDPOINT and ONTOLOGY_LLM_MODEL to use any OpenAI-compatible endpoint, or build the "
+            "graph without a model and let your own Claude Code propose the descriptions over MCP: "
+            "governed-ontology mcp --graph GRAPH --allow-propose")
+
+
 def _llm_options(f):
     """The model that drafts text: --llm-endpoint when set, else Claude, else none."""
     for o in reversed((
@@ -84,10 +93,9 @@ def _llm_options(f):
                      help="Key for --llm-endpoint, if it needs one. Prefer the variable: other users of this machine "
                           "can see command lines."),
         click.option("--llm-model", envvar="ONTOLOGY_LLM_MODEL", help=f"Default for Claude: {CLAUDE_MODEL}."),
-        click.option("--llm-backend", type=click.Choice(["sdk", "claude-code"]), default="sdk", show_default=True,
-                     envvar="GOVERNED_ONTOLOGY_LLM_BACKEND",
-                     help="How to reach Claude. sdk: the Anthropic SDK (API key or `ant auth login`). claude-code: the "
-                          "local `claude` CLI with its own login; for local use."),
+        # gone in 0.19.0; still read, so that a script or a variable that asks for it is told what to use instead
+        click.option("--llm-backend", envvar="GOVERNED_ONTOLOGY_LLM_BACKEND", hidden=True, expose_value=False,
+                     is_eager=True, callback=_no_llm_backend),
         click.option("--llm-describe/--no-llm-describe", default=True, show_default=True,
                      help="Draft what labels, properties and business terms mean, from column comments first, then with "
                           "the LLM. With no LLM configured only the comments are used. With --from-spec only empty "
@@ -152,7 +160,7 @@ def main() -> None:
                                              "neither has nor excludes.")
 def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, infer: bool, threshold: float,
          min_distinct: int, sample: int, llm: bool, llm_propose: bool, naming_file: str | None, llm_naming: bool,
-         llm_endpoint: str | None, llm_api_key: str | None, llm_model: str | None, llm_backend: str,
+         llm_endpoint: str | None, llm_api_key: str | None, llm_model: str | None,
          llm_samples: bool, from_spec: str | None, valid_from_column: str | None,
          strict: bool, llm_describe: bool, keys_from_data: bool = True, vector_on: bool = False,
          vector_model: str = "hash", vector_min_z: float = 0.0, vector_min_distinct: int = 1,
@@ -173,7 +181,7 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
     if llm_describe:  # before the source is read, so a wrong setting fails at once
         from .judge import pick_client
         try:
-            describer_client = pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model)
+            describer_client = pick_client(llm_endpoint, llm_api_key, llm_model)
         except RuntimeError as e:
             raise click.ClickException(f"{e}; or pass --no-llm-describe to draft without descriptions") from e
     reviewed = Spec.load(from_spec) if from_spec else None
@@ -185,14 +193,13 @@ def init(source: str, schemas: tuple[str, ...], graph: str, output: str | None, 
         spec, warnings = introspect.draft_spec(tables, graph, schema, schemas_[1:])
         warnings[:0] = getattr(conn, "notes", []) + key_notes
         if infer or llm or llm_propose or naming_file or llm_naming or vector_on:
-            from .judge import make_client, pick_client
-            try:
-                client = None
-                if llm or llm_propose or llm_naming:
-                    client = (pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model) if llm_endpoint
-                              else make_client(llm_backend))
-            except RuntimeError as e:
-                raise click.ClickException(str(e)) from e
+            from .judge import pick_client
+            client = None  # each step then makes its own Claude client, and says so when it has no credentials
+            if llm_endpoint and (llm or llm_propose or llm_naming):
+                try:
+                    client = pick_client(llm_endpoint, llm_api_key, llm_model)
+                except RuntimeError as e:
+                    raise click.ClickException(str(e)) from e
             naming = _naming(tables, naming_file, llm_naming, llm_model, client)
             if naming:
                 spec.naming = naming.to_dict()
@@ -752,7 +759,7 @@ def certify_first(dsn: str, spec: Spec, approver: str, on_step=lambda step: None
 @click.pass_context
 def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[str, ...], graph: str, approver: str | None,
                output: str | None, llm_describe: bool, llm_endpoint: str | None, llm_api_key: str | None,
-               llm_model: str | None, llm_backend: str) -> None:
+               llm_model: str | None) -> None:
     """From a schema to a graph an agent can query, in one command: init, propose, approve, apply, load.
 
     For trying governed-ontology on your own data. Version 1 is approved by an approver role on your behalf;
@@ -769,7 +776,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
             raise click.ClickException(f"{graph} already has versions: use `ontology propose` and "
                                        "`ontology approve` for the next one, or pick another --graph")
     ctx.invoke(init, source=source, schemas=schemas, graph=graph, output=output, llm_describe=llm_describe,
-               llm_endpoint=llm_endpoint, llm_api_key=llm_api_key, llm_model=llm_model, llm_backend=llm_backend)
+               llm_endpoint=llm_endpoint, llm_api_key=llm_api_key, llm_model=llm_model)
     spec = Spec.load(output)
     spec.approvers, spec.min_approvals = [approver], 1
     Path(output).write_text(spec.to_yaml(), encoding="utf-8")
@@ -1100,7 +1107,7 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
 @_llm_options
 def start(dsn: str | None, graph: str | None, port: int, no_browser: bool, allowed_hosts: tuple[str, ...], container: bool,
           max_age: str | None, llm_describe: bool, llm_endpoint: str | None, llm_api_key: str | None,
-          llm_model: str | None, llm_backend: str) -> None:
+          llm_model: str | None) -> None:
     """Open the app in your browser: connect to a database, look at its graphs, or build one from your tables.
 
     It answers only on this machine and only the browser that opened the link it prints. The link works once.
@@ -1118,7 +1125,7 @@ def start(dsn: str | None, graph: str | None, port: int, no_browser: bool, allow
     if llm_describe:
         from .judge import pick_client
         try:
-            client = pick_client(llm_backend, llm_endpoint, llm_api_key, llm_model or CLAUDE_MODEL)
+            client = pick_client(llm_endpoint, llm_api_key, llm_model or CLAUDE_MODEL)
         except RuntimeError as e:
             raise click.ClickException(f"{e}; or pass --no-llm-describe") from e
     app = start_mod.Start(max_age=max_age, client=client, model=llm_model or CLAUDE_MODEL)

@@ -349,7 +349,7 @@ def test_init_llm_describe(database, tmp_path, monkeypatch):
         {"rules": [], "derived": [], "metrics": [
             {"key": "orders_total", "label": "Orders", "aggregate": "count", "field": "", "filter_rules": [],
              "via": [], "group_by": [], "time_field": "", "time_grain": "", "unit_field": "", "description": ""}]})
-    monkeypatch.setattr(judge, "ready_client", lambda backend: client)
+    monkeypatch.setattr(judge, "claude_client", lambda: client)
     out_file = tmp_path / "o.yaml"
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file))
     d = yaml.safe_load(out_file.read_text(encoding="utf-8"))
@@ -367,7 +367,7 @@ def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tm
 
     def boom(*a, **k):
         raise SpecError("term x: mentions ['Y'] outside its labels")
-    monkeypatch.setattr(judge, "ready_client", lambda backend: object())
+    monkeypatch.setattr(judge, "claude_client", lambda: object())
     monkeypatch.setattr(describe, "fill_meaning", boom)
     out_file = tmp_path / "o.yaml"
     out = run("init", "--source", database, "--schema", "shop", "--graph", "shopgraph", "-o", str(out_file), ok=False)
@@ -376,11 +376,16 @@ def test_init_llm_describe_reports_a_spec_error_without_a_traceback(database, tm
     assert not out_file.exists()
 
 
-def test_init_claude_code_backend_needs_the_cli(monkeypatch):
-    monkeypatch.setenv("PATH", "")
-    out = run("init", "--source", "postgresql://nobody@127.0.0.1:1/none", "--schema", "s", "--graph", "ggg",
-              "--llm-backend", "claude-code", ok=False)
-    assert out.exit_code == 1 and "`claude` not found" in out.output
+@pytest.mark.parametrize("command", ["init", "quickstart", "start"])
+def test_the_removed_llm_backend_is_refused_with_what_to_use_instead(command, monkeypatch):
+    given = {"init": ["--source", "postgresql://nobody@127.0.0.1:1/none", "--graph", "ggg"], "start": [],
+             "quickstart": ["--dsn", "postgresql://nobody@127.0.0.1:1/none", "--graph", "ggg"]}[command]
+    out = run(command, *given, "--llm-backend", "claude-code", ok=False)
+    assert out.exit_code == 2 and "removed in 0.19.0" in out.output
+    assert "ONTOLOGY_LLM_ENDPOINT" in out.output and "--allow-propose" in out.output
+    monkeypatch.setenv("GOVERNED_ONTOLOGY_LLM_BACKEND", "claude-code")
+    assert run(command, *given, ok=False).output == out.output
+    assert "--llm-backend" not in run(command, "--help").output
 
 
 def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
@@ -409,20 +414,16 @@ def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
     assert again.exit_code == 1 and "quickgraph already has versions" in again.output
 
 
-def test_quickstart_passes_the_llm_backend_and_model_to_init(database, tmp_path, monkeypatch):
+def test_quickstart_passes_the_model_to_init(database, tmp_path, monkeypatch):
     from test_describe import Scripted
 
     import governed_ontology.judge as judge
-    seen = []
     client = Scripted({"labels": []}, {"terms": []}, {"rules": [], "metrics": [], "derived": []})
-
-    def ready(backend):
-        seen.append(backend)
-        return client
-    monkeypatch.setattr(judge, "ready_client", ready)
-    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickllm", "--llm-backend", "claude-code",
+    monkeypatch.setattr(judge, "claude_client", lambda: client)
+    # sdk was the default of the removed --llm-backend, and still means the same
+    run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickllm", "--llm-backend", "sdk",
         "--llm-model", "claude-x-1", "-o", str(tmp_path / "q.yaml"))
-    assert seen == ["claude-code"] and client.calls[0]["model"] == "claude-x-1"
+    assert client.calls[0]["model"] == "claude-x-1"
 
 
 def test_load_revokes_a_reader_that_lost_select_in_the_source(database, tmp_path):
