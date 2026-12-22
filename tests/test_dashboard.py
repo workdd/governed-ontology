@@ -108,7 +108,7 @@ def test_an_unreachable_store_is_reported_not_dropped(running, monkeypatch):
     import governed_ontology.dashboard as dash
 
     def down(*a, **k):
-        raise dash.backend.BackendError("neo4j is unreachable")
+        raise OSError("neo4j is unreachable")  # drivers have error classes of their own
     monkeypatch.setattr(dash.backend, "for_connection", down)
     status, body = call(running + "/api/overview", {"X-Governed-Ontology": "1"})
     assert status == 502 and "neo4j is unreachable" in json.loads(body)["error"]

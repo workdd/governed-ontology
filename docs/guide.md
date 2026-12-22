@@ -733,7 +733,7 @@ governed-ontology load-history --graph shopgraph --failed
 #   schedule 0 2 * * * (Asia/Seoul), next run 2026-12-23 02:00:00+0900
 ```
 
-**What is recorded.** Every run of the `load` command has a row in `governed_ontology.load_run` from the moment it starts: start, end, result, error, source rows read, versions created and closed, version, who ran it, and whether a schedule (`--scheduled-by`) or a person started it. A failed load is recorded too, as is one whose process was killed (`interrupted`). Two cases leave no row: the graph database could not be reached, and the scheduler never started the command. Both show as a missed run, 10 minutes after its time, and as stale data. `load_log` stays as it was: one row per load that committed.
+**What is recorded.** Every run of the `load` command has a row in `governed_ontology.load_run` from the moment it starts: start, end, result, error, source rows read, versions created and closed, version, who ran it, and whether a schedule (`--scheduled-by`) or a person started it. A failed load is recorded too, as is one whose process was killed (`interrupted`). Two cases leave no row: the graph database could not be reached, and the scheduler never started the command. Recording is best effort and never stops a load: if the database is lost after the load committed, its run stays `interrupted` while `load_log` has the load. Runs without a row show as a missed run, 10 minutes after its time, and as stale data. `load_log` stays as it was: one row per load that committed.
 
 **Who sees it.** An error can name source tables, so runs are shown only to the login that owns the table (the one that loads), superusers, and approvers of the graph's certified version, by row-level security. Readers of the graph see none. Credentials and duplicate key values are left out of the recorded error.
 
@@ -783,7 +783,8 @@ A systemd timer, enabled with `systemctl enable --now shopgraph-load.timer`:
 # /etc/systemd/system/shopgraph-load.service
 [Service]
 Type=oneshot
-EnvironmentFile=/etc/governed-ontology/shopgraph.env   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; for Neo4j also GOVERNED_ONTOLOGY_NEO4J_URI, _USER, _PASSWORD
+# ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; for Neo4j also GOVERNED_ONTOLOGY_NEO4J_URI, _USER, _PASSWORD
+EnvironmentFile=/etc/governed-ontology/shopgraph.env
 ExecStart=/usr/local/bin/governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --max-age 26h
 
 # /etc/systemd/system/shopgraph-load.timer
@@ -852,7 +853,7 @@ Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cyp
 
 To see all of this on the synthetic shop in one command, on a fresh database: `demos/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
 
-**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Export only what its viewers may see: the files hold the rows of every exported role.
+**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Loads is exported as those roles see it, so a reader's copy shows no runs. Export only what its viewers may see: the files hold the rows of every exported role.
 
 **View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. The Last load card and the load history need `SELECT` on `governed_ontology.load_log`; without it the card says *unknown* and names the missing grant, while *never* means nothing was loaded. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
@@ -1009,9 +1010,9 @@ docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontolog
 | Audit | `audit.enabled`, `audit.schedule` | A CronJob running `audit`; its Job fails on a leak or on a grant the applied spec does not allow |
 | Several graphs | `graphs` | The CronJobs above once per entry, each with its own schedules, store and Secret: [example](#with-helm) |
 | Neo4j, Memgraph | `neo4j.uri`, `neo4j.database`, `memgraph.uri`, `memgraph.database` | The store's address for the API, the load and the audit |
-| Time zone | `timeZone` | The `timeZone` of every CronJob |
+| Time zone | `timeZone` | The `timeZone` of every CronJob. Set it on a cluster whose zone is not UTC, or the dashboard cannot tell the next run |
 
-The chart does not create credentials: create a Secret and pass its name as `existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser). With `neo4j.uri`, also `GOVERNED_ONTOLOGY_NEO4J_USER` and `GOVERNED_ONTOLOGY_NEO4J_PASSWORD`; with `memgraph.uri`, the same with `MEMGRAPH`.
+The chart does not create credentials: create a Secret and pass its name as `existingSecret`. To keep the API from holding the login that loads into Neo4j or Memgraph, give it a Secret of its own with `api.existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser). With `neo4j.uri`, also `GOVERNED_ONTOLOGY_NEO4J_USER` and `GOVERNED_ONTOLOGY_NEO4J_PASSWORD`; with `memgraph.uri`, the same with `MEMGRAPH`.
 
 ```bash
 kubectl create secret generic shopgraph --from-literal=ONTOLOGY_DSN=postgresql://nina:...@db/app \

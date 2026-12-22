@@ -32,12 +32,14 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- end -}}
 
 {{/* Name of a graph's CronJob, at most 52 characters. With `graphs`, the graph's name is in it, with a hash
-     when the name had to change to fit Kubernetes, so two graphs never share one. */}}
+     where the graph's or the release's name had to change to fit, so no two share one. */}}
 {{- define "go.cronName" -}}
 {{- if .root.Values.graphs -}}
 {{- $slug := .graph | lower | replace "_" "-" | trunc 20 | trimSuffix "-" | trimPrefix "-" -}}
 {{- if ne $slug .graph -}}{{- $slug = printf "%s-%s" $slug (.graph | sha256sum | trunc 6) -}}{{- end -}}
-{{- printf "%s-%s-%s" (include "go.fullname" .root | trunc 17 | trimSuffix "-") .part $slug -}}
+{{- $full := include "go.fullname" .root -}}
+{{- if gt (len $full) 17 -}}{{- $full = printf "%s-%s" ($full | trunc 10 | trimSuffix "-") ($full | sha256sum | trunc 6) -}}{{- end -}}
+{{- printf "%s-%s-%s" $full .part $slug -}}
 {{- else -}}
 {{- printf "%s-%s" (include "go.fullname" .root) .part -}}
 {{- end -}}

@@ -235,7 +235,7 @@ async function get(path, p) {
     const base = path.replace("/api/", ""), role = p && p.get("role");
     const name = base + (base === "diff" ? `-${p.get("from")}-${p.get("to")}`
                  : base === "matrix" && p.get("audit") ? "-audit"
-                 : role && (base === "overview" || base === "history") ? "-" + role : "");
+                 : role && ["overview", "history", "loads"].includes(base) ? "-" + role : "");
     const res = await fetch(`data/${name}.json`);
     if (!res.ok) throw new Error("Not in this static copy");
     return res.json();

@@ -2,6 +2,7 @@
 {{- $entry := dict "name" .Values.graph }}
 {{- range .Values.graphs }}{{- if eq .name $.Values.graph }}{{- $entry = . }}{{- end }}{{- end }}
 {{- $g := include "go.graph" (dict "root" $ "entry" $entry) | fromJson }}
+{{- with .Values.api.existingSecret }}{{- $_ := set $g "secret" . }}{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

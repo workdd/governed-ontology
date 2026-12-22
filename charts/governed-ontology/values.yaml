@@ -45,12 +45,16 @@ api:
   replicas: 1
   port: 8080
   allowPropose: false
+  # A Secret for the API alone, with ONTOLOGY_DSN, GOVERNED_ONTOLOGY_API_TOKEN and, for a graph in Neo4j or
+  # Memgraph, a store login that needs no write access to the graph. Empty: the graph's Secret.
+  existingSecret: ""
   resources: {}
   service:
     type: ClusterIP
     port: 8080
 
-# Time zone of every schedule below, such as Asia/Seoul. Empty: the cluster's, which is UTC on most.
+# Time zone of every schedule below, such as Asia/Seoul. Empty: the cluster's, which is UTC on most. The
+# dashboard then takes the schedule as UTC, so set it on a cluster that runs in another zone.
 timeZone: ""
 
 # Loads run on a schedule; the freshness check runs after them and fails its Job when the

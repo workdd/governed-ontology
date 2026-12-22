@@ -396,22 +396,25 @@ def page() -> bytes:
     return resources.files("governed_ontology").joinpath("dashboard.html").read_bytes()
 
 
-def export(dsn: str, graph: str, out: str, scenarios: str | None = None) -> list[str]:
+def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age: str | None = None) -> list[str]:
     """Write the page and every answer it asks for into OUT, for a static host such as GitHub Pages.
 
     The answers are fixed: the page reads data/<name>.json instead of the API, hides View as,
     As of and Query, and shows each scenario as it was when exported.
     """
-    data = Data(dsn, graph, load_scenarios(scenarios) if scenarios else None)
+    data = Data(dsn, graph, load_scenarios(scenarios) if scenarios else None, max_age)
     sc = data.scenarios()
     # in the order the scenarios first use them, so View as opens on the first scenario's role
     roles = list(dict.fromkeys(r["role"] for s in sc["scenarios"] for r in s["runs"] if r.get("role"))) or None
     files: dict[str, Any] = {"overview": data.overview(), "versions": data.versions(), "history": data.history(),
                              "matrix": data.matrix(roles), "matrix-audit": data.matrix(roles, with_audit=True),
-                             "loads": data.loads(only=True), "scenarios": sc}
+                             "scenarios": sc}
+    if not roles:  # else the page asks as a role, and the login's own view, with errors, stays out of the copy
+        files["loads"] = data.loads(only=True)
     for role in roles or []:  # the page's View as offers exactly these roles
         files[f"overview-{role}"] = data.overview(role)
         files[f"history-{role}"] = data.history(role)
+        files[f"loads-{role}"] = data.loads(role, only=True)
     files["static"] = {"roles": roles or []}
     vs = [v["version"] for v in files["versions"]["versions"]]
     for a in vs:
@@ -509,8 +512,8 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                 self._json(200, out)
             except (DashboardError, KeyError, ValueError) as e:
                 self._json(400, {"error": str(e)})
-            except (psycopg.Error, backend.BackendError) as e:  # say why, instead of closing the connection
-                self._json(502, {"error": f"the graph cannot be read: {str(e).strip()}"})
+            except Exception as e:  # a store or driver error: say why, instead of closing the connection
+                self._json(502, {"error": f"the graph cannot be read: {runs.error_text(e)}"})
 
         def do_POST(self):
             if not self._guard(api=True):
@@ -532,8 +535,8 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                                                body.get("known_at")))
             except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
-            except (psycopg.Error, backend.BackendError) as e:
-                self._json(502, {"error": f"the graph cannot be read: {str(e).strip()}"})
+            except Exception as e:
+                self._json(502, {"error": f"the graph cannot be read: {runs.error_text(e)}"})
 
     return Handler
 

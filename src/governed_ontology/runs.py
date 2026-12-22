@@ -18,7 +18,7 @@ import re
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from typing import Any
 
 import click
@@ -163,7 +163,7 @@ def _finish(conn: psycopg.Connection, dsn: str, run: Run, status: str, error: st
                       "ontology_version = %s, as_of = %s, rows_read = %s, versions_created = %s, versions_closed = %s "
                       "WHERE id = %s", (status, error, run.ontology_version, *counts, run.id))
             c.execute("SELECT pg_advisory_unlock(%s, (%s %% 2147483648)::int)", (LOCK_CLASS, run.id))
-    try:
+    try:  # best effort: the load itself has committed or failed by now, and its outcome must not change
         try:
             write(conn)
         except psycopg.OperationalError:  # the load may have failed because this connection was lost
@@ -199,7 +199,7 @@ def _runs(conn: psycopg.Connection, graph: str, limit: int, only: str = "") -> l
         r = dict(zip(_COLUMNS, row))
         r["seconds"] = (r["finished_at"] - r["started_at"]).total_seconds() if r["finished_at"] else None
         if r["status"] == "interrupted":
-            r["error"] = "the process ended without reporting a result: it was killed, or lost the database"
+            r["error"] = "no result was recorded: the process was killed, or lost the database"
         out.append(r)
     return out
 
@@ -221,6 +221,21 @@ def graphs(conn: psycopg.Connection) -> list[str]:
     if _readable(conn, "load_log"):  # loads from before runs were recorded
         names |= {g for (g,) in conn.execute("SELECT DISTINCT graph FROM governed_ontology.load_log")}
     return sorted(names)
+
+
+def _due_after(cron: Cron, started: datetime, zone: tzinfo) -> datetime | None:
+    """The run due after the one that started then. The database's clock may be behind the scheduler's, so a
+    start just before a slot is that slot's own run."""
+    due = cron.next(started, zone)
+    following = cron.next(due, zone) if due else None
+    if following and due - started <= min(timedelta(minutes=1), (following - due) / 2):
+        return following
+    return due
+
+
+def _on_time(cron: Cron, started: datetime, zone: tzinfo) -> bool:
+    slot = cron.next(started - LATE, zone)
+    return slot is not None and slot <= started + timedelta(minutes=1)
 
 
 def report(conn: psycopg.Connection, graph: str, limit: int = RECENT, max_age: str | None = None) -> dict[str, Any]:
@@ -255,13 +270,14 @@ def report(conn: psycopg.Connection, graph: str, limit: int = RECENT, max_age: s
     if planned:
         try:
             cron, zone = Cron(planned["schedule"]), zone_of(planned["time_zone"])
-            next_run = cron.next(now, zone)
-            next_run = next_run and next_run.astimezone(now.tzinfo)  # as the database shows every other time
-            # the scheduler's clock may be a little ahead of the database's, so look from a minute after the start
-            due = cron.next(planned["started_at"] + timedelta(minutes=1), zone)
+            due = _due_after(cron, planned["started_at"], zone)
+            if not planned["time_zone"] and not _on_time(cron, planned["started_at"], zone):
+                raise ValueError("runs do not start when the schedule says in UTC; record its --time-zone")
             # one that still runs holds back the next (the chart's CronJobs do not overlap)
             if due is not None and due + LATE < now and planned["status"] != "running":
                 missed = due.astimezone(now.tzinfo)
+            next_run = cron.next(now, zone)
+            next_run = next_run and next_run.astimezone(now.tzinfo)  # as the database shows every other time
         except ValueError as e:
             note = f"the next run is not known: {e}"
     return {"graph": graph, "now": now, "state": state, "max_age": max_age, "last_success": last,

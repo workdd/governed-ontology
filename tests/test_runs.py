@@ -57,8 +57,21 @@ def test_cron_follows_the_time_zone_and_its_clock_changes():
     assert Cron("0 2 * * *").next(AT, seoul) == datetime(2026, 12, 22, 17, 0, tzinfo=UTC)
     # Berlin skips 02:00 to 03:00 on 28 March 2027, so a 02:30 run is next on the 29th
     assert Cron("30 2 * * *").next(datetime(2027, 3, 27, 12, tzinfo=UTC), berlin) == datetime(2027, 3, 29, 0, 30, tzinfo=UTC)
+    # in autumn 02:00 comes twice: an hourly schedule runs in both, a daily one once
+    first, second = datetime(2027, 10, 31, 0, 0, tzinfo=UTC), datetime(2027, 10, 31, 1, 0, tzinfo=UTC)
+    assert Cron("0 * * * *").next(first, berlin) == second
+    assert Cron("0 2 * * *").next(first, berlin) == datetime(2027, 11, 1, 1, 0, tzinfo=UTC)
     with pytest.raises(ValueError, match="time zone"):
         zone_of("Mars/Base")
+
+
+def test_the_run_due_after_one_that_started():
+    def due(text, start):
+        return runs._due_after(Cron(text), AT.replace(hour=start[0], minute=start[1], second=start[2]), UTC)
+    assert due("* * * * *", (10, 0, 3)) == AT.replace(hour=10, minute=1, second=0)
+    assert due("0 2 * * *", (2, 0, 3)) == AT.replace(day=23, second=0)
+    assert due("0 2 * * *", (1, 59, 45)) == AT.replace(day=23, second=0)  # the database's clock is behind
+    assert runs._on_time(Cron("0 2 * * *"), AT, UTC) and not runs._on_time(Cron("0 11 * * *"), AT, UTC)
 
 
 def test_error_text_keeps_no_credentials_and_no_source_values():
@@ -94,7 +107,7 @@ def test_a_load_records_what_it_did(served):  # noqa: F811
     load(admin)
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute("UPDATE shop.customers SET name = 'Ada B.' WHERE name = 'Ada L.'")
-    load(admin, "--scheduled-by", "0 2 * * *", "--max-age", "1d")
+    load(admin, "--scheduled-by", "0 2 * * *", "--time-zone", "UTC", "--max-age", "1d")
     r = report(admin)
     second, first = r["runs"]
     assert (first["status"], first["trigger"], first["schedule"]) == ("succeeded", "manual", None)
@@ -173,7 +186,7 @@ def test_a_killed_load_shows_as_interrupted_and_a_live_one_as_running(served):  
 @pytest.mark.integration
 def test_freshness_and_missed_runs(served):  # noqa: F811
     admin = served["admin"]
-    load(admin, "--scheduled-by", "0 * * * *", "--max-age", "2h")
+    load(admin, "--scheduled-by", "0 * * * *", "--time-zone", "UTC", "--max-age", "2h")
     with psycopg.connect(admin, autocommit=True) as c:
         c.execute("UPDATE governed_ontology.load_run SET started_at = started_at - interval '5 hours', "
                   "finished_at = finished_at - interval '5 hours'")
@@ -183,6 +196,11 @@ def test_freshness_and_missed_runs(served):  # noqa: F811
     load(admin)  # by hand: the data is fresh again, but the schedule still missed its runs
     r = report(admin)
     assert r["state"] == "fresh" and r["missed"] and r["schedule"] == "0 * * * *"
+    with psycopg.connect(admin, autocommit=True) as c:  # no zone recorded, and the runs are off the schedule in UTC
+        c.execute("UPDATE governed_ontology.load_run SET time_zone = NULL, "
+                  "started_at = date_trunc('hour', started_at) + interval '30 minutes'")
+    r = report(admin)
+    assert (r["next_run"], r["missed"]) == (None, None) and "--time-zone" in r["note"]
     load(admin, "--scheduled-by", "airflow")  # not a cron expression: recorded, the next run is unknown
     r = report(admin)
     assert (r["next_run"], r["missed"], r["max_age"], r["state"]) == (None, None, None, "unknown") and "five fields" in r["note"]
@@ -284,5 +302,12 @@ def test_dashboard_serves_loads_and_the_static_copy_names_one_graph(served, runn
     code, body = call(running + "/api/loads?role=sales", {"X-Governed-Ontology": "1"})
     assert code == 200 and json.loads(body)["graphs"] == []
     export(admin, "shopgraph", str(tmp_path / "site"))
-    text = (tmp_path / "site" / "data" / "loads.json").read_text(encoding="utf-8")
+    data = tmp_path / "site" / "data"
+    assert not (data / "loads.json").exists()  # the login's view, with every error, is not in the copy
+    assert json.loads((data / "loads-sales.json").read_text(encoding="utf-8"))["graphs"] == []
+    scenarios = tmp_path / "sc.json"
+    scenarios.write_text(json.dumps([{"title": "t", "cypher": "MATCH (c:Customers) RETURN c.name",
+                                      "runs": [{"role": "reviewer"}]}]), encoding="utf-8")
+    export(admin, "shopgraph", str(tmp_path / "site"), str(scenarios))
+    text = (data / "loads-reviewer.json").read_text(encoding="utf-8")
     assert "shopgraph" in text and "payroll" not in text

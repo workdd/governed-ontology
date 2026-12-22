@@ -181,7 +181,8 @@ helm install graphs charts/governed-ontology -f values.yaml --set api.enabled=fa
 # /etc/systemd/system/shopgraph-load.service
 [Service]
 Type=oneshot
-EnvironmentFile=/etc/governed-ontology/shopgraph.env   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; Neo4j 还需 GOVERNED_ONTOLOGY_NEO4J_URI、_USER、_PASSWORD
+# ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; Neo4j 还需 GOVERNED_ONTOLOGY_NEO4J_URI、_USER、_PASSWORD
+EnvironmentFile=/etc/governed-ontology/shopgraph.env
 ExecStart=/usr/local/bin/governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --max-age 26h
 
 # /etc/systemd/system/shopgraph-load.timer

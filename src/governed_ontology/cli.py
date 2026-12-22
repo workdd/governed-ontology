@@ -996,7 +996,7 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
 
     if export_dir:
         try:
-            files = export(dsn, graph, export_dir, scenarios)
+            files = export(dsn, graph, export_dir, scenarios, max_age)
         except (DashboardError, ValueError) as e:
             raise click.ClickException(f"scenarios: {e}") from e
         click.echo(f"wrote {len(files)} files to {export_dir}: open index.html through a web server")

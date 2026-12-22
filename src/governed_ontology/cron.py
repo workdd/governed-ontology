@@ -54,6 +54,7 @@ class Cron:
         self.days, self.months = _field(day, 1, 31), _field(month, 1, 12, _MONTHS)
         self.weekdays = {d % 7 for d in _field(weekday, 0, 7, _DAYS)}  # 7 is Sunday too
         # cron runs on either day field when both are restricted, else on the restricted one
+        self.every_hour = hour.startswith("*")
         self.either = not day.startswith(("*", "?")) and not weekday.startswith(("*", "?"))
 
     def _on(self, d: datetime) -> bool:
@@ -68,13 +69,18 @@ class Cron:
             d = first + timedelta(days=n)
             if not self._on(d):
                 continue
+            found = []
             for h in self.hours:
                 for m in self.minutes:
-                    local = d.replace(hour=h, minute=m)
-                    at = local.replace(tzinfo=zone).astimezone(UTC)
-                    # a time the clocks skip in spring does not come back as itself: no run then
-                    if at > after and at.astimezone(zone).replace(tzinfo=None) == local:
-                        return at
+                    # an hour the clocks repeat in autumn runs twice only when the schedule names no hour
+                    for fold in (0, 1) if self.every_hour else (0,):
+                        local = d.replace(hour=h, minute=m)
+                        at = local.replace(tzinfo=zone, fold=fold).astimezone(UTC)
+                        # a time the clocks skip in spring does not come back as itself: no run then
+                        if at > after and at.astimezone(zone).replace(tzinfo=None) == local:
+                            found.append(at)
+            if found:
+                return min(found)
         return None
 
 
