@@ -7,7 +7,7 @@ RUN useradd --create-home --uid 10001 app
 WORKDIR /opt/governed-ontology
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
-RUN pip install --no-cache-dir --disable-pip-version-check ".[mcp,mariadb]"
+RUN pip install --no-cache-dir --disable-pip-version-check ".[mcp,mariadb,neo4j]"
 
 USER 10001
 ENV PYTHONUNBUFFERED=1

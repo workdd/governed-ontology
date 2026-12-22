@@ -6,9 +6,17 @@ The REST API for graph {{ .Values.graph }} answers as the login in ONTOLOGY_DSN 
 
 Put TLS in front of it (an Ingress) before exposing it beyond the cluster.
 {{- end }}
-{{- if .Values.load.enabled }}
-Loads run on "{{ .Values.load.schedule }}" as the login in LOAD_DSN.
+{{- range $entry := (.Values.graphs | default (list (dict "name" .Values.graph))) }}
+{{- $g := include "go.graph" (dict "root" $ "entry" $entry) | fromJson }}
+{{- if $g.load.enabled }}
+{{ $g.name }} loads on "{{ $g.load.schedule }}" ({{ $g.timeZone | default "the cluster's time zone" }}) as the login in LOAD_DSN of Secret {{ $g.secret }}.
 {{- end }}
-{{- if .Values.status.enabled }}
-The freshness check runs on "{{ .Values.status.schedule }}"; its Job fails when the last load is older than {{ .Values.status.maxAge }}.
+{{- if $g.status.enabled }}
+{{ $g.name }} is checked on "{{ $g.status.schedule }}"; the Job fails when its last load is older than {{ $g.status.maxAge }}.
 {{- end }}
+{{- end }}
+
+See schedules, freshness and past loads, failed ones too, from a machine that reaches the database:
+
+  governed-ontology dashboard --dsn "$LOAD_DSN" --graph {{ .Values.graph }}
+  governed-ontology load-history --dsn "$LOAD_DSN"

@@ -127,6 +127,118 @@ stateDiagram-v2
 
 权限从何而来、如何收回访问权限，以及 `as_of` 时间线：[docs/security.md](https://github.com/workdd/governed-ontology/blob/main/docs/security.md)。
 
+## 定时加载与管理
+
+governed-ontology 自身不会启动加载：由 cron、systemd 定时器、工作流工具或 Kubernetes CronJob 执行 `load`。它记录每次运行，并按图谱显示周期是否得到遵守。
+
+### 使用 Helm
+
+每个图谱一组 CronJob，适用于任何存储。
+
+```bash
+kubectl create secret generic graph-secrets \
+  --from-literal=LOAD_DSN=postgresql://graph_owner:...@db/app --from-literal=ONTOLOGY_SOURCE_DSN=postgresql://... \
+  --from-literal=GOVERNED_ONTOLOGY_NEO4J_USER=neo4j --from-literal=GOVERNED_ONTOLOGY_NEO4J_PASSWORD=...
+```
+
+```yaml
+# values.yaml
+existingSecret: graph-secrets
+timeZone: Asia/Seoul            # 用于所有 schedule；留空则按集群时区，多为 UTC
+load: {enabled: true}
+status: {enabled: true}         # 图谱过期时 Job 失败，可接入告警
+graphs:
+  - name: shopgraph             # AGE 或普通 PostgreSQL：无需其他设置
+    load: {schedule: "0 * * * *", maxAge: 2h}
+    status: {schedule: "30 * * * *", maxAge: 2h}
+  - name: supplygraph           # store: neo4j
+    load: {schedule: "0 2 * * *", maxAge: 26h}
+    neo4j: {uri: "neo4j+s://graph.example:7687", database: supply}
+  - name: partsgraph            # store: memgraph
+    load: {schedule: "30 3 * * 0", maxAge: 8d}
+    status: {schedule: "0 6 * * 0", maxAge: 1d}
+    memgraph: {uri: "bolt+s://graph.example:7687"}
+    existingSecret: parts-secrets   # 自己的 DSN 及 GOVERNED_ONTOLOGY_MEMGRAPH_USER、_PASSWORD
+```
+
+```bash
+helm install graphs charts/governed-ontology -f values.yaml --set api.enabled=false
+```
+
+条目中未写的值取自 chart 的同名设置。只有一个图谱时，`graphs` 留空，设置 `graph` 与 `load.schedule`；使用 Neo4j 或 Memgraph 时再设置 `neo4j.uri` 或 `memgraph.uri`。`maxAge` 应为周期加上一次加载的耗时，否则每次加载期间都会显示为过期。
+
+### 使用 cron、systemd 或自己的 CronJob
+
+```bash
+# cron: every night at 2:00, then check at 3:00 that it ran
+0 2 * * * flock -n /tmp/shopgraph.load governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --time-zone Asia/Seoul --max-age 26h
+0 3 * * * governed-ontology status --graph shopgraph --max-age 1d || alert "shopgraph is stale"
+```
+
+`--scheduled-by`、`--time-zone`（默认 UTC）和 `--max-age` 不会安排任何任务，只随运行一起记录，用来判断下次运行、错过的运行和过期数据。重复加载时不要传 `--as-of`。
+
+```ini
+# /etc/systemd/system/shopgraph-load.service
+[Service]
+Type=oneshot
+# ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; Neo4j 还需 GOVERNED_ONTOLOGY_NEO4J_URI、_USER、_PASSWORD
+EnvironmentFile=/etc/governed-ontology/shopgraph.env
+ExecStart=/usr/local/bin/governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --max-age 26h
+
+# /etc/systemd/system/shopgraph-load.timer
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: shopgraph-load}
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: load
+              image: ghcr.io/workdd/governed-ontology:0.17.0
+              args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
+              envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
+```
+
+### 在仪表盘中查看
+
+```bash
+governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765/#loads
+governed-ontology load-history                                         # 在终端查看同样的内容
+governed-ontology load-history --graph shopgraph --failed              # 只看失败
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="示例数据的 Loads 页面：四个图谱的状态、周期与下次运行；下方是每次运行的耗时柱状图，失败为红色，并列出错误" width="100%"></p>
+
+| 项目 | 含义 |
+| --- | --- |
+| Data | `fresh`（绿）：最近一次成功在 `--max-age` 之内。`stale`（红）：更早，或从未成功。`unknown`：没有记录标准，可用 `dashboard --max-age 1d` 指定 |
+| missed a run | 超过预定时间 10 分钟仍没有运行记录 |
+| Schedule、Next run | 最近一次定时运行通过 `--scheduled-by` 记录的周期，以及由此算出的下次时间 |
+| 柱状图 | 每次运行的耗时。失败与中断为红色并带 ✕ |
+| Failures、Latest runs | 失败原因、读取的源行数、新建与关闭的版本数、由谁启动（cron、manual） |
+
+- **记录**：每次执行 `load` 都会在 `governed_ontology.load_run` 中留下一行，失败的和被强制终止的（`interrupted`）也不例外。无法连接图数据库，或调度器没有启动命令时不会有记录，会显示为错过的运行。
+- **权限**：错误信息可能包含源表名称，因此只有执行加载的账号（表的所有者）、超级用户和该图谱的审批人可以查看。只读图谱的角色看不到。
+- **只读**：页面不能启动加载。
+- **监控**：告警请用 `status --max-age`，过期时退出码为 1。
+- **周期下限**：每次加载都会读取整个源库，只写入变化的部分。周期应长于一次加载的耗时。
+
 ## 在 LLM 智能体中使用
 
 `governed-ontology mcp` 为 Claude Code、Claude Desktop、Cursor 或任何 MCP 客户端提供图谱。它以一个数据库用户登录且从不切换角色，因此限制在 PostgreSQL 中，而不在提示词里：即使智能体被诱导去查询隐藏的行，也会和该用户一样得到权限错误或空结果。查询是只读 Cypher，`as_of` 让智能体可以回答过去的问题。配置方法：[在智能体中使用](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp)。

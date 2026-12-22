@@ -58,6 +58,7 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
         conn, "governed_ontology.load_log") else None
     if row is None:
         st.problems.append(f"{graph} was never loaded")
+        _failed_run(conn, st, None)
         return st
     st.last_load = dict(zip(("as_of", "loaded_at", "loaded_by", "ontology_version", "stats"), row))
     age = st.now - row[1]
@@ -68,6 +69,7 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
                         "whether it matches the applied version is not checked")
     if st.applied_version is not None and row[3] is not None and row[3] != st.applied_version:
         st.problems.append(f"v{st.applied_version} was applied after the last load (v{row[3]}); load again")
+    _failed_run(conn, st, row[1])
     from .prune import last_prune
     pruned = last_prune(conn, graph)
     if pruned is not None:
@@ -82,6 +84,14 @@ def check(conn: psycopg.Connection, graph: str, max_age: timedelta | None = None
     if dangling:
         st.notes.append(f"the last load skipped edges whose end was not found: {dangling}")
     return st
+
+
+def _failed_run(conn: psycopg.Connection, st: Status, since: datetime | None) -> None:
+    """Note why the data is as old as it is, when the latest run after the last load did not finish."""
+    from . import runs
+    run = runs.latest(conn, st.graph)
+    if run and run["status"] in ("failed", "interrupted") and (since is None or run["started_at"] > since):
+        st.notes.append(f"the latest load run, started {run['started_at'].isoformat()}, {run['status']}: {run['error']}")
 
 
 def _human(d: timedelta) -> str:

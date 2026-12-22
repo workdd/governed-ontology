@@ -129,6 +129,118 @@ stateDiagram-v2
 
 권한 구조는 [access-control.md](access-control.md), 적재와 시점 조회는 [load-and-time.md](load-and-time.md)에 한국어로 자세히 있습니다.
 
+## 주기 적재와 관리
+
+governed-ontology 가 스스로 적재를 시작하지는 않습니다. cron, systemd 타이머, 워크플로 도구, Kubernetes CronJob 이 `load` 를 실행합니다. governed-ontology 는 실행을 모두 기록하고, 그래프마다 주기가 지켜지는지 보여 줍니다.
+
+### Helm 으로
+
+그래프마다 CronJob 한 벌이 생기고, 저장소 종류는 상관없습니다.
+
+```bash
+kubectl create secret generic graph-secrets \
+  --from-literal=LOAD_DSN=postgresql://graph_owner:...@db/app --from-literal=ONTOLOGY_SOURCE_DSN=postgresql://... \
+  --from-literal=GOVERNED_ONTOLOGY_NEO4J_USER=neo4j --from-literal=GOVERNED_ONTOLOGY_NEO4J_PASSWORD=...
+```
+
+```yaml
+# values.yaml
+existingSecret: graph-secrets
+timeZone: Asia/Seoul            # 모든 schedule 에 적용. 비우면 클러스터 기준(대개 UTC)
+load: {enabled: true}
+status: {enabled: true}         # 오래된 그래프가 있으면 Job 이 실패해 알림으로 이어진다
+graphs:
+  - name: shopgraph             # AGE 나 일반 PostgreSQL: 더 정할 것이 없다
+    load: {schedule: "0 * * * *", maxAge: 2h}
+    status: {schedule: "30 * * * *", maxAge: 2h}
+  - name: supplygraph           # store: neo4j
+    load: {schedule: "0 2 * * *", maxAge: 26h}
+    neo4j: {uri: "neo4j+s://graph.example:7687", database: supply}
+  - name: partsgraph            # store: memgraph
+    load: {schedule: "30 3 * * 0", maxAge: 8d}
+    status: {schedule: "0 6 * * 0", maxAge: 1d}
+    memgraph: {uri: "bolt+s://graph.example:7687"}
+    existingSecret: parts-secrets   # 별도 DSN 과 GOVERNED_ONTOLOGY_MEMGRAPH_USER, _PASSWORD
+```
+
+```bash
+helm install graphs charts/governed-ontology -f values.yaml --set api.enabled=false
+```
+
+항목에 적지 않은 값은 차트의 같은 이름 값을 따릅니다. 그래프가 하나면 `graphs` 를 비우고 `graph`, `load.schedule` 을 정하고, Neo4j 나 Memgraph 면 `neo4j.uri` 나 `memgraph.uri` 를 더합니다. `maxAge` 는 주기에 적재 시간을 더한 값으로 잡으세요. 주기와 같게 두면 적재가 도는 동안 매번 오래됨으로 보입니다.
+
+### cron, systemd, 직접 만든 CronJob 으로
+
+```bash
+# cron: every night at 2:00, then check at 3:00 that it ran
+0 2 * * * flock -n /tmp/shopgraph.load governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --time-zone Asia/Seoul --max-age 26h
+0 3 * * * governed-ontology status --graph shopgraph --max-age 1d || alert "shopgraph is stale"
+```
+
+`--scheduled-by`, `--time-zone`(기본 UTC), `--max-age` 는 아무것도 예약하지 않습니다. 실행과 함께 기록되어 다음 실행, 놓친 실행, 오래된 데이터를 알려 주는 데 쓰입니다. 반복 적재에는 `--as-of` 를 넣지 않습니다.
+
+```ini
+# /etc/systemd/system/shopgraph-load.service
+[Service]
+Type=oneshot
+# ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN; Neo4j 면 GOVERNED_ONTOLOGY_NEO4J_URI, _USER, _PASSWORD 추가
+EnvironmentFile=/etc/governed-ontology/shopgraph.env
+ExecStart=/usr/local/bin/governed-ontology load --graph shopgraph --scheduled-by "0 2 * * *" --max-age 26h
+
+# /etc/systemd/system/shopgraph-load.timer
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: shopgraph-load}
+spec:
+  schedule: "0 2 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: load
+              image: ghcr.io/workdd/governed-ontology:0.17.0
+              args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
+              envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
+```
+
+### 대시보드로 보기
+
+```bash
+governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765/#loads
+governed-ontology load-history                                         # 같은 내용을 터미널에서
+governed-ontology load-history --graph shopgraph --failed              # 실패만
+```
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="예시 데이터의 Loads 화면: 그래프 네 개의 상태, 주기, 다음 실행. 아래에는 실행별 소요 시간 막대와 빨간색 실패, 오류 내용" width="100%"></p>
+
+| 항목 | 뜻 |
+| --- | --- |
+| Data | `fresh`(초록): 마지막 성공이 `--max-age` 안. `stale`(빨강): 그보다 오래됐거나 성공한 적이 없음. `unknown`: 기준이 기록되지 않음. `dashboard --max-age 1d` 로 기준을 줄 수 있습니다 |
+| missed a run | 예정 시각에서 10분이 지났는데 실행 기록이 없음 |
+| Schedule, Next run | 마지막 주기 실행이 `--scheduled-by` 로 남긴 주기와, 그것으로 계산한 다음 시각 |
+| 막대 그래프 | 실행마다 걸린 시간. 실패와 중단은 빨간색과 ✕ |
+| Failures, Latest runs | 실패 이유, 읽은 원본 행 수, 새로 쓰고 닫은 버전 수, 시작한 주체(cron, manual) |
+
+- **기록**: `load` 명령을 실행할 때마다 `governed_ontology.load_run` 에 한 줄이 남습니다. 실패한 적재와 강제 종료된 적재(`interrupted`)도 남습니다. 그래프 DB 에 접속하지 못했거나 스케줄러가 명령을 시작하지 못한 경우는 줄이 없고, 놓친 실행으로 보입니다.
+- **권한**: 오류에 원본 테이블 이름이 나올 수 있어, 적재하는 계정(테이블 소유자), superuser, 그래프의 승인자만 봅니다. 그래프를 읽기만 하는 역할에게는 보이지 않습니다.
+- **조회 전용**: 화면에서 적재를 시작할 수 없습니다.
+- **감시**: 알림에는 `status --max-age` 를 씁니다. 오래됐으면 종료 코드 1 입니다.
+- **주기의 하한**: 적재는 매번 원본 전체를 읽고 바뀐 것만 씁니다. 적재 시간보다 긴 주기를 잡으세요.
+
 ## LLM 에이전트에서 쓰기
 
 `governed-ontology mcp` 는 Claude Code, Claude Desktop, Cursor 같은 MCP 클라이언트에 그래프를 제공합니다. 데이터베이스 사용자 하나로 로그인하고 역할을 바꾸지 않으므로, 제한은 프롬프트가 아니라 PostgreSQL 에 있습니다. 에이전트가 숨은 행을 조회하도록 유도되더라도 그 사용자와 똑같이 권한 에러를 받거나 빈 결과를 받습니다. 쿼리는 읽기 전용 Cypher 이고, `as_of` 로 과거 시점도 조회합니다. 설정 방법: [에이전트에서 쓰기](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#use-it-from-an-agent-mcp)

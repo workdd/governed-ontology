@@ -166,7 +166,7 @@ def _memgraph(env: dict[str, str]):
         pytest.skip("Docker is not available")
     neo4j = pytest.importorskip("neo4j")
     port = _free_port()
-    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    name = f"go-test-{uuid.uuid4().hex[:8]}"
     args = ["docker", "run", "-d", "--rm", "--name", name, "-p", f"127.0.0.1:{port}:7687"]
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
@@ -216,7 +216,7 @@ def mariadb_server():
         pytest.skip("Docker is not available")
     pymysql = pytest.importorskip("pymysql")
     port = _free_port()
-    name = f"governed-ontology-test-{uuid.uuid4().hex[:8]}"
+    name = f"go-test-{uuid.uuid4().hex[:8]}"
     subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", f"MARIADB_ROOT_PASSWORD={MARIADB_ROOT}",
                     "-p", f"127.0.0.1:{port}:3306", MARIADB_IMAGE], check=True, capture_output=True)
     try:

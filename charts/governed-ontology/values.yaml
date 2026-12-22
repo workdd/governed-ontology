@@ -1,5 +1,19 @@
-# The graph to serve and load.
+# The graph the API serves, and the CronJobs run for when `graphs` is empty.
 graph: shopgraph
+
+# Several graphs, each with its own schedules: one set of CronJobs per entry, instead of the one for `graph`.
+# An entry may set load, status, audit, timeZone, neo4j, memgraph and existingSecret; what it leaves out
+# comes from the values of the same name below. Example:
+#   graphs:
+#     - name: shopgraph
+#       load: {schedule: "0 * * * *", maxAge: 2h}
+#     - name: hrgraph
+#       load: {schedule: "30 3 * * 0", maxAge: 8d}
+#       status: {enabled: false}
+#       existingSecret: hr-secrets          # another source or graph database
+#     - name: supplygraph
+#       neo4j: {uri: neo4j+s://graph.example:7687, database: supply}
+graphs: []
 
 image:
   repository: ghcr.io/workdd/governed-ontology
@@ -13,23 +27,45 @@ imagePullSecrets: []
 #   LOAD_DSN                     the load's login: owns the graph tables (used by the load CronJob)
 #   ONTOLOGY_SOURCE_DSN          the relational source, read only (used by the load CronJob)
 #   AUDIT_DSN                    the audit's login: a member of every reader role, not a superuser (audit CronJob)
+#   GOVERNED_ONTOLOGY_NEO4J_USER, GOVERNED_ONTOLOGY_NEO4J_PASSWORD         when neo4j.uri is set
+#   GOVERNED_ONTOLOGY_MEMGRAPH_USER, GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD   when memgraph.uri is set
 existingSecret: ""
+
+# For a graph whose spec says store: neo4j or store: memgraph. Governance stays in the PostgreSQL of the DSNs.
+# One graph per database, so graphs that share a server need a database each (see graphs).
+neo4j:
+  uri: ""          # neo4j+s://host:7687 (TLS); neo4j:// and bolt:// are plain text
+  database: ""     # default: neo4j
+memgraph:
+  uri: ""          # bolt+s://host:7687 (TLS)
+  database: ""     # default: memgraph
 
 api:
   enabled: true
   replicas: 1
   port: 8080
   allowPropose: false
+  # A Secret for the API alone, with ONTOLOGY_DSN, GOVERNED_ONTOLOGY_API_TOKEN and, for a graph in Neo4j or
+  # Memgraph, a store login that needs no write access to the graph. Empty: the graph's Secret.
+  existingSecret: ""
   resources: {}
   service:
     type: ClusterIP
     port: 8080
+
+# Time zone of every schedule below, such as Asia/Seoul. Empty: the cluster's, which is UTC on most. The
+# dashboard then takes the schedule as UTC, so set it on a cluster that runs in another zone.
+timeZone: ""
 
 # Loads run on a schedule; the freshness check runs after them and fails its Job when the
 # graph is stale, so the cluster's Job alerts see it.
 load:
   enabled: false
   schedule: "0 2 * * *"
+  # How old the last load may get before the dashboard and `load-history` show the graph as stale.
+  # Empty: status.maxAge when status is enabled, else no limit. Give it the time between loads plus
+  # what a load takes, or the graph shows as stale while each load runs.
+  maxAge: ""
   resources: {}
 status:
   enabled: false
