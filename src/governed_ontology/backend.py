@@ -92,11 +92,19 @@ class GraphBackend(Protocol):
         """Copy the graph as of one instant into a new graph with the same access."""
 
 
+_ASK = """CREATE FUNCTION pg_temp.governed_ontology_ask(q text) RETURNS SETOF record LANGUAGE plpgsql SECURITY DEFINER
+AS $f$ BEGIN RETURN QUERY EXECUTE q; END $f$"""
+
+
 class _TableBackend:
     """What both stores share: they keep the graph in PostgreSQL tables with row-level security."""
 
     name: str
     dialect: Dialect
+
+    # Set for a server that logs in once and switches to each caller's role: the text of a query then runs where
+    # PostgreSQL itself refuses to change the role again, whatever the text does (see _ask).
+    sealed = False
 
     def __init__(self, conn: psycopg.Connection):
         self.conn = conn
@@ -136,9 +144,14 @@ class _TableBackend:
         """A read-only transaction as role, at as_of and known_at; store errors become BackendError."""
         conn = self.conn
         try:
-            with conn.transaction():
+            with conn.transaction(force_rollback=self.sealed):  # nothing to keep: it only read
+                if self.sealed:
+                    conn.execute("SET TRANSACTION READ WRITE")  # for the function below, whatever the login's default
+                    if role is not None:
+                        conn.execute(f"SET LOCAL ROLE {qi(role)}")
+                    conn.execute(_ASK)
                 conn.execute("SET TRANSACTION READ ONLY")
-                if role is not None:
+                if role is not None and not self.sealed:
                     conn.execute(f"SET LOCAL ROLE {qi(role)}")
                 if as_of is not None:
                     conn.execute("SELECT set_config('governed_ontology.as_of', %s, true)", (as_of,))
@@ -156,6 +169,13 @@ class _TableBackend:
             raise QueryError(e.diag.message_primary or str(e)) from e
         except ValueError as e:
             raise QueryError(str(e)) from e
+
+    @staticmethod
+    def _ask(conn: psycopg.Connection, body: str, types: list[str]) -> list[tuple]:
+        """Rows of a caller's query, run inside a function of the caller's role that is SECURITY DEFINER: there
+        PostgreSQL refuses SET ROLE and set_config('role', ...), also from text the query builds and runs."""
+        cols = ", ".join(f"c{i} {t}" for i, t in enumerate(types))
+        return conn.execute(f"SELECT * FROM pg_temp.governed_ontology_ask(%s) AS t({cols})", (body,)).fetchall()
 
     def count(self, label: str, edge: bool, *, graph: str, role: str | None = None,
               as_of: str | None = None, known_at: str | None = None) -> int:
@@ -202,6 +222,8 @@ class AgeBackend(_TableBackend):
     def query(self, cypher: str, columns: list[str], *, graph: str, role: str | None = None,
               as_of: str | None = None, known_at: str | None = None) -> list[tuple]:
         with self._reading(role, as_of, known_at) as conn:
+            if self.sealed:
+                return self._ask(conn, db.cypher_sql(graph, cypher, columns), ["ag_catalog.agtype"] * len(columns))
             return db.cypher(conn, graph, cypher, columns)
 
     def count(self, label: str, edge: bool, *, graph: str, role: str | None = None,
@@ -210,6 +232,25 @@ class AgeBackend(_TableBackend):
         row = self.query(f"MATCH {pattern} RETURN count(n)", ["c"], graph=graph, role=role, as_of=as_of,
                          known_at=known_at)
         return int(str(row[0][0])) if row else 0
+
+
+def _described(conn: psycopg.Connection, body: str) -> tuple[list[str], list[str]]:
+    """The names and types of a query's columns. The server parses it for this and does not run it."""
+    pg = conn.pgconn
+    for res in (pg.prepare(b"", body.encode()), pg.describe_prepared(b"")):
+        if res.status == psycopg.pq.ExecStatus.FATAL_ERROR:
+            raise psycopg.errors.error_from_result(res)
+    names, types = [], []
+    for i in range(res.nfields):
+        names.append((res.fname(i) or b"").decode())
+        name, pseudo = conn.execute("SELECT format_type(t.oid, %s), typtype = 'p' FROM pg_type t WHERE t.oid = %s",
+                                    (res.fmod(i), res.ftype(i))).fetchone()
+        if pseudo:
+            raise QueryError(f"column {names[-1]} has type {name}: cast it to text")
+        types.append(name)
+    if not names:
+        raise QueryError("the statement returned no rows")
+    return names, types
 
 
 def _sql_text(sql: str) -> str:
@@ -255,6 +296,10 @@ class PostgresBackend(_TableBackend):
         body = sql.rstrip().rstrip(";")
         with self._reading(role, as_of, known_at) as conn:
             conn.execute("SELECT set_config('search_path', %s, true)", (f"{qi(graph)}, pg_catalog",))
+            if self.sealed:
+                names, types = _described(conn, body)
+                rows = self._ask(conn, f"SELECT * FROM (\n{body}\n) q LIMIT {int(max_rows) + 1}", types)
+                return names, rows[:max_rows], len(rows) > max_rows
             cur = conn.cursor()
             # prepared: the server takes one statement only, and % is not read as a placeholder.
             # A cursor on the server, so rows past max_rows + 1 are never sent; it closes with the transaction.

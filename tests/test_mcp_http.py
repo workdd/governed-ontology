@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import os
+import re
 import socket
 import threading
 import time
@@ -11,7 +12,9 @@ import psycopg
 import pytest
 from click.testing import CliRunner
 from test_mcp import names, served  # noqa: F401  (fixture)
+from test_postgres_store import served as plain_served  # noqa: F401  (fixture)
 
+from governed_ontology import backend, db
 from governed_ontology.cli import main
 from governed_ontology.mcp_server import TokenFile, ToolError, Tools, build, check_http_login
 
@@ -50,8 +53,7 @@ def test_token_file_refuses_malformed_lines(tmp_path, line):
         TokenFile(str(f))
 
 
-@pytest.fixture
-def gate(served):  # noqa: F811
+def with_gate(served):  # noqa: F811
     """A NOINHERIT login that holds no grant itself and may switch to two people's roles."""
     with psycopg.connect(served["admin"], autocommit=True) as c:
         c.execute("""DO $$ BEGIN
@@ -64,6 +66,17 @@ def gate(served):  # noqa: F811
         c.execute("GRANT p_nina, p_olaf TO mcp_gate")
     host = served["admin"].split("@", 1)[1]
     return {**served, "gate": f"postgresql://mcp_gate:gate@{host}"}
+
+
+@pytest.fixture
+def gate(served):  # noqa: F811
+    return with_gate(served)
+
+
+@pytest.fixture
+def plain_gate(plain_served):  # noqa: F811
+    """The same on PostgreSQL without AGE."""
+    return with_gate(plain_served)
 
 
 @pytest.mark.integration
@@ -163,3 +176,78 @@ def test_http_end_to_end(gate, tmp_path):
     finally:
         uv.should_exit = True
         th.join(5)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("store", ["gate", "plain_gate"])
+def test_on_a_shared_server_the_database_keeps_a_query_in_the_callers_role(request, store, monkeypatch):
+    """Not only the text check of Tools: PostgreSQL refuses the change, wherever in the query it comes from."""
+    dsn = request.getfixturevalue(store)["gate"]
+    with db.connect(dsn) as c:
+        c.execute("SET ROLE p_nina")
+        b = backend.for_connection(c, "shopgraph")
+        change = "pg_catalog.set_config('role'::text, 'p_olaf'::text, false)"
+
+        def ask():
+            if store == "gate":  # Cypher needs a number, and its own names of the types
+                return b.query(f"RETURN pg_catalog.length({change.replace('::text', '::pg_text')})", ["n"], graph="shopgraph")
+            return b.sql(f"SELECT {change}", graph="shopgraph")
+        ask()  # as a login of its own may
+        c.execute("SET ROLE p_nina")
+        b.sealed = True
+        with pytest.raises(backend.PermissionDenied, match="security-definer"):
+            ask()
+        assert c.execute("SELECT current_user").fetchone()[0] == "p_nina"
+    # and the tools use it: the same without their check of the text
+    monkeypatch.setattr("governed_ontology.mcp_server._ROLE_SWITCH", re.compile("(?!)"))
+    t = Tools(dsn, "shopgraph", role_of=lambda: "p_nina")
+    with pytest.raises(ToolError, match="security-definer"):
+        if store == "gate":
+            t.query(f"RETURN pg_catalog.length({change.replace('::text', '::pg_text')})")
+        else:
+            t.sql(f"SELECT {change}")
+
+
+@pytest.mark.integration
+def test_functions_that_name_a_role_answer_for_the_callers_role_only(plain_gate):
+    with db.connect(plain_gate["gate"]) as c:
+        for f in ("label_shapes", "terms", "definitions"):
+            c.execute("SET ROLE p_nina")
+            mine = f"SELECT governed_ontology.{f}_for('shopgraph', 'p_nina') = governed_ontology.{f}('shopgraph')"
+            assert c.execute(mine).fetchone()[0]
+            with pytest.raises(psycopg.errors.RaiseException, match="cannot act as"):
+                c.execute(f"SELECT governed_ontology.{f}_for('shopgraph', 'p_olaf')")
+            c.execute("RESET ROLE")  # the login itself may become either
+            assert c.execute(f"SELECT governed_ontology.{f}_for('shopgraph', 'p_olaf')").fetchone()[0] is not None
+        with pytest.raises(psycopg.errors.RaiseException, match="cannot act as"):
+            c.execute("SET ROLE p_nina; SELECT governed_ontology.timeline_for('shopgraph', 'p_olaf', NULL, NULL, 5)")
+        with pytest.raises(psycopg.errors.RaiseException, match="cannot act as"):
+            c.execute("SET ROLE p_nina; SELECT governed_ontology.propose_meaning_for('shopgraph', '{}', 'p_olaf')")
+    t = Tools(plain_gate["gate"], "shopgraph", role_of=lambda: "p_nina")
+    with pytest.raises(ToolError, match="named role"):
+        t.sql("SELECT governed_ontology.terms_for('shopgraph', 'p_olaf')")
+
+
+@pytest.mark.integration
+def test_sql_on_a_shared_server_answers_as_before(plain_gate):
+    shared = Tools(plain_gate["gate"], "shopgraph", role_of=lambda: "p_nina")
+    own = Tools(plain_gate["nina"], "shopgraph")
+    for sql in ('SELECT id, properties->>\'name\' AS name FROM "Customers" ORDER BY id',
+                "SELECT 1 AS a, 2 AS a, 'x', now()::date, 1.50::numeric(5,2), ARRAY[1,2], NULL -- a comment",
+                "WITH x AS (SELECT generate_series(1, 9) n) SELECT n FROM x ORDER BY n DESC", "VALUES (1, 'a%s'), (2, 'b')",
+                "SELECT count(*) FROM \"Orders\" WHERE properties->>'quantity' LIKE '%1%';", 'TABLE "Customers"'):
+        assert shared.sql(sql, max_rows=5) == own.sql(sql, max_rows=5)
+    past = ('SELECT id FROM "Customers"', "2026-01-15")
+    assert shared.sql(*past) == own.sql(*past)
+    for bad in ("SELECT 1; SELECT 2", "SELECT 1) q; SELECT (2", "DELETE FROM \"Customers\"", "SELECT nothing", "SELECT ROW(1, 2)",
+                "WITH d AS (DELETE FROM \"Customers\" RETURNING 1) SELECT * FROM d", 'SELECT * FROM "Payments"'):
+        with pytest.raises(ToolError):
+            shared.sql(bad)
+
+
+@pytest.mark.integration
+def test_a_role_that_may_not_make_temporary_objects_is_refused_at_the_start(plain_gate):
+    with psycopg.connect(plain_gate["admin"], autocommit=True) as c:
+        c.execute(f"REVOKE TEMPORARY ON DATABASE {c.info.dbname} FROM PUBLIC")
+    with psycopg.connect(plain_gate["gate"], autocommit=True) as c, pytest.raises(ValueError, match="GRANT TEMPORARY"):
+        check_http_login(c, ["p_nina"])

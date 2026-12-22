@@ -76,11 +76,18 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION governed_ontology.lost(text) FROM PUBLIC;
 
+-- Whether the session may ask on behalf of who: as the role it switched to, else as its login. On a server that logs in
+-- once and switches to each caller's role, the login may act as every caller; the caller may not.
+CREATE OR REPLACE FUNCTION governed_ontology.acts_for(who name) RETURNS boolean
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog, pg_temp AS $f$
+  SELECT pg_has_role(me, who, 'USAGE') OR pg_has_role(me, who, 'SET')
+  FROM (SELECT coalesce(nullif(current_setting('role', true), 'none'), session_user)::name) x(me)
+$f$;
 CREATE OR REPLACE FUNCTION governed_ontology.timeline_for(g text, who name, since timestamptz, until timestamptz, lim int)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE gone tstzmultirange; events jsonb := '[]'; n bigint;
 BEGIN
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   IF NOT governed_ontology.reads_graph(g, who) THEN RETURN NULL; END IF;
@@ -121,7 +128,7 @@ CREATE OR REPLACE FUNCTION governed_ontology.thinned_for(g text, who name, t tim
 RETURNS timestamptz[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 DECLARE gone tstzmultirange; seen timestamptz;
 BEGIN
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   gone := governed_ontology.lost(g);
@@ -141,7 +148,7 @@ GRANT EXECUTE ON FUNCTION governed_ontology.thinned_for(text, name, timestamptz,
 CREATE OR REPLACE FUNCTION governed_ontology.tag_for(g text, who name, tag text) RETURNS timestamptz
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $f$
 BEGIN
-  IF NOT (pg_has_role(session_user, who, 'USAGE') OR pg_has_role(session_user, who, 'SET')) THEN
+  IF NOT governed_ontology.acts_for(who) THEN
     RAISE EXCEPTION 'session cannot act as %', who;
   END IF;
   IF NOT governed_ontology.reads_graph(g, who) THEN RETURN NULL; END IF;
