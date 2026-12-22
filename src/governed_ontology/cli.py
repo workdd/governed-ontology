@@ -292,8 +292,7 @@ def _schemas(given) -> list[str]:
 
 def _check_schemas(conn, schemas: list[str]) -> None:
     """Stop at a schema with nothing to read, which is most often a misspelled one."""
-    # a graph kept in Neo4j or Memgraph may have the name of its source schema
-    known = introspect.readable_schemas(conn, with_graphs=True)
+    known = introspect.readable_schemas(conn, anything=True)
     if source_mod.is_mariadb(conn):  # whether case counts in a name depends on the server; its queries decide
         lower = {k.lower() for k in known}
         known = {s for s in schemas if s.lower() in lower}
@@ -445,7 +444,8 @@ def approve(dsn: str, graph: str, version: int, comment: str | None) -> None:
             raise click.ClickException(str(e)) from e
     click.echo(f"{graph} v{version}: {state}")
     if state == "certified":
-        click.echo(f"next: `governed-ontology apply --graph {graph}`, then `governed-ontology load --graph {graph}`; "
+        click.echo(f"next: `governed-ontology apply --graph {graph}`, then "
+                   f"`governed-ontology load --graph {graph} --source SOURCE_DSN`; "
                    "between the two, `status` calls the graph stale")
 
 
@@ -541,7 +541,8 @@ def render(spec_file: str, store: str | None) -> None:
 
 @main.command()
 @DSN
-@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", help="The relational source. Default: the --dsn database.")
+@click.option("--source", envvar="ONTOLOGY_SOURCE_DSN", required=True,
+              help="The relational source (env ONTOLOGY_SOURCE_DSN). The address of --dsn again when it is the same database.")
 @click.option("--graph", required=True)
 @click.option("--as-of", "as_of", help="Valid-time of this load (ISO 8601). Default: now, by the database clock.")
 @click.option("--spec", "spec_file", type=click.Path(exists=True, dir_okay=False),
@@ -553,7 +554,7 @@ def render(spec_file: str, store: str | None) -> None:
 @click.option("--max-age", metavar="DURATION",
               help="How old this graph's last load may get (30m, 6h, 1d, 2w) before the dashboard and load-history "
                    "show it as stale. Recorded with the run; `status` has its own --max-age.")
-def load(dsn: str, source: str | None, graph: str, as_of: str | None, spec_file: str | None, schedule: str | None = None,
+def load(dsn: str, source: str, graph: str, as_of: str | None, spec_file: str | None, schedule: str | None = None,
          time_zone: str | None = None, max_age: str | None = None) -> None:
     """Load source rows as a new point-in-time version of the graph.
 
@@ -562,10 +563,6 @@ def load(dsn: str, source: str | None, graph: str, as_of: str | None, spec_file:
     from . import runs
     if max_age:
         _max_age(max_age)
-    if not source:
-        source = dsn
-        click.echo("reading the source tables from the --dsn database; give --source or ONTOLOGY_SOURCE_DSN when they are "
-                   "elsewhere", err=True)
     with db.connect(dsn) as conn, runs.record(conn, dsn, graph, schedule, time_zone, max_age,
                                               warn=lambda text: click.echo(f"warning: {text}", err=True)) as run:
         with source_mod.connect(source) as src:
@@ -878,7 +875,8 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
     as_reader = _with_role(dsn, reader)
     undescribed = any(missing(l) for l in spec.labels.values())
     here = "" if os.environ.get("ONTOLOGY_DSN") == dsn else f" --dsn '{dsn}'"
-    elsewhere = "" if source in (dsn, os.environ.get("ONTOLOGY_SOURCE_DSN")) else f" --source '{source}'"
+    # always named, or an ONTOLOGY_SOURCE_DSN set later would win; a source elsewhere is not repeated, for its password
+    from_ = f" --source '{dsn}'" if source == dsn else " --source SOURCE_DSN"
     click.echo(
         f"\n{graph} is ready. Readers, and how many of its {of} labels each may read: "
         f"{', '.join(f'{r} {n}' for r, n in readers.items())}.\n"
@@ -890,8 +888,9 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
            "It can only propose them, and only for labels its role may read"
            f"{rest}. The answer names the commands that make them take effect.\n\n" if undescribed else "\n\n") +
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
-        f"When the source rows change, load them again:\n\n"
-        f"governed-ontology load{here} --graph {graph}{elsewhere}\n\n"
+        "When the source rows change, load them again"
+        + (":" if source == dsn else ", with the address you gave as --source:") + "\n\n"
+        f"governed-ontology load{here} --graph {graph}{from_}\n\n"
         f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "
         "use `ontology propose` and `ontology approve` for the next version.")
 

@@ -725,7 +725,7 @@ An error you can fix, such as a wrong password or a missing right, is printed as
 | `policy render SPEC` | Print the access SQL without applying it; `--store postgres` for the plain PostgreSQL store, `--store neo4j` for the Neo4j privileges, `--store memgraph` for the Memgraph ones |
 | `ontology install`, `propose`, `approve`, `status`, `show` | Versioned, approved ontology changes. `show` prints a version's spec, `-o FILE` writes it |
 | `apply` | Create labels and apply the policy of the newest certified version. It indexes the id columns the policy looks up, unless `--no-indexes`; `--indexes` on an applied version adds missing ones; `--reapply` applies an already-applied version again with the installed release (after upgrading). Refuses a version that keeps a label name holding rows for another table, key or endpoints |
-| `load` | Load the source as a new point-in-time version. Without `--source` or `ONTOLOGY_SOURCE_DSN` it reads the source tables from the `--dsn` database. Every run is recorded, failed ones too |
+| `load` | Load the source as a new point-in-time version. `--source` (or `ONTOLOGY_SOURCE_DSN`) is always needed: give the `--dsn` address again when the tables are in the same database. Every run is recorded, failed ones too |
 | `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `timeline` | The instants that can be read again: loads, approvals and tags. `--since`, `--until`, `--json`. See [past instants](#keeping-and-reading-past-instants) |
@@ -1094,7 +1094,7 @@ Claude Desktop (`claude_desktop_config.json`):
 | `labels` | Labels this role can read, with properties, edge endpoints, row ACL column and their meaning |
 | `terms` | Business terms whose labels this role can all read: name, definition, expression and labels |
 | `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000). On a graph in plain PostgreSQL: `sql`, `neighbors` and `paths` instead ([without AGE](#without-age-plain-postgresql)) |
-| `versions` | Ontology versions with status, proposer, approvers and apply time. Only the ones this role proposed, approved or may approve: a stored version names labels and readers that a plain reader may not know, so a reader gets an empty list. `timeline` shows every role which versions were applied, and when |
+| `versions` | Ontology versions with status, proposer, approvers and apply time. Only the ones this role proposed, approved or may approve: a stored version names labels and readers that a plain reader may not know, so a reader gets an empty list. `timeline` (not on Memgraph) shows every role which versions were applied, and when |
 | `timeline` | The instants that can be read again: loads, approved and applied versions, and tags |
 | `changes` | Vertices and edges added, removed and changed between two instants, as this role sees them |
 | `spec` | A spec version as YAML, the applied one by default |

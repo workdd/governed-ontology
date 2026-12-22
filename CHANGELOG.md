@@ -9,7 +9,7 @@ Fixes for what a first-time user ran into (#223).
 - **One line instead of a traceback** for a wrong password, a host that does not resolve, an unusable graph name and a missing right. `governed-ontology --debug COMMAND` shows the traceback.
 - **`quickstart` checks for the superuser that Apache AGE needs before it writes anything.** Before, version 1 was approved and then `apply` failed.
 - **`quickstart` connects your agent as the reader with the most labels**, not the first by name, and says how many labels each reader reads.
-- **`load` reads the source from the `--dsn` database** when neither `--source` nor `ONTOLOGY_SOURCE_DSN` is given, and says so.
+- **`quickstart` prints the `load` command** for the next load. `load` always needs `--source` or `ONTOLOGY_SOURCE_DSN`, also when the source is the `--dsn` database.
 - `ontology approve` and the MCP propose tools say that `apply` is followed by `load`; until then `status` reports the graph as stale.
 - Docs: Python 3.11 or newer, the superuser that AGE needs, why a reader gets an empty `versions` list, and a current image tag in the Docker example.
 

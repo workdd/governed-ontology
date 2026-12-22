@@ -50,7 +50,7 @@ def test_walkthrough(database, tmp_path):
     assert "proposer cannot approve" in denied.output
     approved = run("ontology", "approve", "--dsn", as_role(database, "reviewer"),
                    "--graph", "shopgraph", "--version", "1").output
-    assert "certified" in approved and "then `governed-ontology load --graph shopgraph`" in approved
+    assert "certified" in approved and "then `governed-ontology load --graph shopgraph --source SOURCE_DSN`" in approved
     first_apply = run("apply", "--dsn", database, "--graph", "shopgraph").output
     assert "indexes created" in first_apply and ", 0 indexes" not in first_apply  # indexes by default
     # --indexes on a version that is already applied adds any missing, without applying it again
@@ -437,7 +437,11 @@ def test_quickstart_stops_before_writing_when_the_schema_has_nothing_to_read(dat
     with psycopg.connect(database) as c:
         assert c.execute("SELECT count(*) FROM governed_ontology.ontology_version").fetchone()[0] == 0
         c.execute("INSERT INTO governed_ontology.apply_log (graph, version) VALUES ('shop', 1)")  # as a graph in Neo4j leaves
-    run("init", "--source", database, "--schema", "shop", "--graph", "shop", "--no-llm-describe", "-o", str(spec))
+        c.execute("CREATE TABLE shop.logs (id int PRIMARY KEY) PARTITION BY RANGE (id)")
+        c.execute("CREATE SCHEMA parts CREATE TABLE logs_1 (id int PRIMARY KEY)")
+        c.execute("ALTER TABLE shop.logs ATTACH PARTITION parts.logs_1 FOR VALUES FROM (0) TO (9)")
+    for schema in ("shop", "parts"):  # parts holds only a partition of a table elsewhere
+        run("init", "--source", database, "--schema", schema, "--graph", "shop", "--no-llm-describe", "-o", str(spec))
 
 
 def refused(dsn, *args, graph="ggg"):
@@ -495,9 +499,10 @@ def test_quickstart_offers_the_reader_of_the_most_labels_and_a_load_that_works(d
         labels = yaml.safe_load(spec.read_text(encoding="utf-8"))["labels"]
         assert f"its {len(labels)} labels" in out and "aaa_few 1" in out
         assert "role%3Daaa_few" not in out and "with another role for those" in out  # first by name, but reads one label
-        assert f"governed-ontology load --dsn '{database}' --graph mostgraph\n" in out
-        again = run("load", "--dsn", database, "--graph", "mostgraph").output  # no --source: the same database
-        assert "reading the source tables from the --dsn database" in again and "unchanged" in again
+        assert f"governed-ontology load --dsn '{database}' --graph mostgraph --source '{database}'\n" in out
+        assert "unchanged" in run("load", "--dsn", database, "--graph", "mostgraph", "--source", database).output
+        # never guessed: rows and grants of the wrong database would close versions and revoke readers
+        assert "Missing option '--source'" in run("load", "--dsn", database, "--graph", "mostgraph", ok=False).output
     finally:
         with psycopg.connect(database, autocommit=True) as c:
             c.execute("DROP OWNED BY aaa_few")

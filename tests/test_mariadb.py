@@ -230,8 +230,9 @@ def test_a_misspelled_database_is_named_with_the_ones_there(maria):
 
 def test_quickstart_loads_into_age_and_follows_revokes(maria, database, tmp_path):
     loader, plain, root_dsn, db = maria
-    run("quickstart", "--dsn", database, "--source", loader, "--schema", db, "--graph", "mgraph",
-        "--no-llm-describe", "-o", str(tmp_path / "q.yaml"))
+    out = run("quickstart", "--dsn", database, "--source", loader, "--schema", db, "--graph", "mgraph",
+              "--no-llm-describe", "-o", str(tmp_path / "q.yaml")).output
+    assert "--graph mgraph --source SOURCE_DSN" in out and loader not in out  # its password is not repeated
     with psycopg.connect(database, autocommit=True) as c:
         assert c.execute('SELECT count(*) FROM mgraph."Customers"').fetchone()[0] == 3
         assert c.execute('SELECT count(*) FROM mgraph."ORDERS_CUSTOMER"').fetchone()[0] == 3
