@@ -1,11 +1,11 @@
 apiVersion: v2
 name: governed-ontology
 description: >-
-  A read-only REST API over a graph governed by governed-ontology, with loads, freshness checks and
+  A read-only REST API and an app for a team over a graph governed by governed-ontology, with loads, freshness checks and
   audits as CronJobs, one set per graph. PostgreSQL (and Neo4j or Memgraph, if used) runs elsewhere.
 type: application
-version: 0.5.1
-appVersion: "0.18.1"
+version: 0.6.0
+appVersion: "0.19.0"
 home: https://github.com/workdd/governed-ontology
 sources:
   - https://github.com/workdd/governed-ontology
