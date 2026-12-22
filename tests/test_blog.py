@@ -30,15 +30,6 @@ def test_every_post_renders_with_its_title_date_tables_and_code(tmp_path):
     assert "<table>" in rls and "<pre><code" in rls
 
 
-def test_the_dashboard_copy_gets_a_blog_link_once(tmp_path):
-    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
-    assert blog.NAV_ANCHOR in dashboard  # the link goes after this; a renamed nav item must fail here
-    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
-    blog.build(tmp_path)
-    blog.build(tmp_path)
-    assert (tmp_path / "index.html").read_text(encoding="utf-8").count(blog.NAV_LINK) == 1
-
-
 def test_a_post_without_front_matter_is_refused(tmp_path):
     (tmp_path / "bad.md").write_text("# no front matter\n", encoding="utf-8")
     with pytest.raises(ValueError, match="front matter"):
@@ -62,48 +53,32 @@ def test_comparison_pages_render_with_their_language_and_links_between_them(tmp_
     assert 'href="../../comparison-auto-ontology.html"' in post
 
 
-def test_the_dashboard_copy_gets_a_comparison_link_once(tmp_path):
-    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
-    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
-    blog.build(tmp_path)
-    blog.build(tmp_path)
-    assert (tmp_path / "index.html").read_text(encoding="utf-8").count(blog.COMPARE_LINK) == 1
-
-
-def test_the_dashboard_copy_opens_with_the_readme_first_steps_once(tmp_path):
-    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
-    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
-    blog.build(tmp_path)
+def test_the_first_page_opens_with_the_readme_and_leads_to_the_demo(tmp_path):
     blog.build(tmp_path)
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
-    assert page.count('<section id="start">') == 1 and page.count(blog.START_LINK) == 1
-    start = page[page.index('<section id="start">'):page.index('<section id="overview">')]
-    assert "governed-ontology quickstart --dsn" in start and "claude mcp add" in start
-    assert "<h2>Pick by goal</h2>" in start and "<table>" in start
-    assert "<strong>Connect AI agents" in start and 'href="#scenarios"' in start
-    assert "Status" not in start and "&lt;p" not in start  # only the two sections
+    assert "governed-ontology quickstart --dsn" in page and "claude mcp add" in page
+    assert "<h2>Pick by goal</h2>" in page and "<table>" in page
+    assert "Status" not in page and "&lt;p" not in page  # only the two sections
+    assert 'href="demo/"' in page and 'href="demo/#loads"' in page and 'href="blog/"' in page
+    assert blog.SITE not in page  # links to the site stay on it
+    assert '"demo/" + location.search + location.hash' in page  # links from before the demo had its own page
 
 
 def test_a_readme_without_the_first_steps_is_refused(tmp_path):
     (tmp_path / "README.md").write_text("# no sections\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Quick start"):
-        blog.start_section(tmp_path / "README.md")
+        blog.first_page(tmp_path / "README.md")
 
 
-def test_the_dashboard_copy_shows_sample_loads_and_says_so(tmp_path):
-    dashboard = (ROOT / "src" / "governed_ontology" / "dashboard.html").read_text(encoding="utf-8")
-    (tmp_path / "index.html").write_text(dashboard, encoding="utf-8")
-    (tmp_path / "data").mkdir()
-    (tmp_path / "data" / "static.json").write_text('{"roles": ["sales", "support"]}', encoding="utf-8")
+def test_the_demo_shows_sample_loads_and_says_so(tmp_path):
+    data = tmp_path / "demo" / "data"
+    data.mkdir(parents=True)
+    (data / "static.json").write_text('{"roles": ["sales", "support"]}', encoding="utf-8")
     blog.build(tmp_path)
     written = blog.build(tmp_path)
-    page = (tmp_path / "index.html").read_text(encoding="utf-8")
-    loads = page[page.index('<section id="loads">'):page.index('<section id="scenarios">')]
-    assert loads.count("Sample data") == 1
-    assert "except Loads, which shows sample data" in page
-    assert 'href="#loads">example with sample data' in page  # the README's link stays on the page
-    answers = [(tmp_path / "data" / f"loads-{role}.json").read_text(encoding="utf-8") for role in ("sales", "support")]
-    assert answers[0] == answers[1] and "data/loads-sales.json" in written
+    assert json.loads((data / "static.json").read_text(encoding="utf-8")) == {"roles": ["sales", "support"], "sample_loads": True}
+    answers = [(data / f"loads-{role}.json").read_text(encoding="utf-8") for role in ("sales", "support")]
+    assert answers[0] == answers[1] and "demo/data/loads-sales.json" in written
     graphs = json.loads(answers[0])["graphs"]
     assert {g["state"] for g in graphs} == {"fresh", "stale", "unknown"}
     assert {r["status"] for g in graphs for r in g["runs"]} == {"succeeded", "failed"}

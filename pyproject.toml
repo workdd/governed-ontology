@@ -35,7 +35,8 @@ Issues = "https://github.com/workdd/governed-ontology/issues"
 governed-ontology = "governed_ontology.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2", "neo4j>=5.26", "markdown-it-py>=3", "PyMySQL>=1.1"]  # markdown-it-py: docs/blog/build.py
+dev = ["pytest>=8", "pytest-cov>=5", "anthropic>=1.0", "mcp>=2", "neo4j>=5.26", "markdown-it-py>=3", "PyMySQL>=1.1",
+       "playwright>=1.66"]  # playwright: tests/test_app.py; markdown-it-py: docs/blog/build.py
 
 [tool.hatch.build.targets.sdist]
 include = [  # the tests ship in the sdist, so do the files they read

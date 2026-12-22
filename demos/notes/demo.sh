@@ -3,7 +3,7 @@
 #
 #   docker run -d --name age -e POSTGRES_PASSWORD=secret -p 5432:5432 apache/age:release_PG16_1.6.0
 #   export ONTOLOGY_DSN=postgresql://postgres:secret@localhost:5432/postgres
-#   demos/notes/demo.sh          # then open http://127.0.0.1:8765/#scenarios
+#   demos/notes/demo.sh          # then open http://127.0.0.1:8765
 #
 # Needs a superuser DSN on a database without the notes schema or notegraph (a fresh container).
 # Loads the notes three times:

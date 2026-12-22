@@ -405,8 +405,33 @@ def test_community_has_no_time_slices_and_metrics_and_simulate_work(community, t
     assert b._run("MATCH (n) RETURN count(n) AS n")[0]["n"] == before
 
 
-# ---------------------------------------------------------------- Enterprise (opt-in)
+@pytest.mark.integration
+def test_the_dashboard_draws_expands_and_searches_with_cypher(community):
+    from governed_ontology.dashboard import Data
+    dsn, conn, spec = community
+    governance.install(conn)
+    governance.propose(conn, spec)
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE reviewer")
+        governance.approve(conn, spec.graph, spec.version)
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    governance.record_apply(conn, spec)
+    d = Data(dsn, "shopgraph")
+    s = d.session()
+    assert s["store"] == "neo4j" and s["language"] == "cypher" and s["has_past"] is False
+    g = d.graph_at()["graph"]
+    assert {v["text"] for v in g["vertices"] if v["label"] == "Customers"} == {"Ada", "Brook", "Cyd"} and g["edges"]
+    ada = d.search("ADA")["found"][0]
+    near = d.neighbours("Customers", ada["key"])["graph"]
+    assert {v["label"] for v in near["vertices"]} == {"Customers", "Orders"}
+    assert near["edges"][0]["to"] == ["Customers", ada["key"]]
+    card = d.node("Customers", ada["key"])
+    assert card["vertex"]["properties"]["name"] == "Ada" and card["history"] is None
+    assert d.search("x' OR 1=1 //")["found"] == []
 
+
+# ---------------------------------------------------------------- Enterprise (opt-in)
 
 @pytest.fixture
 def enterprise(plain_database, neo4j_ee_server, monkeypatch):

@@ -6,7 +6,7 @@ The full walkthrough and reference. Back to the [README](../README.md). The over
 
 On your own database, `governed-ontology quickstart --dsn postgresql://... --schema SCHEMA --graph GRAPH` does every step below in one command and ends with a `claude mcp add` command for one of the reader roles. Version 1 is approved by `GRAPH_approver`, a role it creates and grants to you (`--approver` picks another); before other people rely on the graph, set `governance.approvers` to real reviewers. The rest of this section runs the steps one at a time on a synthetic shop.
 
-To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765/#scenarios:
+To only look first, one command with nothing installed but Docker starts AGE, loads the synthetic shop four times and serves the demo dashboard on http://127.0.0.1:8765:
 
 ```bash
 git clone https://github.com/workdd/governed-ontology && cd governed-ontology
@@ -580,7 +580,7 @@ SELECT set_config('governed_ontology.as_of', '2026-01-15', false);      -- every
 
 The statement is sent as a prepared statement, which the server accepts for one statement only, inside a read-only transaction.
 
-**Not yet in this store.** The dashboard's query and scenario panels send Cypher, so they need AGE; its access matrix, audit, versions and load history work on both.
+**In the dashboard** everything works on this store too. Query and Compare roles take SQL instead of Cypher; in a scenarios file, write `sql` instead of `cypher`.
 
 ## Neo4j Enterprise
 
@@ -712,7 +712,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `simulate` | Before approving: per role and label, the rows a proposed spec would add or remove (`--spec v2.yaml`, `--role`, `--json`). Applies the approved and proposed specs to throwaway graphs from one source snapshot, reads them as each role, and rolls back. Needs an approver (or superuser); roles it cannot act as are reported as unknown |
 | `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
-| `dashboard` | Read-only web page on 127.0.0.1: what each role sees, audit, versions, load history, queries |
+| `dashboard` | Read-only web app on 127.0.0.1: the graph as each role sees it at each instant, what changed, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`), a PostgreSQL or a [MariaDB/MySQL](#mariadb-and-mysql-sources) DSN.
 
@@ -842,11 +842,11 @@ governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgra
 governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # a preview; --yes deletes
 ```
 
-**The timeline** lists every instant to go back to: each load, each approved and applied version, and the tags people gave. It is in the CLI (`timeline`, with `--json`), the MCP tool `timeline`, REST `GET /v1/timeline` and the dashboard's Time section, where Open draws the graph of that instant as the role in View as could see it. A reader of at least one label sees the list without the names of people. To read an instant, pass its `as_of`, or a tag's name, to the MCP and REST tools and to the CLI's `--as-of`; in SQL, set `governed_ontology.as_of` to the time.
+**The timeline** lists every instant to go back to: each load, each approved and applied version, and the tags people gave. It is in the CLI (`timeline`, with `--json`), the MCP tool `timeline`, REST `GET /v1/timeline` and at the bottom of the dashboard, where moving the handle draws the graph of that instant as the role in View as could see it. A reader of at least one label sees the list without the names of people. To read an instant, pass its `as_of`, or a tag's name, to the MCP and REST tools and to the CLI's `--as-of`; in SQL, set `governed_ontology.as_of` to the time.
 
 **A tag names an instant and pins it.** `prune` keeps every version valid then. The login that loads and the graph's approvers make and delete tags; a tag cannot be moved, only deleted and made again. Without `--as-of` it takes the last load's instant. Nothing is copied: the tag only keeps rows from being deleted.
 
-**What changed between two instants.** `changes` lists vertices and edges added, removed and changed, with the old and new value of each property, and counts them per label. It is also the MCP tool `changes`, REST `GET /v1/changes?from=...&to=...`, and Compare in the dashboard's Time section.
+**What changed between two instants.** `changes` lists vertices and edges added, removed and changed, with the old and new value of each property, and counts them per label. It is also the MCP tool `changes`, REST `GET /v1/changes?from=...&to=...`, and Compare on the dashboard's timeline.
 
 - Each instant is read under its own access, so the result is the role's view: a customer who moved into your region is added, and nothing says where it was before. A label you could not read at one of the two is named under `not_compared` instead of looking all new.
 - An edge is its two ends. An order that goes to another customer loses one edge and gains one. An edge that only follows a new version of its end is not a change.
@@ -899,33 +899,52 @@ Until 0.17.0 a past row needed today's label grant and only the row ACL of then:
 governed-ontology dashboard --dsn "$ONTOLOGY_DSN" --graph shopgraph   # http://127.0.0.1:8765
 ```
 
-One page, read-only, served on the loopback interface only. Every number is queried as a database role.
+A read-only app, served on the loopback interface only. Every number is queried as a database role.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-ontology.png" alt="The ontology diagram in Overview: five labels and four edges with visible counts, Customers marked with its row ACL" width="80%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-explore.png" alt="Explore: the graph sales_all sees, with View as on top, the labels and counts on the right, and a timeline of loads with change bars at the bottom" width="100%"></p>
 
-| Section | Shows |
+1. **Pick a role in View as.** The graph redraws in place, so what one role sees and another does not is what appears and disappears.
+2. **Move the handle on the timeline**, or press Play. Each dot is a load, each flag a tag, and the bars show how many nodes a load added, removed and changed for that role.
+3. **Press Compare** for a second handle. Added nodes get a green ring, removed ones are dashed red, changed ones have a double amber ring.
+4. **Click a node** to read why the role may see it (the grant and the row rule), its properties, and its history.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-compare.png" alt="The same graph with order 103 added in green, order 101 dashed in red and two customers with an amber ring" width="100%"></p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-node.png" alt="Customer Cyd selected as sales_south saw it on 1 March: the grant, the row rule on region, the properties and the history" width="100%"></p>
+
+The address holds the role, the instant and the node, so a link opens the same view for anyone who can reach the dashboard.
+
+| Screen | Shows |
 | --- | --- |
-| Overview | The ontology as a diagram, each label readable or locked for the selected role; applied version, last load, and per label the rows the role can see at the selected time |
-| Loads | Every graph of the database whose loads you may see: fresh or stale, last success, schedule, next and missed runs, last result. For the picked graph, how long each run took, the failures with their errors, and the latest runs with rows read and versions written |
-| Scenarios | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is drawn faded, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
-| Access matrix | Roles by labels, with visible row counts; **Run audit** adds leak and over-block results per role |
+| Explore | The graph, up to 250 nodes shared between the labels, chosen so that they hang together. Search, or Show its links on a node, reaches the rest. **Model** draws the ontology instead: each label with its count, or locked for this role |
+| Compare roles | One query run side by side under several roles, `as_of` and `known_at` values. Each column draws the vertices and edges it can see; what another column sees is dashed, and a label the role is not granted is locked. Rows and the SQL each column ran are folded below |
+| Changes | Every vertex and edge added, removed and changed between the two handles, with old and new values, and the rows visible at each load |
+| Access | Roles by labels, with visible row counts; **Check against the rules** runs the audit and adds leak and over-block results per role; below, the rules |
 | Versions | Status, proposer and approvers of each version, and the changes between two of them |
-| Time | Each committed load, an instant you can [read again](#keeping-and-reading-past-instants), and how many vertices the selected role could see as of it |
-| Query | Read-only Cypher as the selected role, As of and Known at |
+| Loads | Every graph of the database whose loads you may see: fresh or stale, last success, schedule, next and missed runs, last result. For the picked graph, how long each run took, the failures with their errors, and the latest runs with rows read and versions written |
+| Query | Read-only Cypher, or SQL on the postgres store, as the selected role at the instant on the timeline |
 
-**Loads.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. Picking a role in View as shows what that role sees here: nothing, unless it approves the graph. The page only reads; it cannot start a load.
+Explore, Compare roles, Changes, Access and Query read as the role you pick. Versions and Loads read as your own login, and say so.
 
-Try it with sample data on the [live demo](https://workdd.github.io/governed-ontology/#loads).
+**Known at**, on the timeline, asks what the graph held before a later load corrected it (`known_at`).
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="The Loads section with sample data: four graphs with their state, schedule and next run; below, a chart of how long each run took with the failed runs in red, and the failures with their errors" width="100%"></p>
+**On other stores.** Neo4j shows no bars and no node history, because each past instant there is a copy to build. Memgraph keeps the current graph only, so it has no timeline.
 
-Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}`; `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-ontology.png" alt="Model: five labels and four edges with visible counts, Payments locked, and the Customers label with its readers and row rule" width="100%"></p>
 
-To see all of this on the synthetic shop in one command, on a fresh database: `demos/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/) is that run.
+**Loads.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. The login that loads and the graph's approvers see runs; other logins see none. The app only reads; it cannot start a load.
 
-**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes `index.html` and every answer the page asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the page then reads the files instead of the API, View as offers the roles the scenarios use, and times and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Loads is exported as those roles see it, so a reader's copy shows no runs; the live demo shows made-up sample runs there instead, and says so. Export only what its viewers may see: the files hold the rows of every exported role.
+See it with sample data on the [live demo](https://workdd.github.io/governed-ontology/demo/#loads).
 
-**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser or has `BYPASSRLS` gets a warning, because it sees every row regardless of policy. The audit needs a login that can read all label tables. The Last load card and the load history need `SELECT` on `governed_ontology.load_log`; without it the card says *unknown* and names the missing grant, while *never* means nothing was loaded. API calls need a header the page sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="The Loads screen with sample data: four graphs with their state, schedule and next run; below, a chart of how long each run took with the failed runs in red, and the failures with their errors" width="100%"></p>
+
+Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}` (`sql` in place of `cypher` and `columns` on the postgres store); `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
+
+To see all of this on the synthetic shop in one command, on a fresh database: `demos/shop/demo.sh`. It applies the shop, prints the business terms each role is given (sales gets `average_rating` and `units_sold`, finance `paid_orders` and `units_sold`, support only `average_rating`), and loads it four times, one change each month (Cyd moves region and Ada orders again in February, Brook's order 101 is deleted in March, Ada is renamed in April), then opens the dashboard with six scenarios: access by role, a region change, one role over four months, a deleted row, a changed property, and the graph as known before each load. The [live demo](https://workdd.github.io/governed-ontology/demo/) is that run.
+
+**Static copy.** `governed-ontology dashboard --graph shopgraph --scenarios FILE --export DIR` writes the app and every answer it asks for as `data/*.json`, and does not start a server. Serve `DIR` from any static host: the app then reads the files instead of the API, View as offers the roles the scenarios use, the timeline the newest 16 loads and approvals and every tag, and queries are fixed. `.github/workflows/pages.yml` builds the demo and publishes it to GitHub Pages this way on every push to main. Loads is exported as those roles see it, so a reader's copy shows no runs; the live demo shows made-up sample runs there instead, and says so. Export only what its viewers may see: the files hold the rows of every exported role.
+
+**View as** switches role with `SET LOCAL ROLE`, which PostgreSQL allows only for roles the login belongs to. A login that is a superuser, has `BYPASSRLS` or owns the tables is not filtered by row-level security, so the app opens as the reader role that sees most; pick your login in View as to see every row of the instant. The audit needs a login that can read all label tables. The names and row counts of loads need `SELECT` on `governed_ontology.load_log`; without it a role sees only when the loads ran. API calls need a header the app sets and a loopback `Host`, so other sites open in the browser cannot read the dashboard.
 
 **Running it in a cluster.** The dashboard binds to 127.0.0.1 even in a pod, so reach it with `kubectl port-forward` (and an ssh tunnel if needed). The `Host` the browser sends must be `127.0.0.1:<port>` or `localhost:<port>` with the dashboard's own port. When a hop uses another local port, add it: `governed-ontology dashboard --graph shopgraph --allowed-host localhost:9000`. Only loopback names are accepted (`127.0.0.1`, `localhost`, `[::1]`), so DNS rebinding stays blocked.
 
@@ -940,31 +959,31 @@ The demo loads the synthetic shop four times, one change each month:
 | 2026-03-01 | Brook's order 101 is cancelled: it and its payment are deleted |
 | 2026-04-01 | Ada is renamed "Ada L." |
 
-Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live. CI rebuilds the [live demo](https://workdd.github.io/governed-ontology/) from `demos/shop/demo.sh` on a fresh PostgreSQL with AGE.
+Each scenario runs one query side by side; each column draws what that role, at that time, can see, and faded nodes are what it cannot. Click a picture to open it live. CI rebuilds the [live demo](https://workdd.github.io/governed-ontology/demo/) from `demos/shop/demo.sh` on a fresh PostgreSQL with AGE.
 
 **Access.** sales_north and sales_south see the customers of their own region; Orders has no row ACL, so both see every order, but only the edges to customers they may see. finance is granted Orders and Customers, but its row ACL hides every customer and the edges to them. support has no grant on Orders and is denied.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
 
 **Valid time (`as_of`): a customer changes region.** Cyd moved from the north to the south in February. As of January neither region's team sees Cyd, because a past row needs the access of then and of now; sales_all, in both regions, does. From February Cyd is in sales_south's view.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: in January sales_north sees Ada, sales_south Brook, sales_all also Cyd in the north; in February sales_south sees Brook and Cyd" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare?s=1"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: in January sales_north sees Ada, sales_south Brook, sales_all also Cyd in the north; in February sales_south sees Brook and Cyd" width="100%"></a></p>
 
 **Valid time: one role, four months.** sales_south's orders in the middle of each month: Brook's order 101 in January, Cyd's order 102 joins in February, order 101 is gone from March.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=2#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="Four columns, January to April, for sales_south: order 101 and then 102, then only 102" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare?s=2"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-timeline.png" alt="Four columns, January to April, for sales_south: order 101 and then 102, then only 102" width="100%"></a></p>
 
 **Valid time: a deleted row stays in the past.** Deleting order 101 and its payment from the source closes their versions instead of erasing them: as of February finance still sees both, as of March they are gone.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=3#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="Two columns for finance: in February payments 1000 and 1001 point to orders 100 and 101; in March only 1000 and 100 remain" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare?s=3"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-deleted.png" alt="Two columns for finance: in February payments 1000 and 1001 point to orders 100 and 101; in March only 1000 and 100 remain" width="100%"></a></p>
 
 **Valid time: a property changes.** The April load writes a new version of the same customer: as of March the old name answers, as of April the new one.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=4#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="Two columns for sales_north: Ada in March, Ada L. in April, with the same orders" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare?s=4"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-renamed.png" alt="Two columns for sales_north: Ada in March, Ada L. in April, with the same orders" width="100%"></a></p>
 
 **Transaction time (`known_at`).** The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Each column reproduces what a report run at that moment showed.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada's order 100; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare?s=5"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada's order 100; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
 
 ## Use it from an agent (MCP)
 
