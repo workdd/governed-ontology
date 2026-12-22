@@ -62,6 +62,14 @@ def main() -> None:
     assert ("Cyd", "north") in customers(region, "sales_all, January")
     assert ("Cyd", "south") in customers(region, "sales_south, February")
 
+    # the timeline: four loads, the approval, the apply and the tag; opening the tag shows January's graph
+    line = d.timeline("sales_all")["events"]
+    assert sorted(e["kind"] for e in line) == ["applied", "approved", "load", "load", "load", "load", "tag"], line
+    tag = next(e for e in line if e["kind"] == "tag")
+    assert tag["name"] == "january-close" and all(e["whole"] for e in line), line
+    january = d.graph_at("sales_all", tag["as_of"])["graph"]
+    assert ("Cyd", "north") in [(v["text"], v["group"]) for v in january["vertices"]], january
+
     # meaning and terms follow access: a role gets a term only when it can read every label the term reads
     import psycopg
     with psycopg.connect(dsn) as conn:

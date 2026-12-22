@@ -221,6 +221,8 @@ def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
         if not row_visible(label, p, gid):
             return False
         now = latest.get(label.name, {}).get(p.get("_key"))
+        if now is not None and "_acl_now" in now[1]:
+            return is_member(now[1]["_acl_now"])  # the latest version was pruned: its value is all that is left of it
         if now is None or now[0] == gid:
             return True
         return row_visible(label, now[1], ("latest", now[0]) if label.row_acl.from_edge else gid)

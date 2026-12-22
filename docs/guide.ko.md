@@ -250,17 +250,31 @@ governed-ontology load-history --graph shopgraph --failed              # 실패�
 나중에 어느 시점이 필요할지 모르면 주기 적재를 켜 둡니다. 적재할 때마다 다시 볼 수 있는 시점이 하나씩 생기고, `prune` 으로 지우기 전까지 남습니다.
 
 ```bash
-governed-ontology load-history --graph shopgraph --limit 1000 --json   # 적재마다 as_of 출력. 적재하는 계정과 승인자만 조회
-governed-ontology metric METRIC --graph shopgraph --as-of 2026-01-15
+governed-ontology timeline --graph shopgraph                           # 적재, 승인, 태그를 최신순으로 출력
+governed-ontology tag january-close --graph shopgraph --as-of 2026-01-31 --note "월말 보고"
+governed-ontology metric METRIC --graph shopgraph --as-of january-close  # 날짜나 태그 이름
 governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # prune 의 영향을 받지 않는 별도 사본
-governed-ontology prune --graph shopgraph --before 2025-01-01          # 개수만 출력. --yes 를 주면 삭제
+governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # 미리보기. --yes 를 주면 삭제
 ```
 
-그 시점의 그래프는 MCP 와 REST 도구의 `as_of`, SQL 의 `governed_ontology.as_of` 설정, 대시보드의 As of 로 봅니다. 적재 목록은 대시보드의 Time 에 있습니다.
+`timeline` 은 돌아갈 수 있는 시점을 한 목록으로 보여 줍니다. CLI, MCP 도구 `timeline`, REST `GET /v1/timeline`, 대시보드의 Time 에서 같은 목록을 봅니다. 대시보드에서 Open 을 누르면 View as 에서 고른 역할이 볼 수 있는 그 시점의 그래프가 그려집니다. 조회할 때는 MCP 와 REST 도구의 `as_of`, CLI 의 `--as-of` 에 시각이나 태그 이름을 넣고, SQL 에서는 `governed_ontology.as_of` 를 시각으로 설정합니다.
 
 - **적재 주기가 시점 해상도입니다**: 적재 사이의 시점을 조회하면 앞선 적재가 읽은 값이 나옵니다. 그 사이에 바뀌었다가 되돌아간 값은 남지 않습니다. 1시간마다 적재하면 시간 단위로 돌아갈 수 있고, 분 단위로는 돌아갈 수 없습니다. 라벨에 `valid_from` 을 지정하면 적재 전 마지막 변경은 원본의 변경 시각으로 기록되지만, 같은 구간의 앞선 변경은 남지 않고 삭제는 적재 시각에 기록됩니다.
 - **저장 공간**: 새로 생기거나 바뀐 행만 새 버전으로 씁니다. 바뀐 버텍스에 연결된 엣지도 새 버전이 됩니다. 버텍스와 엣지 480,500개(AGE 133 MB)인 합성 쇼핑몰에서 변경이 없으면 0 MB, 주문, 결제, 리뷰의 1%가 바뀌면 1.7 MB(1.3%), 엣지 130,000개가 연결된 상품 500개가 모두 바뀌면 48 MB(36%) 늘었습니다. 적재마다 바뀌는 컬럼(카운터, 마지막 접속 시각)은 엣지가 많이 연결된 라벨의 `properties` 에서 뺍니다.
-- **삭제**: `prune` 의 기준은 날짜 하나입니다. 하루 1개만 남기거나 월말만 남길 수 없습니다. 기준 이전 시점을 조회하면 지운 행이 오류나 경고 없이 빠진 결과가 나옵니다. 기준 날짜는 `status` 에 나옵니다.
+- **태그**: 시점에 이름을 붙이고 정리 대상에서 뺍니다. 적재하는 계정과 그래프의 승인자가 만들고 지웁니다. `--as-of` 를 빼면 마지막 적재 시점에 붙습니다. 데이터를 복사하지 않고, 그 시점에 유효한 행을 지우지 않게만 합니다.
+- **정리 정책**: `prune` 은 아래 기준으로 남길 적재를 고르고, 남길 시점에 필요 없는 과거 버전만 지웁니다. `--yes` 가 없으면 남는 적재, 온전히 볼 수 없게 되는 적재, 지울 버전 수만 보여 줍니다. Helm 차트에서는 `prune.enabled` 로 주기 실행합니다.
+- **정리한 뒤**: 행이 지워진 시점은 `timeline` 에 thinned 로 나옵니다. MCP 와 REST 응답에는 온전히 볼 수 있는 가장 가까운 적재를 알려 주는 `warning` 이 붙고, 목록만 돌려주는 `neighbors` 와 사본을 만드는 `snapshot` 은 거부합니다. DB 에 직접 보낸 SQL 에는 경고가 없습니다.
+
+| 옵션 | 남기는 적재 |
+| --- | --- |
+| `--keep-all 7d` | 최근 7일의 모든 적재 |
+| `--keep-daily 90d` | 그보다 오래된 것은 90일까지 날마다 마지막 적재 |
+| `--keep-monthly forever` | 그보다 오래된 것은 달마다 마지막 적재. `1500d` 처럼 기간을 주면 그때까지만 보관 |
+| `--before 2025-01-01` | 위 세 옵션 대신 쓰는 기준 시각. 그 시각부터 모두 보관 |
+| 항상 | 태그를 붙인 시점, 마지막 적재, 현재 행 |
+
+하루와 한 달의 시작은 `--time-zone Asia/Seoul` 로 정합니다. 기본값은 UTC 입니다.
+
 - **권한**: 과거의 행은 그 시점의 권한과 현재 권한이 둘 다 허용할 때만 보입니다. 라벨은 그 시점에 적재한 스펙 버전의 읽기 역할과 현재 권한을, 행은 그 시점 버전의 권한 값과 그 행의 최신 버전의 권한 값을 봅니다. 북부에서 2월에 남부로 옮긴 고객은 1월 시점에서 두 지역 역할을 모두 가진 역할에게만 보이고, 3월에 추가된 읽기 역할은 2월을 볼 수 없습니다. 역할 멤버십은 PostgreSQL 이 이력을 남기지 않아 현재 값을 씁니다.
 - **0.17.0 까지와 다른 점**: 이전에는 현재의 라벨 권한과 그 시점의 행 권한 값만 봤습니다. 그래서 회수한 권한이 과거 시점에는 열려 있었습니다. 업그레이드한 뒤 그래프마다 `apply --reapply` 를 한 번 실행하면 정책이 바뀌고 이미 적재한 이력에도 적용됩니다. 이전 동작으로 되돌리는 설정은 없습니다. 옮긴 행의 과거를 봐야 하는 사람에게는 두 행 권한 역할을 모두 줍니다.
 - **snapshot 의 권한**: 사본은 그 시점과 만든 날의 권한을 그대로 유지합니다. 원래 그래프에서 나중에 뺀 역할도 사본은 계속 읽으므로, 사본에서 권한을 따로 회수하거나 사본을 지워야 합니다.

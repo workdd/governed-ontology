@@ -248,17 +248,20 @@ governed-ontology load-history --graph shopgraph --failed              # 只看�
 如果不知道以后需要哪一天的数据，就按周期加载。每次加载都是一个可以再次查看的时间点，直到用 `prune` 删除。
 
 ```bash
-governed-ontology load-history --graph shopgraph --limit 1000 --json   # 输出每次加载的 as_of，仅加载账号与审批人可见
-governed-ontology metric METRIC --graph shopgraph --as-of 2026-01-15
+governed-ontology timeline --graph shopgraph                           # 按时间倒序列出加载、审批和标记
+governed-ontology tag january-close --graph shopgraph --as-of 2026-01-31 --note "month-end report"
+governed-ontology metric METRIC --graph shopgraph --as-of january-close  # 日期或标记名
 governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # 独立副本，不受 prune 影响
-governed-ontology prune --graph shopgraph --before 2025-01-01          # 只计数；加 --yes 才删除
+governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # 预览；加 --yes 才删除
 ```
 
-查看某个时间点：MCP 与 REST 工具的 `as_of`、SQL 中的 `governed_ontology.as_of` 设置，或仪表盘的 As of。加载列表在仪表盘的 Time 中。
+`timeline` 把可以回看的时间点放在一个列表中：CLI、MCP 工具 `timeline`、REST `GET /v1/timeline` 和仪表盘的 Time。在仪表盘点击 Open，会画出所选角色在该时间点能看到的图谱。查询时，把时间或标记名传给 MCP、REST 工具的 `as_of` 或 CLI 的 `--as-of`；在 SQL 中设置 `governed_ontology.as_of`。
 
 - **加载周期就是时间分辨率**：查询两次加载之间的时间点，得到的是前一次加载读到的内容。其间改过又改回的值不会保留。
 - **存储空间**：只写入新增和变化的行，以及变化顶点所连的边。在 480,500 个顶点和边（AGE，133 MB）的合成商店上，没有变化时增加 0 MB；订单、支付、评价各变 1% 时增加 1.7 MB（1.3%）；被 130,000 条边指向的 500 个商品全部变化时增加 48 MB（36%）。
-- **删除**：`prune` 只有一个截止日期，不能每天只留一个，也不能单独保留月末。查询截止日期之前的时间点时，已删除的行会缺失，且没有错误或警告；`status` 会显示截止日期。
+- **标记（tag）**：给一个时间点命名，并让 `prune` 保留它。由加载账号和该图谱的审批人创建和删除。不复制数据。
+- **保留策略**：`--keep-all 7d` 保留最近 7 天的每次加载，`--keep-daily 90d` 在此之前每天保留最后一次，`--keep-monthly forever` 再往前每月保留最后一次。也可以用 `--before` 指定一个截止时间。标记的时间点、最后一次加载和当前行始终保留。不加 `--yes` 时只显示会保留和会受影响的加载。
+- **清理之后**：缺行的时间点在 `timeline` 中显示为 thinned，MCP 与 REST 的回答会带有 `warning`，并给出最近的完整加载；`neighbors` 和 `snapshot` 会拒绝。直接发给数据库的 SQL 没有警告。
 - **权限**：过去的行只有在当时和现在的权限都允许时才可见。标签看当时加载所用规范版本的读取角色和现在的授权；行看当时版本的权限值和该行最新版本的权限值。角色成员关系按当前值判断，因为 PostgreSQL 不保存其历史。
 - **与 0.17.0 及之前的区别**：以前只看现在的标签授权和当时的行权限值，因此已收回的权限在过去的时间点仍然开放。升级后请对每个图谱运行一次 `apply --reapply`，已有的历史也会按新规则处理。没有恢复旧行为的设置。
 - **snapshot 的权限**：副本保持创建当天的策略。之后从图谱中移除的角色仍能读取副本，需要在副本上单独撤销，或删除副本。

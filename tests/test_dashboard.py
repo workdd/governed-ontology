@@ -255,3 +255,19 @@ def test_export_writes_every_answer_the_static_page_reads(served, tmp_path):  # 
     run = json.loads((data / "compare-0.json").read_text(encoding="utf-8"))["runs"]
     assert [r["label"] for r in run] == ["sales_north", "support"] and run[0]["rows"]
     assert (data / "diff-1-1.json").exists() and (data / "matrix-audit.json").exists()
+
+
+def test_the_timeline_opens_the_graph_of_an_instant(served, tmp_path):  # noqa: F811
+    from governed_ontology import db, instants
+    with db.connect(served["admin"]) as conn:
+        loads = [t for t, in conn.execute("SELECT as_of FROM governed_ontology.load_log ORDER BY as_of")]
+        instants.add_tag(conn, "shopgraph", "first", loads[0], "a note")
+    d = Data(served["admin"], "shopgraph")
+    events = d.timeline("sales_north")["events"]
+    assert {e["kind"] for e in events} == {"tag", "load", "approved", "applied"}
+    g = d.graph_at("sales_north", events[-1]["as_of"])
+    drawn = {v["text"] for v in g["graph"]["vertices"] if v["label"] == "Customers"}
+    assert drawn == {"Ada", "Cyd"} and "Payments" not in g["graph"]["labels"] and g["warning"] is None
+    assert any(e["label"] == "ORDERS_CUSTOMER" for e in g["graph"]["edges"])
+    with pytest.raises(DashboardError, match="every version at once"):
+        d.graph_at(None, events[-1]["as_of"])  # a superuser

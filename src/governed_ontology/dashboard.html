@@ -188,7 +188,17 @@
 
   <section id="time">
     <h2>Time</h2>
-    <p class="sub">Each load is an instant that <code>as_of</code> can read again: here, the vertices the selected role could see as of it. Changes undone between two loads are not kept, so the load interval is the resolution; instants before a <code>prune</code> miss the rows it deleted. When loads run and which failed: <a href="#loads">Loads</a>.</p>
+    <p class="sub">Each load is an instant that <code>as_of</code> can read again: here, the vertices the selected role could see as of it. Changes undone between two loads are not kept, so the load interval is the resolution; instants marked thinned miss rows that <code>prune</code> deleted. When loads run and which failed: <a href="#loads">Loads</a>.</p>
+    <h3>Timeline</h3>
+    <p class="muted" style="margin:4px 0 0">Loads, approvals and the instants people tagged, in one list. Open one to see the graph as the selected role could see it then. A tag also keeps its instant from <code>prune</code>.</p>
+    <div id="tl-list"></div>
+    <div id="tl-graph" hidden>
+      <h3 id="tl-title"></h3>
+      <div id="tl-note"></div>
+      <div class="chart" id="tl-draw" style="margin-top:8px"></div>
+      <div class="legend" id="tl-legend"></div>
+    </div>
+    <h3>Rows visible at each load</h3>
     <div class="charts" id="charts"></div>
     <table id="ltable"></table>
   </section>
@@ -225,7 +235,7 @@ const tag = (text, cls) => el("span", { class: "tag " + cls }, text);
 
 function params() {
   const p = new URLSearchParams();
-  const r = $("role").value, a = $("asof").value;
+  const r = $("role").value, a = state.at || $("asof").value;  // state.at: an opened instant, to the microsecond
   if (r) p.set("role", r);
   if (a) p.set("as_of", a);
   return p;
@@ -235,7 +245,8 @@ async function get(path, p) {
     const base = path.replace("/api/", ""), role = p && p.get("role");
     const name = base + (base === "diff" ? `-${p.get("from")}-${p.get("to")}`
                  : base === "matrix" && p.get("audit") ? "-audit"
-                 : role && ["overview", "history", "loads"].includes(base) ? "-" + role : "");
+                 : base === "graph" ? (role ? "-" + role : "") + "-" + p.get("i")
+                 : role && ["overview", "history", "loads", "timeline"].includes(base) ? "-" + role : "");
     const res = await fetch(`data/${name}.json`);
     if (!res.ok) throw new Error("Not in this static copy");
     return res.json();
@@ -296,7 +307,7 @@ async function matrix(withAudit) {
   $("matrix-note").textContent = withAudit ? "running audit" : "loading";
   try {
     const p = new URLSearchParams();
-    if ($("asof").value) p.set("as_of", $("asof").value);
+    if (state.at || $("asof").value) p.set("as_of", state.at || $("asof").value);
     if (withAudit) p.set("audit", "1");
     if ($("mroles").value.trim()) p.set("roles", $("mroles").value.split(/[\s,]+/).filter(Boolean).join(","));
     const m = await get("/api/matrix", p);
@@ -395,6 +406,108 @@ async function history() {
         .map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n"))))));
     if (!hst.loads.length) $("charts").replaceChildren(el("div", { class: "muted" }, "No loads yet"));
   } catch (e) { fail($("charts"), e); }
+}
+
+// ---------------------------------------------------------------- timeline
+const KIND_CLASS = { tag: "warn", load: "info", approved: "ok", applied: "ok" };
+function described(e) {
+  if (e.kind === "tag") return [el("b", {}, e.name), e.note ? ": " + e.note : ""];
+  const v = e.version === null ? "a spec file" : "v" + e.version;
+  return e.kind === "load" ? "under " + v : v;
+}
+async function timeline() {
+  try {
+    const p = new URLSearchParams();
+    if ($("role").value) p.set("role", $("role").value);
+    const t = await get("/api/timeline", p);
+    state.instants = [...new Set(t.events.map(e => e.as_of))];
+    state.events = t.events;
+    drawTimeline(t);
+    if (state.at) openInstant(state.at);
+  } catch (e) { $("tl-graph").hidden = true; fail($("tl-list"), e); }
+}
+function drawTimeline(t) {
+  if (!t.events.length) { $("tl-list").replaceChildren(el("div", { class: "muted" }, t.note || "No loads yet")); return; }
+  const list = el("table");
+  table(list, ["Instant", "What", "", "Rows", ""], t.events.map(e => {
+    const open = el("button", {}, "Open");
+    open.onclick = () => { setInstant(e.as_of); };
+    return el("tr", { class: e.as_of === state.at ? "on" : "" },
+      el("td", { class: "nowrap" }, when(e.as_of)), el("td", {}, tag(e.kind, KIND_CLASS[e.kind])), el("td", {}, described(e)),
+      el("td", {}, e.whole ? "whole" : tag("thinned", "bad")), el("td", {}, open));
+  }));
+  $("tl-list").replaceChildren(list, t.more ? el("div", { class: "muted" }, "Older ones are left out; governed-ontology timeline lists them.") : "");
+  state.timeline = t;
+}
+// the whole page follows the instant, except in a static copy, whose other sections are fixed
+function setInstant(at) {
+  state.at = at;
+  $("asof").value = at.slice(0, 19);
+  if (STATIC) { drawTimeline(state.timeline); openInstant(at); } else refresh();
+  location.hash = "time";
+}
+// one graph: labels in columns by reference depth, those of one depth stacked, so that an edge to the next
+// column passes no other box; one that skips a column goes around below
+function drawGraph(graph, color) {
+  const cw = 130, gap = 90, rh = 32, nh = 25, head = 26, pad = 8;
+  const cols = layers(graph.labels.map(l => ({ label: l })), graph.edges.map(e => ({ from: e.from[0], to: e.to[0] })));
+  const at = {}, col = {}, boxes = [];
+  let tall = 0;
+  cols.forEach((labels, i) => {
+    let y = pad;
+    const x = pad + i * (cw + gap);
+    for (const l of labels) {
+      col[l] = i;
+      boxes.push(S("text", { x: x + cw / 2, y: y + 14, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: "#787774" }, l));
+      y += head;
+      for (const v of graph.vertices.filter(v => v.label === l)) {
+        const fill = v.group != null ? color[String(v.group)] : "#5f5e5a";
+        at[l + "|" + v.key] = [x, y + nh / 2];
+        boxes.push(S("g", {}, S("rect", { x, y, width: cw, height: nh, rx: 6, fill }),
+          S("text", { x: x + cw / 2, y: y + 17, "text-anchor": "middle", "font-size": 12, fill: "#fff" },
+            v.text.length > 18 ? v.text.slice(0, 17) + "…" : v.text),
+          S("title", {}, JSON.stringify(v.properties))));
+        y += rh;
+      }
+      y += 10;
+    }
+    tall = Math.max(tall, y);
+  });
+  const skips = graph.edges.some(e => Math.abs(col[e.to[0]] - col[e.from[0]]) !== 1);
+  const W = pad * 2 + cols.length * cw + (cols.length - 1) * gap, H = tall + (skips ? 30 : 0);
+  const svg = S("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", style: `max-width:${W}px;display:block` });
+  marker(svg, "g-on", "#37352f");
+  for (const e of graph.edges) {
+    const a = at[e.from.join("|")], b = at[e.to.join("|")];
+    if (!a || !b) continue;
+    const x1 = a[0] + cw, x2 = b[0] - 2, low = tall + 14;
+    const d = col[e.to[0]] - col[e.from[0]] === 1 ? `M${x1} ${a[1]}L${x2} ${b[1]}`
+      : `M${x1} ${a[1]}C${x1 + 45} ${a[1]} ${x1 + 10} ${low} ${x1 + 55} ${low}H${x2 - 55}C${x2 - 10} ${low} ${x2 - 45} ${b[1]} ${x2} ${b[1]}`;
+    svg.append(S("path", { d, fill: "none", stroke: "#37352f", "stroke-width": 1.3, "marker-end": "url(#g-on)" },
+      S("title", {}, e.label)));
+  }
+  svg.append(...boxes);
+  return svg;
+}
+async function openInstant(at) {
+  const gen = state.tlGen = (state.tlGen || 0) + 1;
+  $("tl-graph").hidden = false;
+  $("tl-title").textContent = `The graph as of ${when(at)}`;
+  try {
+    const p = new URLSearchParams({ as_of: at });
+    if ($("role").value) p.set("role", $("role").value);
+    if (STATIC) p.set("i", state.instants.indexOf(at));
+    const g = await get("/api/graph", p);
+    if (gen !== state.tlGen) return;
+    const u = unionOf([g]), n = g.graph.vertices.length;
+    $("tl-draw").replaceChildren(n ? drawGraph(g.graph, u.color) : el("div", { class: "muted" }, "Nothing this role may see at that instant"));
+    const say = [`as ${g.run.role || "the login"}: ${n} vertices, ${g.graph.edges.length} edges`];
+    if (g.graph.truncated.length) say.push(`a sample of ${g.graph.truncated.join(", ")}`);
+    if (g.graph.left_out.length) say.push(`not drawn: ${g.graph.left_out.join(", ")}`);
+    $("tl-note").replaceChildren(el("div", { class: "muted" }, say.join("; ")), g.warning ? el("div", { class: "err" }, g.warning) : "");
+    $("tl-legend").replaceChildren(...Object.entries(u.color).map(([c, color]) =>
+      el("span", {}, el("span", { class: "sw", style: `background:${color}` }), c)));
+  } catch (e) { if (gen === state.tlGen) { fail($("tl-draw"), e); $("tl-note").replaceChildren(); $("tl-legend").replaceChildren(); } }
 }
 
 const when = t => t ? t.slice(0, 19).replace("T", " ") : "–";
@@ -499,7 +612,7 @@ async function query() {
   try {
     if (STATIC) throw new Error("This is a static copy. Run governed-ontology dashboard on your own database to query.");
     const body = { cypher: $("cypher").value, columns: $("columns").value,
-                   as_of: $("asof").value || null, role: $("role").value || null,
+                   as_of: state.at || $("asof").value || null, role: $("role").value || null,
                    known_at: $("knownat").value || null };
     const res = await fetch("/api/query", { method: "POST", headers: { ...H, "Content-Type": "application/json" },
                                             body: JSON.stringify(body) });
@@ -773,11 +886,11 @@ async function scenarios() {
   } catch (e) { fail($("sc-runs"), e); }
 }
 
-function refresh() { overview(); loads(); versions(); history(); matrix(false); }
+function refresh() { overview(); loads(); versions(); timeline(); history(); matrix(false); }
 $("refresh").onclick = refresh;
-$("now").onclick = () => { $("asof").value = ""; refresh(); };
+$("now").onclick = () => { $("asof").value = ""; state.at = null; $("tl-graph").hidden = true; refresh(); };
 $("role").onchange = refresh;
-$("asof").onchange = refresh;
+$("asof").onchange = () => { state.at = null; $("tl-graph").hidden = true; refresh(); };
 $("run-matrix").onclick = () => matrix(false);
 $("run-audit").onclick = () => matrix(true);
 $("run-diff").onclick = diff;

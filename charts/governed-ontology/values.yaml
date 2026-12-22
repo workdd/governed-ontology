@@ -2,7 +2,7 @@
 graph: shopgraph
 
 # Several graphs, each with its own schedules: one set of CronJobs per entry, instead of the one for `graph`.
-# An entry may set load, status, audit, timeZone, neo4j, memgraph and existingSecret; what it leaves out
+# An entry may set load, status, audit, prune, timeZone, neo4j, memgraph and existingSecret; what it leaves out
 # comes from the values of the same name below. Example:
 #   graphs:
 #     - name: shopgraph
@@ -76,6 +76,15 @@ status:
 audit:
   enabled: false
   schedule: "0 4 * * *"
+# Deletes past versions that no kept instant needs, with LOAD_DSN. Off by default, because what it deletes is
+# gone: run `governed-ontology prune` with the same durations and without --yes first, to see what would go.
+# Tagged instants always stay.
+prune:
+  enabled: false
+  schedule: "0 5 * * 0"
+  keepAll: 7d            # every load this recent
+  keepDaily: 90d         # then the last load of each day, up to this age; empty: none
+  keepMonthly: forever   # then the last load of each month, up to this age or forever; empty: none
 
 podSecurityContext:
   runAsNonRoot: true

@@ -116,4 +116,44 @@ spec:
                 {{- with include "go.storeEnv" $g | trim }}{{ . | nindent 16 }}{{ end }}
               securityContext: {{- toYaml $.Values.securityContext | nindent 16 }}
 {{- end }}
+{{- if $g.prune.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "go.cronName" (dict "root" $ "graph" $g.name "part" "prune") }}
+  labels: {{- include "go.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: prune
+  annotations:
+    governed-ontology/graph: {{ $g.name | quote }}
+spec:
+  schedule: {{ $g.prune.schedule | quote }}
+  {{- with $g.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata:
+          labels: {{- include "go.labels" $ | nindent 12 }}
+            app.kubernetes.io/component: prune
+        spec:
+          restartPolicy: Never
+          {{- include "go.podCommon" $ | nindent 10 }}
+          containers:
+            - name: prune
+              image: {{ include "go.image" $ }}
+              imagePullPolicy: {{ $.Values.image.pullPolicy }}
+              args: ["prune", "--graph", {{ $g.name | quote }}, "--keep-all", {{ required "prune.keepAll is needed when prune is enabled" $g.prune.keepAll | quote }}
+                     {{- with $g.prune.keepDaily }}, "--keep-daily", {{ . | quote }}{{ end }}
+                     {{- with $g.prune.keepMonthly }}, "--keep-monthly", {{ . | quote }}{{ end }}
+                     {{- with $g.timeZone }}, "--time-zone", {{ . | quote }}{{ end }}, "--yes"]
+              env:
+                - name: ONTOLOGY_DSN
+                  valueFrom: {secretKeyRef: {name: {{ $g.secret }}, key: LOAD_DSN}}
+                {{- with include "go.storeEnv" $g | trim }}{{ . | nindent 16 }}{{ end }}
+              securityContext: {{- toYaml $.Values.securityContext | nindent 16 }}
+{{- end }}
 {{- end }}

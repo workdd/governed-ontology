@@ -139,6 +139,8 @@ jobs:
           grep -q 'name: hr-secrets, key: LOAD_DSN' rendered.yaml
           grep -A 7 'GOVERNED_ONTOLOGY_NEO4J_URI' rendered.yaml | grep -q 'key: GOVERNED_ONTOLOGY_NEO4J_PASSWORD'
           grep -q 'key: GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD' rendered.yaml
+          helm template t charts/governed-ontology -f graphs.yaml --set prune.enabled=true --set prune.keepMonthly= |
+            grep -F -- '"--keep-all", "7d", "--keep-daily", "90d", "--time-zone", "Asia/Seoul", "--yes"]' | wc -l | grep -qx 4
           # two releases with long names keep apart
           for r in governed-ontology-dev governed-ontology-prod; do
             helm template $r charts/governed-ontology -f graphs.yaml | grep -A 3 'kind: CronJob' | grep '  name:'
