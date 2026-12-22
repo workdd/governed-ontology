@@ -4,10 +4,12 @@ import { t } from "./strings.js";
 
 export const STATIC = document.documentElement.dataset.static === "1";
 export const START = document.documentElement.dataset.start === "1";  // governed-ontology start
+export const TEAM = document.documentElement.dataset.team;  // governed-ontology start --tokens: in or out
 const HEADERS = { "X-Governed-Ontology": "1" };
 const files = new Map();
 
 async function read(res) {
+  if (res.status === 401) { location.reload(); await new Promise(() => {}); }  // the session ended: the page asks for the key
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || res.statusText || t("app.failed"));
   return body;
@@ -130,5 +132,6 @@ export const starting = {
   state: () => get("start"), connect: (body) => post("connect", body), disconnect: () => post("disconnect", {}),
   open: (graph) => post("open", { graph }), preview: (schema, graph) => post("preview", { schema, graph }), build: (body) => post("build", body),
 };
+export const team = { signIn: (key) => post("login", { key }), signOut: () => post("logout", {}) };
 export const api = STATIC ? fixed : live;
 export const staticInfo = () => (STATIC ? file("static") : Promise.resolve({}));

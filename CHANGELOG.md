@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **Breaking: the `claude` CLI is no longer run** (#220). `--llm-backend claude-code` and `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code` stop with a message. Use one of these instead:
+  - any OpenAI-compatible endpoint, with `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL`, or `ANTHROPIC_API_KEY`;
+  - your own Claude Code or other agent, which proposes descriptions over MCP (`mcp --allow-propose`) for you to approve.
+- **The dashboard is an app** (#214): the graph as each role sees it, in a picture you can move and search. View as and a timeline change it in place, Compare shows what two instants differ in, and a click on a node says which grant and row rule let the role see it. Old links (`#scenarios`, `?scenario=0`) still open.
+- **`governed-ontology start`** (#217): the app from one command, with no spec file. It asks for a connection, lists the graphs, and builds one from your tables after showing who will be able to read what. For this machine and one browser only. `docker compose up` in a clone starts it with sample data.
+- **`start --tokens`, the app for a team** (#221): each person signs in with a key from `mcp-token` and sees the graph as their own database role. `app.enabled` in the Helm chart runs it.
+- **No API key needed** (#216): `quickstart` works without a model. An agent connected over MCP can propose the descriptions (`propose_descriptions`), any OpenAI-compatible endpoint can write them, and `ontology show` prints a stored version as YAML.
+- **[Demo site](https://workdd.github.io/governed-ontology/)** (#215): a landing page, and a market with twelve monthly loads to explore, with a tour.
+- **Fixes in the dashboard** (#214): a login that no row policy applies to saw old versions counted as current rows; Query and Compare did not work on plain PostgreSQL; the load history showed what a load wrote to labels the role cannot read.
+- `governed-ontology install`, once per database, renews the functions behind `propose_descriptions`.
+
 ## 0.18.1 (2026-12-22)
 
 **Security fix. Upgrade if you run `governed-ontology mcp --http` with a token file.** On such a server a person with a valid token could reach data that only another role in the same token file may read.

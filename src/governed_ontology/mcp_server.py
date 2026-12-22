@@ -85,8 +85,11 @@ class TokenFile:
     def role_for(self, token: str) -> str | None:
         if not token:
             return None
+        return self.role_of_hash(token_hash(token))
+
+    def role_of_hash(self, h: str) -> str | None:
+        """The role of a token by its hash, or None once its line is gone."""
         self._load()
-        h = token_hash(token)
         found = None
         for known, role in self._by_hash.items():  # compare every entry, in constant time each
             if hmac.compare_digest(known, h):
@@ -176,6 +179,7 @@ class Tools:
         """role_of, when given, names the role of the caller of each tool (over HTTP: the token's role)."""
         self.dsn, self.graph, self.allow_propose, self.role_of = dsn, graph, allow_propose, role_of
         self._store: str | None = None
+        self.check: Callable[[psycopg.Connection], None] | None = None  # looks at each new connection before it is used
 
     @contextmanager
     def _connect(self, role: str | None = None, connect_timeout: int | None = None) -> Iterator[psycopg.Connection]:
@@ -188,6 +192,8 @@ class Tools:
         except psycopg.OperationalError as e:
             raise Unreachable(e) from e
         with conn:
+            if self.check is not None:
+                self.check(conn)
             if role is not None:
                 conn.execute(f"SET ROLE {qi(role)}")
             yield conn

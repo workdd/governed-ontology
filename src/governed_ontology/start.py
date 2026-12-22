@@ -57,6 +57,8 @@ def read_address(body: dict) -> str:
 class Start:
     """What one `start` process holds: the way in, the connection, the open graph and a build under way."""
 
+    healthy = None  # no probe looks at one person's app
+
     def __init__(self, max_age: str | None = None, client=None, model: str = ""):
         self.max_age, self.client, self.model = max_age, client, model
         self.link_key: str | None = secrets.token_urlsafe(32)
@@ -68,8 +70,17 @@ class Start:
         self.building: dict[str, Any] | None = None
         self.trouble: str | None = None
         self.lock = threading.Lock()
-        self.actions = {"/api/connect": self.connect, "/api/disconnect": self.disconnect, "/api/open": self.open,
-                        "/api/preview": self.preview, "/api/build": self.build}
+        self.questions = {"/api/start": self.state}
+        acts = {"/api/connect": self.connect, "/api/disconnect": self.disconnect, "/api/open": self.open,
+                "/api/preview": self.preview, "/api/build": self.build}
+        self.actions = {path: lambda body, cookies, act=act: (act(body), {}) for path, act in acts.items()}
+
+    def mark(self, cookies: str) -> bytes:
+        """What the page is told of this server, as an attribute."""
+        return b'data-start="1"'
+
+    def shown(self, cookies: str) -> Data | None:
+        return self.data
 
     def begin(self, dsn: str, graph: str | None = None) -> None:
         """Connect as the command line says. What fails is told on the page, where another address can be given."""

@@ -117,6 +117,27 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' 127.0.0.1:8080/v1/whoami)" = 401
           curl -fsS -H "Authorization: Bearer ci-token-0123456789" 127.0.0.1:8080/v1/whoami | grep -q '"user": "postgres"'
           ! docker run --rm --network host -e ONTOLOGY_DSN=postgresql://x governed-ontology:ci api --graph g --host 0.0.0.0
+      - name: The team app answers on its published port, and only for a key
+        run: |
+          psql postgresql://postgres:test@127.0.0.1:5432/postgres -c "CREATE ROLE p_nina" \
+            -c "CREATE ROLE gate LOGIN NOINHERIT PASSWORD 'gate' IN ROLE p_nina" \
+            -c "CREATE SCHEMA shop CREATE TABLE customers (id int PRIMARY KEY, name text)" \
+            -c "INSERT INTO shop.customers VALUES (1, 'Ada')" -c "GRANT USAGE ON SCHEMA shop TO p_nina" \
+            -c "GRANT SELECT ON shop.customers TO p_nina"
+          docker run --rm --network host -e ONTOLOGY_DSN=postgresql://postgres:test@127.0.0.1:5432/postgres \
+            --entrypoint sh governed-ontology:ci -c "cd /tmp && governed-ontology quickstart --schema shop --graph shopgraph"
+          mkdir keys && chmod 777 keys
+          key=$(docker run --rm -v "$PWD/keys:/keys" governed-ontology:ci mcp-token --role p_nina --tokens /keys/tokens 2>/dev/null)
+          run() { docker run --add-host=db:host-gateway -v "$PWD/keys:/keys" -e ONTOLOGY_DSN="$1" "${@:2}" governed-ontology:ci \
+            start --graph shopgraph --tokens /keys/tokens --host 0.0.0.0 --public-url http://localhost:9000; }
+          run postgresql://gate:gate@db:5432/postgres -d --name team -p 127.0.0.1:9000:8765
+          for i in $(seq 30); do curl -fsS 127.0.0.1:9000/healthz && break; sleep 1; done
+          ask() { curl -s -b jar -c jar -H "X-Governed-Ontology: 1" "$@"; }
+          test "$(ask -o /dev/null -w '%{http_code}' localhost:9000/api/session)" = 401
+          ask -d "{\"key\": \"$key\"}" localhost:9000/api/login | grep -q p_nina
+          ask localhost:9000/api/session | grep -q '"login": "p_nina"'
+          ask 'localhost:9000/api/search?q=Ada' | grep -q '"text": "Ada"'
+          ! run postgresql://postgres:test@db:5432/postgres --rm 2> refused.txt; grep -q superuser refused.txt
   helm:
     runs-on: ubuntu-latest
     steps:
@@ -161,5 +182,13 @@ jobs:
           for r in governed-ontology-dev governed-ontology-prod; do
             helm template $r charts/governed-ontology -f graphs.yaml | grep -A 3 'kind: CronJob' | grep '  name:'
           done | sort | uniq -d | { ! grep .; }
+      - name: The app for a team
+        run: |
+          on="--set existingSecret=go-secrets --set app.enabled=true --set api.enabled=false"
+          helm lint charts/governed-ontology $on --set app.publicUrl=https://graph.example.com
+          helm template t charts/governed-ontology $on --set app.publicUrl=https://graph.example.com > rendered.yaml
+          test "$(grep -c 'kind: Deployment' rendered.yaml)" = 1
+          grep -qF -- '"--public-url", "https://graph.example.com"]' rendered.yaml && grep -q 'key: APP_DSN' rendered.yaml
+          ! helm template t charts/governed-ontology $on 2> missing.txt && grep -q 'app.publicUrl' missing.txt
       - name: A missing Secret name is an error
         run: "! helm template t charts/governed-ontology"

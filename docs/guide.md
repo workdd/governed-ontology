@@ -735,9 +735,9 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `mcp` | Serve the graph to MCP clients over stdio, as the DSN's own role; with `--http --tokens`, to a team, each token as its own role |
 | `impact` | What in the spec depends on a source column (`--change customers.email`): properties, keys, edges, row ACLs and those inheriting them, meaning and terms, as a tree or `--json`. Reads the spec and, with `--source`, the source catalog; never rows. Exit 2 for an unknown or ambiguous column |
 | `simulate` | Before approving: per role and label, the rows a proposed spec would add or remove (`--spec v2.yaml`, `--role`, `--json`). Applies the approved and proposed specs to throwaway graphs from one source snapshot, reads them as each role, and rolls back. Needs an approver (or superuser); roles it cannot act as are reported as unknown |
-| `mcp-token` | Make a bearer token for `mcp --http` and append its hash to the token file |
+| `mcp-token` | Make a key for `mcp --http` and `start --tokens` and append its hash to the token file |
 | `api` | Serve a read-only REST API with an OpenAPI document, as the DSN's own role. Beyond loopback it needs a bearer token |
-| `start` | The app in your browser, on this machine only: connect to a database, look at its graphs, or build one from your tables after seeing who will read it |
+| `start` | The app in your browser, on this machine only: connect to a database, look at its graphs, or build one from your tables after seeing who will read it. With `--tokens`, the app for a team: [each person signs in](#serve-a-team) |
 | `dashboard` | Read-only web app on 127.0.0.1 for one graph, and static copies of it: the graph as each role sees it at each instant, what changed, audit, versions, load history, queries |
 
 Every command takes `--dsn` (or `ONTOLOGY_DSN`); `init`, `grants` and `load` also take `--source` (or `ONTOLOGY_SOURCE_DSN`), a PostgreSQL or a [MariaDB/MySQL](#mariadb-and-mysql-sources) DSN.
@@ -945,6 +945,35 @@ Both show the same app, on this machine only. Every number is queried as a datab
 - `--no-browser` prints the link without opening it. `--port` and `--allowed-host localhost:9000` (behind a port-forward) work as on `dashboard`.
 - **In Docker:** `docker compose up` in a clone of the repository runs it with sample data. For your own database, set `ONTOLOGY_DSN`; a database on this machine is at `host.docker.internal`. In your own setup use `start --container` and publish the port on this machine only, as in `-p 127.0.0.1:8765:8765`.
 
+### Serve a team
+
+With `--tokens`, one server opens the same app for many people. Each signs in with a personal key and sees the graph as their own database role, the way that role would see it from its own login.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/team-two-people.png" alt="The same address opened by two people: p_nina sees the northern customers, p_sam the southern ones" width="100%"></p>
+
+1. **Make the roles and the login** as for the [shared MCP server](#one-server-for-a-team-http): one role per person, and one `NOINHERIT` login that holds nothing itself.
+2. **Make a key per person.** The token file is the same as for `mcp --http`, so one key can serve both.
+
+   ```bash
+   governed-ontology mcp-token --role p_nina --tokens tokens.txt   # prints the key once; stores only its hash
+   ```
+
+3. **Start the server** behind a reverse proxy that speaks TLS.
+
+   ```bash
+   ONTOLOGY_DSN=postgresql://mcp_gate:...@db/app governed-ontology start --graph shopgraph --tokens tokens.txt \
+     --host 0.0.0.0 --port 8765 --public-url https://graph.example.com
+   ```
+
+4. **Send each person the address and their key.** They stay signed in for 12 hours, or until they sign out or the server restarts.
+
+- **To take a key away**, delete its line. The sessions it opened end with the next request.
+- *View as* offers only the roles a person could switch to with `SET ROLE` from their own role.
+- The connection form and Build are off, and the page cannot change anything.
+- It works for graphs in PostgreSQL, with or without Apache AGE. For Neo4j and Memgraph it refuses to start.
+- The proxy must pass the `Host` header on. A connection pooler between the server and PostgreSQL must pass on startup options; the server refuses to start when it does not.
+- On Kubernetes, set `app.enabled` in the [Helm chart](#deploy-container-and-helm).
+
 ### The screens
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-explore.png" alt="Explore: the graph sales_all sees, with View as on top, the labels and counts on the right, and a timeline of loads with change bars at the bottom" width="100%"></p>
@@ -1145,6 +1174,7 @@ docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontolog
 | Part | Values | Runs |
 | --- | --- | --- |
 | REST API | `api.enabled` (on), `api.port`, `api.allowPropose` | A Deployment and a Service; readiness on `/healthz` |
+| App for a team | `app.enabled` (off), `app.publicUrl`, `app.allowedHosts`, `app.existingSecret` | A Deployment of one pod and a Service: [`start --tokens`](#serve-a-team). Point an Ingress with TLS at it |
 | Load | `load.enabled`, `load.schedule`, `load.maxAge` | A CronJob running `load`, one at a time |
 | Freshness | `status.enabled`, `status.schedule`, `status.maxAge` | A CronJob running `status --max-age`; its Job fails on a stale graph, so Job alerts see it |
 | Cleanup | `prune.enabled`, `prune.schedule`, `prune.keepAll`, `prune.keepDaily`, `prune.keepMonthly` | A CronJob running `prune --yes` with that policy. Preview it by hand first |
@@ -1153,7 +1183,7 @@ docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontolog
 | Neo4j, Memgraph | `neo4j.uri`, `neo4j.database`, `memgraph.uri`, `memgraph.database` | The store's address for the API, the load and the audit |
 | Time zone | `timeZone` | The `timeZone` of every CronJob. Set it on a cluster whose zone is not UTC, or the dashboard cannot tell the next run |
 
-The chart does not create credentials: create a Secret and pass its name as `existingSecret`. To keep the API from holding the login that loads into Neo4j or Memgraph, give it a Secret of its own with `api.existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser). With `neo4j.uri`, also `GOVERNED_ONTOLOGY_NEO4J_USER` and `GOVERNED_ONTOLOGY_NEO4J_PASSWORD`; with `memgraph.uri`, the same with `MEMGRAPH`.
+The chart does not create credentials: create a Secret and pass its name as `existingSecret`. To keep the API from holding the login that loads into Neo4j or Memgraph, give it a Secret of its own with `api.existingSecret`. Keys: `ONTOLOGY_DSN` (the API's reader login, never a superuser), `GOVERNED_ONTOLOGY_API_TOKEN`, and for the CronJobs `LOAD_DSN` (the graph owner), `ONTOLOGY_SOURCE_DSN`, and `AUDIT_DSN` (a login that belongs to every reader role, not a superuser). With `neo4j.uri`, also `GOVERNED_ONTOLOGY_NEO4J_USER` and `GOVERNED_ONTOLOGY_NEO4J_PASSWORD`; with `memgraph.uri`, the same with `MEMGRAPH`. With `app.enabled`, `APP_DSN` (the `NOINHERIT` login) and `APP_TOKENS` (the token file); a key taken out of the Secret stops working when Kubernetes updates the mounted file, about a minute later.
 
 ```bash
 kubectl create secret generic shopgraph --from-literal=ONTOLOGY_DSN=postgresql://nina:...@db/app \

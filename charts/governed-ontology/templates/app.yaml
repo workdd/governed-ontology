@@ -1,0 +1,69 @@
+{{- if .Values.app.enabled }}
+{{- $secret := required "set app.existingSecret or existingSecret to a Secret with APP_DSN and APP_TOKENS" (.Values.app.existingSecret | default .Values.existingSecret) }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "go.fullname" . }}-app
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  replicas: 1  # who is signed in is kept in the memory of the one pod
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels: {{- include "go.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      {{- include "go.podCommon" . | nindent 6 }}
+      containers:
+        - name: app
+          image: {{ include "go.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["start", "--graph", {{ .Values.graph | quote }}, "--tokens", "/etc/governed-ontology/APP_TOKENS",
+                 "--host", "0.0.0.0", "--port", {{ .Values.app.port | quote }},
+                 "--public-url", {{ required "set app.publicUrl to the address people open, such as https://graph.example.com" .Values.app.publicUrl | quote }}
+                 {{- range .Values.app.allowedHosts }}, "--allowed-host", {{ . | quote }}{{ end }}
+                 {{- with .Values.load.maxAge }}, "--max-age", {{ . | quote }}{{ end }}]
+          env:
+            - name: ONTOLOGY_DSN
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: APP_DSN}}
+          ports:
+            - name: http
+              containerPort: {{ .Values.app.port }}
+          volumeMounts:
+            - {name: tokens, mountPath: /etc/governed-ontology, readOnly: true}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 6
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          securityContext: {{- toYaml .Values.securityContext | nindent 12 }}
+          resources: {{- toYaml .Values.app.resources | nindent 12 }}
+      volumes:
+        - name: tokens  # a mounted Secret follows its changes, so a key taken out stops working without a restart
+          secret:
+            secretName: {{ $secret }}
+            items: [{key: APP_TOKENS, path: APP_TOKENS}]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "go.fullname" . }}-app
+  labels: {{- include "go.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  type: {{ .Values.app.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: app
+  ports:
+    - name: http
+      port: {{ .Values.app.service.port }}
+      targetPort: http
+{{- end }}

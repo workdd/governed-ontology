@@ -262,6 +262,21 @@ If the existence or count of rows is itself secret, keep those rows in a separat
 
 It acts as your login. Build creates what the preview listed, and only when that preview is still the latest one.
 
+### The app for a team
+
+`governed-ontology start --tokens` serves many people from one login, so the login must not lend its rights to anyone.
+
+| Risk | What stops it |
+| --- | --- |
+| The login's own rights show through | It must be `NOINHERIT`, not a superuser and not `BYPASSRLS`, or the server does not start |
+| A person gets another's rows | Every connection starts as the person's role and is checked before anything is asked on it. *View as* accepts only roles that role may switch to, checked on every request |
+| A query steps out of its role | It runs as on the [shared MCP server](#how-it-works), where PostgreSQL refuses a change of role until the query ends |
+| A stolen or shared key | Keys are 256-bit random values, stored as SHA-256 hashes. Deleting a line ends its sessions. Whoever holds a key reads as its role, so serve it over TLS |
+| Another site open in the browser | A `Host` check, a header other sites cannot send, and an `HttpOnly`, `SameSite=Lax` cookie, `Secure` when the public URL is https |
+| The page changes the database | There is no connection form and no Build, and reads are read-only transactions |
+
+People can use up the server's or the database's capacity with heavy queries; set limits such as `statement_timeout` on the login.
+
 ## Limits
 
 - Superusers and table owners bypass RLS, so they also ignore `as_of`. Load as the owner, query as reader roles.

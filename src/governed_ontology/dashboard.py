@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from . import backend, db, explore, governance, instants, runs
 from .mcp_server import ToolError, Tools, _json
@@ -64,6 +65,12 @@ def _role(value: str | None) -> str | None:
     if value and not _IDENT.match(value):
         raise DashboardError("role must be a plain identifier")
     return value or None
+
+
+def as_role(dsn: str, role: str) -> str:
+    """dsn whose connections start as role, so that RESET ROLE stays there too."""
+    had = conninfo_to_dict(dsn).get("options")
+    return make_conninfo(dsn, options=" ".join(x for x in (had, f"-c role={role}") if x))
 
 
 MAX_RUNS = 6
@@ -135,12 +142,56 @@ SQL_COUNT = ("SELECT c.relname AS label, count(*) AS n FROM _vertex v\n"
 
 
 class Data:
-    """What the page shows. Each method opens its own short connection."""
+    """What the page shows. Each method opens its own short connection.
 
-    def __init__(self, dsn: str, graph: str, scenarios: list[dict[str, Any]] | None = None, max_age: str | None = None):
-        self.dsn, self.graph, self.max_age = dsn, graph, max_age
-        self.tools = Tools(dsn, graph)
+    With person, a shared login serves that role alone (teams.Team): every connection starts as it, a role to view as
+    must be one it may switch to itself, and a query it wrote runs where the role cannot change.
+    """
+
+    def __init__(self, dsn: str, graph: str, scenarios: list[dict[str, Any]] | None = None, max_age: str | None = None,
+                 person: str | None = None):
+        self.dsn, self.graph, self.max_age, self.person = dsn, graph, max_age, person
+        if person is not None:
+            self.dsn = as_role(dsn, person)
+        self.tools = Tools(self.dsn, graph, role_of=(lambda: person) if person is not None else None)
         self._scenarios = scenarios
+        self.tools.check = self._check
+
+    def _check(self, conn: psycopg.Connection) -> None:
+        """Ask nothing on a connection that is not the person's: a proxy may drop the option that names the role,
+        and a role may have gained rights since the person signed in."""
+        if self.person is None:
+            return
+        me, above = conn.execute("SELECT rolname, rolsuper OR rolbypassrls FROM pg_roles "
+                                 "WHERE rolname = current_user").fetchone()
+        if me != self.person or above:
+            raise DashboardError(f"the database did not let this server act as {self.person} alone")
+
+    @contextmanager
+    def _open(self):
+        with db.connect(self.dsn) as conn:
+            self._check(conn)
+            yield conn
+
+    def _as(self, value: str | None) -> str | None:
+        """The role to view as. For a person of a team, only one the person could switch to: the login could to all."""
+        role = _role(value)
+        if role is not None and not self._may_view(role):
+            raise DashboardError(f"{self.person} may not view as {role}")
+        return role
+
+    def _may_view(self, role: str) -> bool:
+        if self.person is None or role == self.person:
+            return True
+        with self._open() as conn:
+            how = "SET" if conn.info.server_version >= 160000 else "MEMBER"
+            return conn.execute("SELECT EXISTS (SELECT 1 FROM pg_roles r WHERE r.rolname = %s AND NOT r.rolsuper "
+                                "AND NOT r.rolbypassrls AND pg_has_role(current_user, r.oid, %s))", (role, how)).fetchone()[0]
+
+    def _run(self, r: Any) -> dict[str, Any]:
+        run = _run(r)
+        self._as(run["role"])
+        return run
 
     def _spec(self, conn) -> Spec | None:
         try:
@@ -186,7 +237,7 @@ class Data:
     def session(self) -> dict[str, Any]:
         """What the page needs once: who is signed in, the roles to view as, and what the store can do."""
         who, store = self.tools.whoami(), self.tools.store()
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             spec = self._spec(conn)
             bypass, = conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()
             b = backend.for_connection(conn, self.graph)
@@ -208,9 +259,9 @@ class Data:
                 "count_query": SQL_COUNT if store == "postgres" else CYPHER_COUNT}
 
     def overview(self, role: str | None = None, as_of: str | None = None) -> dict[str, Any]:
-        role, at = _role(role), _ts(as_of)
+        role, at = self._as(role), _ts(as_of)
         who = self.tools.whoami()
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             spec = self._spec(conn)
             bypass, = conn.execute(
                 "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", (role or who["user"],)).fetchone()
@@ -250,7 +301,7 @@ class Data:
 
     def roles(self) -> list[str]:
         """Roles named in the applied spec: readers, approvers, row ACL patterns are left out."""
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             spec = self._spec(conn)
         names = {r for l in (spec.labels.values() if spec else []) for r in l.readers}
         if not names:  # a plain reader gets no reader lists: offer the roles it can act as
@@ -262,7 +313,8 @@ class Data:
                with_audit: bool = False) -> dict[str, Any]:
         at = _ts(as_of)
         roles = [_role(r) for r in (roles or self.roles())]
-        with db.connect(self.dsn) as conn:
+        mine = {r for r in roles if self._may_view(r)}
+        with self._open() as conn:
             spec = self._spec(conn)
             if spec is None:
                 raise DashboardError(f"{self.graph} has no applied version")
@@ -271,7 +323,7 @@ class Data:
                 try:
                     with conn.transaction():
                         conn.execute(f"SET LOCAL ROLE {qi(r)}")
-                    switch = True
+                    switch = r in mine
                 except psycopg.Error:
                     switch = False
                 cells = {l.name: (self._count(conn, l.name, l.is_edge, r, at) if switch else "n/a")
@@ -281,7 +333,7 @@ class Data:
             audit_error = None
             if with_audit:
                 try:
-                    for res in backend.for_connection(conn, self.graph).audit(spec, [r for r in roles], at):
+                    for res in backend.for_connection(conn, self.graph).audit(spec, [r for r in roles if r in mine], at):
                         cell = leaks.setdefault(res.role, {})
                         cell[res.probe] = ("denied" if res.denied else
                                            f"leak {len(res.leaked)}" if res.leaked else
@@ -299,7 +351,7 @@ class Data:
         return {"versions": self.tools.versions()}
 
     def diff(self, a: int, b: int) -> dict[str, Any]:
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             try:
                 old, new = governance.get_spec(conn, self.graph, a), governance.get_spec(conn, self.graph, b)
             except governance.GovernanceError as e:
@@ -309,8 +361,8 @@ class Data:
                             for c in spec_diff(old, new)]}
 
     def history(self, role: str | None = None) -> dict[str, Any]:
-        role = _role(role)
-        with db.connect(self.dsn) as conn:
+        role = self._as(role)
+        with self._open() as conn:
             spec = self._spec(conn)
             try:
                 loads = self._loads_seen(conn, role)
@@ -330,8 +382,8 @@ class Data:
         Row-level security on governed_ontology.load_run decides that: its owner and each graph's approvers.
         With only, this dashboard's graph alone (a static copy must not name the others).
         """
-        role = _role(role)
-        with db.connect(self.dsn) as conn:
+        role = self._as(role)
+        with self._open() as conn:
             try:
                 with conn.transaction():
                     conn.execute("SET TRANSACTION READ ONLY")
@@ -349,8 +401,8 @@ class Data:
         """Run Cypher, or on the postgres store, which has none, SQL."""
         try:
             if self.tools.store() == "postgres":
-                return self.tools.sql(cypher, as_of or None, rows, role=_role(role), known_at=known_at or None)
-            return self.tools.query(cypher, columns, as_of or None, rows, role=_role(role), known_at=known_at or None)
+                return self.tools.sql(cypher, as_of or None, rows, role=self._as(role), known_at=known_at or None)
+            return self.tools.query(cypher, columns, as_of or None, rows, role=self._as(role), known_at=known_at or None)
         except ToolError as e:
             raise DashboardError(str(e)) from e
 
@@ -365,10 +417,10 @@ class Data:
             raise DashboardError("give at least one run")
         spec = None
         if labels:
-            with db.connect(self.dsn) as conn:
+            with self._open() as conn:
                 spec = self._spec(conn)
         out = []
-        for run in [_run(r) for r in runs][:MAX_RUNS]:
+        for run in [self._run(r) for r in runs][:MAX_RUNS]:
             res: dict[str, Any] = {**run, "settings": settings(run)}
             try:
                 q = self.query(cypher, run["as_of"], run["role"], columns, run["known_at"], rows=50)
@@ -383,27 +435,27 @@ class Data:
     def timeline(self, role: str | None = None, limit: int = 100) -> dict[str, Any]:
         """Loads, approvals and tags as role may see them; each can be opened with graph()."""
         try:
-            return self.tools.timeline(limit=limit, role=_role(role)) | {"viewing_as": role}
+            return self.tools.timeline(limit=limit, role=self._as(role)) | {"viewing_as": role}
         except ToolError as e:
             raise DashboardError(str(e)) from e
 
     def graph_at(self, role: str | None = None, as_of: str | None = None, labels: list[str] | None = None,
                  known_at: str | None = None) -> dict[str, Any]:
         """The graph of one instant as role sees it: the labels asked for, else those it reads."""
-        spec, run = self._spec_now(), _run({"label": "", "role": _role(role), "as_of": as_of, "known_at": known_at})
+        spec, run = self._spec_now(), self._run({"label": "", "role": role, "as_of": as_of, "known_at": known_at})
         every = [l.name for l in spec.vertices()]
         g = self._graph(spec, labels or every, run, explore.MAX_NODES)
         if not labels:  # a label this role may not read has nothing to draw
             denied = {d["label"] for d in g["denied"]}
             g["labels"] = [l for l in g["labels"] if l not in denied]
         g["left_out"] = [n for n in every if n not in g["labels"] and n not in {d["label"] for d in g["denied"]}]
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             near = instants.thinned(conn, self.graph, run["as_of"], run["known_at"], role=run["role"])
         when = run["as_of"] or run["known_at"]
         return _json({"run": run, "graph": g, "warning": instants.warning(when, near) if near is not None else None})
 
     def _spec_now(self) -> Spec:
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             spec = self._spec(conn)
         if spec is None:
             raise DashboardError(f"{self.graph} has no applied version")
@@ -412,10 +464,10 @@ class Data:
     def node(self, label: str, key: str, role: str | None = None, as_of: str | None = None,
              known_at: str | None = None) -> dict[str, Any]:
         """One vertex as role sees it at the instant, and what happened to it at each load, in that role's view."""
-        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
+        spec, run = self._spec_now(), self._run({"role": role, "as_of": as_of, "known_at": known_at})
         if label not in spec.labels or spec.labels[label].is_edge:
             raise DashboardError(f"no vertex label {label} that this role may read")
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             b = backend.for_connection(conn, self.graph)
             if not explore.is_table_store(b):
                 found = self._vertex_cypher(spec, label, key, run)
@@ -433,8 +485,8 @@ class Data:
     def neighbours(self, label: str, key: str, role: str | None = None, as_of: str | None = None,
                    known_at: str | None = None) -> dict[str, Any]:
         """The vertices one edge away from a vertex, as role sees them at the instant."""
-        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
-        with db.connect(self.dsn) as conn:
+        spec, run = self._spec_now(), self._run({"role": role, "as_of": as_of, "known_at": known_at})
+        with self._open() as conn:
             b = backend.for_connection(conn, self.graph)
             if explore.is_table_store(b):
                 with self._reader(b, spec, run) as r:
@@ -448,11 +500,11 @@ class Data:
     def search(self, text: str, role: str | None = None, as_of: str | None = None,
                known_at: str | None = None) -> dict[str, Any]:
         """Vertices whose name, title, id or key contains the text, as role sees them at the instant."""
-        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
+        spec, run = self._spec_now(), self._run({"role": role, "as_of": as_of, "known_at": known_at})
         text = text.strip()
         if not text:
             return {"found": []}
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             b = backend.for_connection(conn, self.graph)
             if explore.is_table_store(b):
                 with self._reader(b, spec, run) as r:
@@ -484,7 +536,7 @@ class Data:
     def activity(self, role: str | None = None) -> dict[str, Any]:
         """How many vertices each of the newest loads added, removed and changed in the role's view."""
         from . import changes
-        role = _role(role)
+        role = self._as(role)
         line = self.timeline(role, 1000)
         loads = [e for e in line["events"] if e["kind"] == "load"]  # newest first
         out: list[dict[str, Any]] = []
@@ -520,7 +572,7 @@ class Data:
     def changes(self, a: str, b: str | None = None, role: str | None = None) -> dict[str, Any]:
         """What role sees added, removed and changed from instant a to instant b."""
         try:
-            return self.tools.changes(a, b or None, limit=MAX_CHANGES, role=_role(role)) | {"viewing_as": role}
+            return self.tools.changes(a, b or None, limit=MAX_CHANGES, role=self._as(role)) | {"viewing_as": role}
         except ToolError as e:
             raise DashboardError(str(e)) from e
         except psycopg.errors.InsufficientPrivilege:  # an approver, say: a role that reads nothing here sees no change
@@ -535,7 +587,7 @@ class Data:
 
     def _graph(self, spec: Spec, labels: list[str], run: dict[str, Any], limit: int | None = None) -> dict[str, Any]:
         """Vertices of the labels and edges between them that the run can see, keyed by source key."""
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             b = backend.for_connection(conn, self.graph)
             if explore.is_table_store(b):
                 try:
@@ -620,7 +672,7 @@ class Data:
 
     def _derived(self) -> list[dict[str, Any]]:
         """Scenarios from the applied spec and the load log, for a graph without a scenarios file."""
-        with db.connect(self.dsn) as conn:
+        with self._open() as conn:
             spec = self._spec(conn)
             try:
                 loads = conn.execute("SELECT as_of, loaded_at FROM governed_ontology.load_log "
@@ -630,7 +682,7 @@ class Data:
         if spec is None:
             return []
         # a plain reader's spec has no reader lists: the roles it can act as, as Data.roles offers
-        readers = self.roles()
+        readers = [r for r in self.roles() if self._may_view(r)] or [self.person]
         count = SQL_COUNT if self.tools.store() == "postgres" else CYPHER_COUNT
         first = spec.edges()[0] if spec.edges() else None
         draw = [first.from_label, first.to_label] if first else [l.name for l in spec.vertices()][:2]
@@ -762,15 +814,19 @@ def check_allowed_host(value: str) -> str:
     return f"{host}:{int(port)}"
 
 
-def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (), gate=None):
-    """The server's request handler. With a gate (start.Start) a request also needs its session, the graph shown is
-    the one opened there, and its own questions and actions are answered too."""
+def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (), gate=None, public_host: str | None = None):
+    """The server's request handler. With a gate (start.Start, teams.Team) a request also needs its session, the graph
+    is the one the gate shows to that session, and the gate's own questions and actions are answered too."""
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}", *(check_allowed_host(h) for h in extra_hosts)}
     # a browser drops the default port 80 from Host, so localhost:80 also arrives as plain localhost
     allowed_hosts |= {h.rsplit(":", 1)[0] for h in allowed_hosts if h.endswith(":80")}
 
+    if public_host:
+        allowed_hosts.add(public_host)
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "governed-ontology"
+        timeout = 60  # a connection that sends nothing does not hold its thread
 
         def log_message(self, fmt, *args):  # quiet
             pass
@@ -790,11 +846,11 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
             self.end_headers()
             self.wfile.write(body)
 
-        def _json(self, code: int, obj: Any) -> None:
-            self._send(code, json.dumps(obj, ensure_ascii=False, default=str).encode(), "application/json")
+        def _json(self, code: int, obj: Any, **headers: str) -> None:
+            self._send(code, json.dumps(obj, ensure_ascii=False, default=str).encode(), "application/json", **headers)
 
         def _guard(self, api: bool) -> bool:
-            if self.headers.get("Host") not in allowed_hosts:
+            if self.headers.get("Host", "").lower() not in allowed_hosts:
                 self._send(403, b"forbidden host", "text/plain")
                 return False
             if api and self.headers.get(HEADER) != "1":
@@ -812,20 +868,28 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
             if answer is None:
                 return True
             code, body, headers = answer
-            self._send(code, body.encode(), "text/html; charset=utf-8", **headers)
+            if isinstance(body, dict):
+                self._json(code, body, **headers)
+            else:
+                self._send(code, body.encode(), "text/html; charset=utf-8", **headers)
             return False
 
         def do_GET(self):
             u = urlparse(self.path)
+            if gate and gate.healthy and u.path == "/healthz":  # a probe has neither a session nor our Host
+                ok = gate.healthy()
+                self._json(200 if ok else 503, {"ok": ok})
+                return
             if not self._inside(u):
                 return
-            data = gate.data if gate else fixed
+            data = gate.shown(self.headers.get("Cookie", "")) if gate else fixed
             name = "index.html" if u.path == "/" else u.path[1:]
             if name in web_files():
                 if self._guard(api=False):
                     body = web_files()[name]
                     if gate and name == "index.html":
-                        body = body.replace(b'<html lang="en">', b'<html lang="en" data-start="1">', 1)
+                        mark = gate.mark(self.headers.get("Cookie", ""))
+                        body = body.replace(b'<html lang="en">', b'<html lang="en" %s>' % mark, 1)
                     self._send(200, body, CONTENT_TYPES[Path(name).suffix])
                 return
             if not self._guard(api=True):
@@ -833,8 +897,8 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
             q = {k: v[-1] for k, v in parse_qs(u.query).items()}
             try:
                 seen = q.get("role"), q.get("as_of"), q.get("known_at")
-                if gate and u.path == "/api/start":
-                    out = gate.state()
+                if gate and u.path in gate.questions:
+                    out = gate.questions[u.path]()
                 elif data is None:
                     raise DashboardError("No graph is open.")
                 elif u.path == "/api/session":
@@ -886,7 +950,8 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if not isinstance(body, dict):
                     raise DashboardError("send a JSON object")
-                self._json(200, action(body))
+                out, headers = action(body, self.headers.get("Cookie", ""))
+                self._json(200, out, **headers)
             except (DashboardError, json.JSONDecodeError) as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:
@@ -899,7 +964,7 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
             if gate and path in gate.actions:
                 self._act(gate.actions[path])
                 return
-            data = gate.data if gate else fixed
+            data = gate.shown(self.headers.get("Cookie", "")) if gate else fixed
             if data is None or path not in ("/api/query", "/api/compare"):
                 self._json(404, {"error": "not found"})
                 return
@@ -917,7 +982,7 @@ def make_handler(fixed: Data | None, port: int, extra_hosts: tuple[str, ...] = (
             except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:
-                self._json(502, {"error": f"the graph cannot be read: {runs.error_text(e)}"})
+                self._json(502, {"error": gate.clean(e) if gate else f"the graph cannot be read: {runs.error_text(e)}"})
 
     return Handler
 

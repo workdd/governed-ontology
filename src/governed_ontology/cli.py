@@ -1007,7 +1007,7 @@ def mcp(dsn: str, graph: str, allow_propose: bool, http: bool, tokens_file: str 
 @click.option("--tokens", "tokens_file", envvar="GOVERNED_ONTOLOGY_MCP_TOKENS", required=True,
               type=click.Path(dir_okay=False), help="Token file to append the token's hash to.")
 def mcp_token(role: str, tokens_file: str) -> None:
-    """Make a bearer token for `mcp --http`: print it once and append only its hash to the token file."""
+    """Make a key for `mcp --http` and `start --tokens`: print it once and append only its hash to the token file."""
     import os
     import re
     import secrets
@@ -1104,19 +1104,33 @@ def dashboard(dsn: str, graph: str, port: int, scenarios: str | None, export_dir
               help="Listen on every address of this container. Publish the port on 127.0.0.1 only (-p 127.0.0.1:8765:8765).")
 @click.option("--max-age", metavar="DURATION",
               help="In Loads, show a graph as stale after this (30m, 6h, 1d, 2w) when its loads recorded no --max-age.")
+@click.option("--tokens", "tokens_file", type=click.Path(exists=True, dir_okay=False),
+              help="Serve a team: people sign in with a key from mcp-token and see the graph as its role. "
+                   "Needs --dsn and --graph; the connection form and Build are off.")
+@click.option("--host", default="127.0.0.1", show_default=True, help="With --tokens: address to listen on.")
+@click.option("--public-url", help="With --tokens: the address people open, e.g. https://graph.example.com. "
+                                   "Needed when --host is not loopback.")
 @_llm_options
 def start(dsn: str | None, graph: str | None, port: int, no_browser: bool, allowed_hosts: tuple[str, ...], container: bool,
-          max_age: str | None, llm_describe: bool, llm_endpoint: str | None, llm_api_key: str | None,
-          llm_model: str | None) -> None:
+          max_age: str | None, tokens_file: str | None, host: str, public_url: str | None, llm_describe: bool,
+          llm_endpoint: str | None, llm_api_key: str | None, llm_model: str | None) -> None:
     """Open the app in your browser: connect to a database, look at its graphs, or build one from your tables.
 
     It answers only on this machine and only the browser that opened the link it prints. The link works once.
+    With --tokens it serves a team instead: each person signs in with a key and sees what their role may see.
     """
     import webbrowser
 
     from . import start as start_mod
     if max_age:
         _max_age(max_age)
+    if tokens_file:
+        if container:
+            raise click.UsageError("--container is for one person; with --tokens use --host 0.0.0.0 --public-url URL")
+        _start_team(dsn, graph, tokens_file, host, port, public_url, allowed_hosts, max_age)
+        return
+    if host not in ("127.0.0.1", "localhost") or public_url:
+        raise click.UsageError("--host and --public-url need --tokens: beyond this machine everyone signs in with a key")
     if graph and not dsn:
         raise click.UsageError("--graph needs --dsn or ONTOLOGY_DSN")
     if llm_endpoint and not llm_model:
@@ -1143,6 +1157,34 @@ def start(dsn: str | None, graph: str | None, port: int, no_browser: bool, allow
     click.echo(f"Open this link. It works once, for one browser:\n\n  {url}\n\nCtrl+C stops the app.")
     if not no_browser and not container:
         webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def _start_team(dsn: str | None, graph: str | None, tokens_file: str, host: str, port: int, public_url: str | None,
+                allowed_hosts: tuple[str, ...], max_age: str | None) -> None:
+    from . import teams
+    from .mcp_server import TokenFile
+    if not dsn or not graph:
+        raise click.UsageError("--tokens needs --dsn (or ONTOLOGY_DSN) and --graph")
+    try:
+        team = teams.Team(dsn, graph, TokenFile(tokens_file), max_age)
+        team.check()
+        server = teams.serve(team, host, port, public_url, allowed_hosts)
+    except psycopg.Error as e:
+        raise click.ClickException(f"cannot serve {graph}: {str(e).strip()}") from e
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+    except OSError as e:
+        raise click.ClickException(f"cannot listen on {host}:{port} ({e.strerror}); pick another --port") from e
+    url = public_url or f"http://{host}:{server.server_address[1]}"
+    click.echo(f"serving {graph} to {len(team.tokens.roles())} role(s) on {url}  (Ctrl+C to stop)", err=True)
+    if public_url and not team.secure:
+        click.echo("warning: --public-url is not https, so keys and sessions cross the network readable", err=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
