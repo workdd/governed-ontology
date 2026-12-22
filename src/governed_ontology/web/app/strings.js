@@ -22,6 +22,11 @@ const TEXT = {
     title_3: "Any date in the past", text_3: "What sales_south saw on May 1, compared with March 1. Nora moved to the south in April, so Nora counts as added for this team. Drag the handles on the timeline to compare other dates.",
     title_4: "Why a node is visible", text_4: "Nora, today. The panel names the grant and the row rule that let sales_south read this customer, and what has changed since. Click any other node to ask the same.",
   },
+  team: {  // governed-ontology start --tokens: signing in
+    title: "Sign in", lead: "You see the graph as your own database role sees it.", key: "Your key",
+    help: "The person who runs this server gave it to you. It works like a password: do not share it.",
+    sign_in: "Sign in", signing_in: "Signing in", sign_out: "Sign out",
+  },
   start: {  // governed-ontology start: connect, pick a graph, build one
     title_connect: "Connect to your database", title: "Your graphs", home: "Graphs and connection",
     connect_lead: "A PostgreSQL database, with or without Apache AGE. Looking at a graph changes nothing in it.",

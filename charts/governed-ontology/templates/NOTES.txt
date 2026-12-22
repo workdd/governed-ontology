@@ -6,6 +6,10 @@ The REST API for graph {{ .Values.graph }} answers as the login in ONTOLOGY_DSN 
 
 Put TLS in front of it (an Ingress) before exposing it beyond the cluster.
 {{- end }}
+{{- if .Values.app.enabled }}
+The app for graph {{ .Values.graph }} is Service {{ include "go.fullname" . }}-app, port {{ .Values.app.service.port }}. Point an Ingress with TLS for {{ .Values.app.publicUrl }} at it.
+People sign in with a key: governed-ontology mcp-token --role ROLE --tokens FILE, then put FILE in the Secret as APP_TOKENS.
+{{- end }}
 {{- range $entry := (.Values.graphs | default (list (dict "name" .Values.graph))) }}
 {{- $g := include "go.graph" (dict "root" $ "entry" $entry) | fromJson }}
 {{- if $g.load.enabled }}

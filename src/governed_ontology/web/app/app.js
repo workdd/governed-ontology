@@ -1,11 +1,12 @@
 // The shell: who looks, at which instant, on which screen. All of it is in the address, so a link shows the same view.
-import { START, STATIC, api, starting, staticInfo } from "./api.js";
+import { START, STATIC, TEAM, api, starting, staticInfo } from "./api.js";
 import { compare } from "./compare.js";
 import { $, el, fail, icon, muted, shapeIcon } from "./dom.js";
 import { explore } from "./explore.js";
 import { access, changes, loads, query, versions } from "./screens.js";
 import { HOME, home } from "./start.js";
 import { t } from "./strings.js";
+import { signIn, signOut } from "./team.js";
 import { Timeline, stopsOf } from "./timeline.js";
 import { tour } from "./tour.js";
 
@@ -122,7 +123,7 @@ function shell(info) {
   const role = el("select", { id: "role", onchange: (e) => go({ role: e.target.value === (session.start_as || "") ? null : e.target.value, known: null }) },
     session.roles.map((r) => el("option", { value: r }, r)), STATIC && session.roles.length ? null : el("option", { value: "" }, t("app.login_option", { login: session.login })));
   $("top").replaceChildren(el("a", { class: "brand", href: "#explore" }, "governed-ontology"), START ? el("a", { class: "pill", id: "graph-name", href: HOME, title: t("start.home") }, session.graph) : el("span", { class: "pill", id: "graph-name" }, session.graph),
-    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })));
+    el("label", { class: "lens" }, el("span", {}, t("app.view_as")), role), search(), el("span", { class: "grow" }), el("span", { id: "tour-open" }), STATIC ? el("span", { class: "pill sample" }, t(info.sample_loads ? "app.sample" : "app.copy")) : el("span", { class: "muted", id: "who" }, t("app.signed_in", { login: session.login })), TEAM ? signOut() : null);
   $("nav").setAttribute("aria-label", t("nav.label"));
   $("nav").replaceChildren(...Object.keys(SCREENS).map((v) => el("a", { href: `#${v}`, "data-view": v, onclick: (e) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -132,6 +133,7 @@ function shell(info) {
 }
 
 async function start() {
+  if (TEAM === "out") { signIn(); return; }
   if (START) {
     try {
       const at = await starting.state();

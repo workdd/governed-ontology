@@ -27,6 +27,8 @@ imagePullSecrets: []
 #   LOAD_DSN                     the load's login: owns the graph tables (used by the load CronJob)
 #   ONTOLOGY_SOURCE_DSN          the relational source, read only (used by the load CronJob)
 #   AUDIT_DSN                    the audit's login: a member of every reader role, not a superuser (audit CronJob)
+#   APP_DSN                      the app's login: NOINHERIT, no rights of its own, a member of each person's role
+#   APP_TOKENS                   the app's token file: one line per key, from governed-ontology mcp-token
 #   GOVERNED_ONTOLOGY_NEO4J_USER, GOVERNED_ONTOLOGY_NEO4J_PASSWORD         when neo4j.uri is set
 #   GOVERNED_ONTOLOGY_MEMGRAPH_USER, GOVERNED_ONTOLOGY_MEMGRAPH_PASSWORD   when memgraph.uri is set
 existingSecret: ""
@@ -52,6 +54,20 @@ api:
   service:
     type: ClusterIP
     port: 8080
+
+# The app in the browser for a team: people sign in with a key and see `graph` as their own database role.
+# For a graph in PostgreSQL, with or without Apache AGE. Put an Ingress with TLS in front of its Service.
+app:
+  enabled: false
+  publicUrl: ""      # the address people open, such as https://graph.example.com
+  allowedHosts: []   # loopback HOST:PORT for a port-forward, such as localhost:8765
+  port: 8765
+  # A Secret for the app alone, with APP_DSN and APP_TOKENS. Empty: existingSecret.
+  existingSecret: ""
+  resources: {}
+  service:
+    type: ClusterIP
+    port: 8765
 
 # Time zone of every schedule below, such as Asia/Seoul. Empty: the cluster's, which is UTC on most. The
 # dashboard then takes the schedule as UTC, so set it on a cluster that runs in another zone.
