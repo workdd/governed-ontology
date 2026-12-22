@@ -20,6 +20,9 @@ const STYLE = [
   { selector: "edge.added", style: { width: 2.4, "line-color": "#2f7d4f", "target-arrow-color": "#2f7d4f" } },
   { selector: "edge.removed", style: { "line-style": "dashed", "line-color": "#d98a82", "target-arrow-color": "#d98a82" } },
   { selector: "edge.changed", style: { width: 2.4, "line-color": "#c98a00", "target-arrow-color": "#c98a00" } },
+  { selector: ".quiet", style: { opacity: 0.32 } },
+  { selector: "node.loud", style: { width: 36, height: 36, "font-size": 26, "text-max-width": 260, "min-zoomed-font-size": 5, "border-width": 7 } },
+  { selector: "edge.loud", style: { width: 4 } },
   { selector: ".faded", style: { opacity: 0.3 } },
   { selector: "edge.near", style: {
     label: "data(name)", "font-size": 9, color: "#4c5653", "text-rotation": "autorotate", "text-background-color": "#fff", "text-background-opacity": 0.9,
@@ -37,12 +40,35 @@ const STYLE = [
   { selector: "edge.model.denied", style: { "line-style": "dashed", "line-color": "#c3cac6", "target-arrow-color": "#c3cac6", color: "#8b9390" } },
 ];
 
+const textOf = (c) => c.text || (c.properties?.id !== undefined ? `#${c.properties.id}` : c.key);
+
+/** What to draw to show the changes D on the graph G: also what is gone, and a mark for each change. */
+export function overlay(g, d) {
+  const vertices = [...g.vertices], edges = [...g.edges], marks = new Map(), have = new Set(vertices.map((v) => idOf(v.label, v.key)));
+  for (const c of d.changes.filter((x) => x.kind === "vertex")) {
+    const id = idOf(c.label, c.key);
+    if (!have.has(id)) { vertices.push({ label: c.label, key: c.key, text: textOf(c), properties: c.properties || {} }); have.add(id); }
+    marks.set(id, c.change);
+  }
+  for (const c of d.changes.filter((x) => x.kind === "edge")) {
+    edges.push({ label: c.label, from: c.from, to: c.to });
+    marks.set(`${c.label}|${idOf(...c.from)}|${idOf(...c.to)}`, c.change);
+    if (c.was_from) {
+      edges.push({ label: c.label, from: c.was_from, to: c.was_to });
+      marks.set(`${c.label}|${idOf(...c.was_from)}|${idOf(...c.was_to)}`, "removed");
+    }
+  }
+  return { vertices, edges, marks };
+}
+
 export class Graph {
-  constructor(root, { onPick, onOpen, onClear }) {
+  /** inPage: the canvas is part of a page that scrolls, so the wheel scrolls the page, and nothing lies over the canvas. */
+  constructor(root, { onPick, onOpen, onClear, inPage = false }) {
+    this.inPage = inPage;
     this.places = new Map();  // where each node was last drawn, by label and key
     this.kinds = [];
     this.hidden = new Set();
-    this.cy = window.cytoscape({ container: root, style: STYLE, minZoom: 0.15, maxZoom: 3, boxSelectionEnabled: false });
+    this.cy = window.cytoscape({ container: root, style: STYLE, minZoom: 0.15, maxZoom: 3, boxSelectionEnabled: false, userZoomingEnabled: !inPage });
     this.cy.on("tap", "node", (e) => onPick(e.target.data()));
     this.cy.on("dbltap", "node", (e) => onOpen(e.target.data()));
     this.cy.on("tap", (e) => { if (e.target === this.cy) onClear(); });
@@ -63,8 +89,8 @@ export class Graph {
     });
   }
 
-  /** Draw vertices and edges; marks maps an element's id to added, removed or changed. */
-  draw(vertices, edges, marks = new Map()) {
+  /** Draw vertices and edges; marks maps an element's id to added, removed or changed. quiet: the others step back. */
+  draw(vertices, edges, marks = new Map(), quiet = false) {
     const links = new Map();
     for (const e of edges) {
       const [a, b] = [idOf(...e.from), idOf(...e.to)];
@@ -94,8 +120,10 @@ export class Graph {
           if (all === nodes) added.push(id);
         }
       }
-      this.cy.elements().removeClass("added removed changed");
+      this.cy.elements().removeClass("added removed changed quiet loud");
       for (const [id, cls] of marks) this.cy.getElementById(id).addClass(cls);
+      if (quiet) this.cy.elements().filter((x) => !marks.has(x.id())).addClass("quiet");
+      if (quiet) for (const id of marks.keys()) this.cy.getElementById(id).addClass("loud");
       this.#hide();
     });
     const fresh = added.filter((id) => !this.places.has(id));
@@ -201,7 +229,7 @@ export class Graph {
     this.moved = false;
     const shown = this.cy.nodes().filter((n) => n.style("display") !== "none");
     if (!shown.length) return;
-    const b = shown.boundingBox(), top = 84, side = 40, bottom = 60;  // the title and the legend lie over the canvas
+    const b = shown.boundingBox(), [top, side, bottom] = this.inPage ? [24, 32, 36] : [84, 40, 60];  // the title and the legend lie over the canvas
     const [w, h] = [this.cy.width() - 2 * side, this.cy.height() - top - bottom];
     const zoom = Math.max(this.cy.minZoom(), Math.min(1.35, w / b.w, h / b.h));
     this.cy.viewport({ zoom, pan: { x: side + w / 2 - (zoom * (b.x1 + b.x2)) / 2, y: top + h / 2 - (zoom * (b.y1 + b.y2)) / 2 } });

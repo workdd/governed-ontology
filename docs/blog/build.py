@@ -22,6 +22,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 from markdown_it import MarkdownIt
 
@@ -141,8 +142,13 @@ def add_loads_sample(demo: Path) -> list[str]:
     static = demo / "data" / "static.json"
     known = json.loads(static.read_text(encoding="utf-8"))
     names = [f"data/loads-{role}.json" for role in known["roles"]] or ["data/loads.json"]
+    own: list[Any] = [None, []]  # the demo's graph, and the instants of every load its roles see
+    if (demo / "data" / "session.json").exists():
+        own[0] = json.loads((demo / "data" / "session.json").read_text(encoding="utf-8"))["graph"]
+        own[1] = sorted({l["as_of"] for f in (demo / "data").glob("load-changes*.json")
+                         for l in json.loads(f.read_text(encoding="utf-8"))["loads"]})
     for name in names:
-        (demo / name).write_text(json.dumps(loads_sample.loads(), default=lambda t: t.isoformat()), encoding="utf-8")
+        (demo / name).write_text(json.dumps(loads_sample.loads(*own), default=lambda t: t.isoformat()), encoding="utf-8")
     static.write_text(json.dumps(known | {"sample_loads": True}), encoding="utf-8")
     return names
 

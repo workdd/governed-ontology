@@ -1,19 +1,23 @@
 // The screens beside Explore: Changes, Access, Versions, Loads and Query.
 import { STATIC, api, staticInfo } from "./api.js";
+import { accessGraph } from "./access.js";
 import { S, day, el, fail, full, icon, loading, muted, note, num, row, rowsTable, show, table, tag } from "./dom.js";
+import { loadChanges } from "./loads.js";
 import { t } from "./strings.js";
 
 let main;
 export const page = (area, values, ...kids) => el("div", { class: "page" }, el("h1", {}, t(`${area}.title`)), el("p", { class: "lead" }, t(`${area}.lead`, values)), ...kids);
 const mount = (root) => { main = root; main.replaceChildren(el("div", { class: "page" }, loading())); };
 
-/** A screen whose content is one async function of the context. */
+/** A screen whose content is one async function of the context: an element, or {page, draw} when something is drawn once it is on the page. */
 const screen = (timeline, draw) => ({
   timeline, mount,
   async show(c) {
     try {
       const content = await draw(c);
-      if (c.current()) main.replaceChildren(content);
+      if (!c.current()) return;
+      main.replaceChildren(content.page || content);
+      await content.draw?.();
     } catch (e) { if (c.current()) main.replaceChildren(el("div", { class: "page" }, fail(e), el("button", { onclick: () => c.set({}) }, t("app.retry")))); }
   },
 });
@@ -76,22 +80,23 @@ let asked = [];
 export const access = screen(true, async (c) => {
   const box = el("div", {}), input = el("input", { id: "mroles", size: 34, placeholder: t("access.roles_hint"), value: asked.join(", "), readonly: STATIC });
   const wanted = () => input.value.split(/[\s,]+/).filter(Boolean);
-  const o = await c.overview();
+  const [o, a] = await Promise.all([c.overview(), api.access(c.role, c.state.at)]), picture = accessGraph(c, o, a);
   const load = async (audit) => {
     if (audit) box.replaceChildren(el("div", { class: "muted loading" }, t("access.running")));
     try {
-      const m = await api.matrix(asked.length ? asked : c.session.roles.length <= 12 ? c.session.roles : [], c.state.at, audit);
+      const m = await api.matrix(asked.length ? asked : c.session.roles.length <= 12 ? c.session.roles : [], c.state.at, audit, c.role);
       if (c.current()) box.replaceChildren(matrix(c, m));
     } catch (e) { if (c.current()) box.replaceChildren(fail(e)); }
   };
   await load(false);
-  return page("access", {}, el("div", { class: "row" }, STATIC ? "" : el("label", { class: "muted" }, t("access.roles"), " ", input),
+  const whole = page("access", {}, picture.box, el("h2", {}, t("access.counts")), el("div", { class: "row" }, STATIC ? "" : el("label", { class: "muted" }, t("access.roles"), " ", input),
     STATIC ? "" : el("button", { onclick: () => { asked = wanted(); load(false); } }, t("access.reload")),
     el("button", { id: "audit", onclick: () => load(true) }, t("access.audit"))), box,
   el("div", { class: "legend" }, el("span", {}, tag("12", "info"), t("access.key_count")), el("span", {}, icon("lock"), t("access.no_grant"))),
   el("h2", {}, t("access.rules")), table([t("access.label"), t("access.kind"), t("access.table"), t("access.readers"), t("access.rows")], o.labels.map((l) =>
     row(el("b", {}, l.label), l.kind === "edge" ? `${l.from} → ${l.to}` : t("label.vertex"), el("code", {}, l.table), el("div", {}, l.readers.map((r) => tag(r))),
       !l.row_rule ? el("span", { class: "muted" }, t("access.every")) : l.row_rule.from_edge ? t("label.rows_edge", { edge: l.row_rule.from_edge }) : `${l.row_rule.column} → ${l.row_rule.role}`))));
+  return { page: whole, draw: picture.draw };
 });
 
 function matrix(c, m) {
@@ -109,7 +114,7 @@ function matrix(c, m) {
     }
     return tr;
   });
-  return el("div", {}, table(head, rows, "matrix"), m.audit_error ? el("div", { class: "err" }, m.audit_error) : "", muted(t("access.at", { at: m.as_of === "now" ? t("app.now") : full(m.as_of) })));
+  return el("div", {}, table(head, rows, "matrix"), m.audit_error ? el("div", { class: "err" }, m.audit_error) : "", el("div", { class: "muted matrix-at" }, t("access.at", { at: m.as_of === "now" ? t("app.now") : full(m.as_of) })));
 }
 
 // ---------------------------------------------------------------- versions
@@ -144,8 +149,15 @@ function took(s) {
 export const loads = screen(false, async (c) => {
   const [{ graphs }, info] = await Promise.all([api.loads(c.role), staticInfo()]);
   const as = STATIC ? "" : note(t("app.as_login", { login: c.session.login }));
-  if (!graphs.length) return page("loads", {}, as, muted(t("loads.none")), muted(t("loads.none_help")));
-  const g = graphs.find((x) => x.graph === opened) || graphs[0];
+  const made_up = info.sample_loads ? el("div", { class: "why", id: "sample-loads" }, tag(t("app.sample"), "warn"), " ", t("loads.sample")) : "";
+  const picture = await loadChanges(c, graphs.find((x) => x.graph === c.session.graph), !!info.sample_loads, (run) => {
+    const there = () => document.getElementById(`failure-${run.id}`);
+    if (opened && opened !== c.session.graph) { opened = c.session.graph; c.set({}); }
+    const wait = (n) => { const tr = there(); if (tr) { tr.scrollIntoView({ block: "center" }); tr.focus(); } else if (n) setTimeout(() => wait(n - 1), 100); };
+    wait(50);
+  });
+  if (!graphs.length) return { page: page("loads", {}, picture.box, el("h2", {}, t("loads.runs")), as, muted(t("loads.none")), muted(t("loads.none_help"))), draw: picture.draw };
+  const g = graphs.find((x) => x.graph === opened) || graphs.find((x) => x.graph === c.session.graph) || graphs[0];
   const list = table([t("loads.graph"), t("loads.data"), t("loads.success"), t("loads.schedule"), t("loads.next"), t("loads.last"), t("loads.max_age")], graphs.map((x) => {
     const last = x.last_run, tr = row(el("button", { class: "link", onclick: () => { opened = x.graph; c.set({}); } }, x.graph), el("div", {}, tag(x.state, DATA[x.state]), x.missed ? tag(t("loads.missed"), "bad") : null),
       el("div", {}, x.last_success ? [full(x.last_success), muted(t("loads.ago", { age: x.age }))] : t("loads.none_seen")),
@@ -157,12 +169,17 @@ export const loads = screen(false, async (c) => {
     return tr;
   }));
   const n = (k) => ({ t: t(`loads.${k}`), num: true });
-  return page("loads", {}, as, info.sample_loads ? el("div", { class: "why", id: "sample-loads" }, tag(t("app.sample"), "warn"), " ", t("loads.sample")) : "", list,
+  const whole = page("loads", {}, picture.box, el("h2", {}, t("loads.runs")), as, made_up, list,
     el("p", { class: "muted small" }, t("loads.zone", { zone: `UTC${g.now.slice(-6)}` })), el("h2", {}, t("loads.took_title", { graph: g.graph })), durations(g.runs),
-    el("h2", {}, t("loads.failures")), g.failures.length ? table([t("loads.started"), t("loads.result"), t("loads.by"), t("loads.error")], g.failures.map((x) => row(full(x.started_at), tag(x.status, "bad"), x.trigger, x.error))) : muted(t("loads.no_failures")),
+    el("h2", {}, t("loads.failures")), g.failures.length ? table([t("loads.started"), t("loads.result"), t("loads.by"), t("loads.error")], g.failures.map((x) => {
+      const tr = row(full(x.started_at), tag(x.status, "bad"), x.trigger, x.error);
+      if (g.graph === c.session.graph) { tr.id = `failure-${x.id}`; tr.tabIndex = -1; }
+      return tr;
+    })) : muted(t("loads.no_failures")),
     el("h2", {}, t("loads.latest")), g.runs.length ? table([t("loads.started"), t("loads.finished"), n("took"), t("loads.result"), t("loads.by"), t("loads.version"), n("read"), n("created"), n("closed")], g.runs.map((x) =>
       row(full(x.started_at), full(x.finished_at), num(took(x.seconds)), tag(x.status, RUN[x.status]), `${x.trigger}, ${x.run_by}`, x.ontology_version ? `v${x.ontology_version}` : "",
         ...[x.rows_read, x.versions_created, x.versions_closed].map((v) => num(v?.toLocaleString("en-US")))))) : muted(t("loads.before")));
+  return { page: whole, draw: picture.draw };
 });
 
 // one column per run, oldest first; its height is how long the run took

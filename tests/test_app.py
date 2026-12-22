@@ -78,7 +78,8 @@ def settled(page):
     for _ in range(100):
         before = page.get_attribute("body", "data-ready")
         page.wait_for_timeout(120)
-        if page.get_attribute("body", "data-ready") == before and not page.query_selector(".busy, .loading"):
+        asked = page.get_attribute("body", "data-asked") or before  # the sign-in and start pages ask for nothing
+        if page.get_attribute("body", "data-ready") == before == asked and not page.query_selector(".busy, .loading"):
             return
     raise AssertionError("the page did not settle")
 

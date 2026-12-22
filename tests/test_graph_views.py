@@ -1,0 +1,311 @@
+"""Access and Loads as pictures: what they show is what the database answers the same role, asked in plain SQL."""
+
+import json
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+import psycopg
+import pytest
+from test_app import chromium, opened, running, settled, store  # noqa: F401  (fixtures)
+from test_mcp import served as age_served  # noqa: F401  (fixture of store)
+from test_postgres_store import served as plain_served  # noqa: F401  (fixture of store)
+
+from governed_ontology import backend, db, governance, loader, runs
+from governed_ontology.access_map import _values
+from governed_ontology.dashboard import DashboardError, Data, export, serve
+from governed_ontology.sqltext import qi
+
+pytestmark = pytest.mark.integration
+T1, T2, T3 = (f"2026-0{m}-01T00:00:00+00:00" for m in (1, 2, 3))
+LABELS = ("Customers", "Orders", "Products", "Payments", "Reviews")
+
+
+def test_the_values_of_a_row_rule_come_from_the_roles_held():
+    held = {"sales", "region_north", "region_south", "my_region_x"}
+    assert _values("region_{value}", held) == ["north", "south"]
+    assert _values("{value}_desk", {"a.desk", "north_desk"}) == ["north"]
+    assert _values("everyone", held) == [] and _values(None, held) == []
+
+
+def reach(a, role):
+    """Labels a role gets to along the memberships and grants drawn."""
+    up = {r["role"]: r["in"] for r in a["roles"]}
+    held, todo = set(), [role]
+    while todo:
+        r = todo.pop()
+        held.add(r)
+        todo += up[r]
+    return {g["label"] for g in a["grants"] if g["role"] in held}
+
+
+def readable(dsn, role):
+    """Labels PostgreSQL lets the role read, asked of its own catalog."""
+    with db.connect(dsn) as conn:
+        return {n for n, in conn.execute("SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                                         "WHERE n.nspname = 'shopgraph' AND c.relkind = 'r' AND c.relname !~ '^_' "
+                                         "AND has_table_privilege(%s, c.oid, 'SELECT')", (role,))}
+
+
+def rows(dsn, role, label, at):
+    """key -> properties of a label's rows as the role reads them at an instant; None when it is refused."""
+    with db.connect(dsn) as conn:
+        b = backend.for_connection(conn, "shopgraph")
+        try:
+            with conn.transaction(), db.as_role(conn, role, at):
+                got = conn.execute(f"SELECT {b.dialect.prop('_key', 'properties')}, properties::text FROM shopgraph.{qi(label)}")
+                return {k: {n: v for n, v in db.loads(p).items() if not n.startswith("_")} for k, p in got}
+        except psycopg.errors.InsufficientPrivilege:
+            return None
+
+
+def third_load(dsn):
+    """Brook's order goes, a product comes, Cyd moves to the south, and finance's payments grow by one."""
+    with db.connect(dsn) as conn:
+        conn.execute("DELETE FROM shop.reviews WHERE id = (SELECT min(id) FROM shop.reviews)")
+        conn.execute("INSERT INTO shop.products SELECT max(id) + 1, 'Lamp', 12 FROM shop.products")
+        conn.execute("UPDATE shop.payments SET card_last4 = '0000' WHERE id = (SELECT min(id) FROM shop.payments)")
+        conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")
+        loader.load(conn, conn, governance.applied_spec(conn, "shopgraph"), datetime(2026, 3, 1, tzinfo=UTC))
+
+
+# ---------------------------------------------------------------- access
+def test_the_lines_lead_where_the_database_lets_the_role_go(store):  # noqa: F811
+    a = Data(store["admin"], "shopgraph").access("sales_north")
+    assert a["spec_known"] and a["role"] == "sales_north" and a["left_out"] == 0
+    for r in a["roles"]:
+        assert reach(a, r["role"]) == readable(store["admin"], r["role"]), r["role"]
+    north = next(r for r in a["roles"] if r["role"] == "sales_north")
+    assert north["in"] == ["sales"] and north["values"]["Customers"] == ["north"]
+    assert not [g for g in a["grants"] if g["role"] == "sales_north"]  # it reads through sales, and holds no grant itself
+    rule = next(l["rule"] for l in a["labels"] if l["label"] == "Customers")
+    assert rule == {"from_edge": None, "column": "region", "role": "region_{value}"}
+
+
+def test_a_login_no_rule_applies_to_is_not_drawn_as_a_reader(store):  # noqa: F811
+    a = Data(store["admin"], "shopgraph").access()
+    assert a["role"] is None and "postgres" not in {r["role"] for r in a["roles"]}
+
+
+def test_a_reader_gets_its_own_lines_and_learns_nothing_of_the_others(store):  # noqa: F811
+    login = store["nina"]
+    a = Data(login, "shopgraph").access()
+    assert a["role"] == "nina" and not a["spec_known"]
+    assert reach(a, "nina") == readable(store["admin"], "nina")
+    assert "Payments" not in json.dumps(a) and "finance" not in json.dumps(a)
+
+
+def test_a_past_instant_needs_the_access_of_then_and_of_now(store):  # noqa: F811
+    """support becomes a reader of Orders after the second load, and loses Reviews."""
+    from governed_ontology.cli import apply_spec
+    with db.connect(store["admin"]) as conn:
+        spec = governance.applied_spec(conn, "shopgraph")
+        spec.version += 1
+        spec.labels["Orders"].readers = sorted({*spec.labels["Orders"].readers, "support"})
+        spec.labels["Reviews"].readers = [r for r in spec.labels["Reviews"].readers if r != "support"]
+        governance.propose(conn, spec)
+        with conn.transaction():
+            conn.execute("SET LOCAL ROLE reviewer")
+            governance.approve(conn, "shopgraph", spec.version)
+        apply_spec(conn, spec)
+        governance.record_apply(conn, spec)
+        loader.load(conn, conn, spec, datetime(2026, 3, 1, tzinfo=UTC))
+    d = Data(store["admin"], "shopgraph")
+    now, then = reach(d.access("support"), "support"), reach(d.access("support", T1), "support")
+    assert "Orders" in now and "Orders" not in then  # granted since
+    assert "Reviews" not in now and "Reviews" not in then  # taken away since
+    assert "Customers" in now and "Customers" in then
+    assert not rows(store["admin"], "support", "Orders", T1) and rows(store["admin"], "support", "Orders", None)
+    # and no load before it says how many orders it changed
+    for l in d.load_changes("support")["loads"]:
+        if l["as_of"] < T3:
+            assert "Orders" not in l["labels"] and "Orders" in l["not_compared"], l["as_of"]
+
+
+# ----------------------------------------------------------------- loads
+def expected(dsn, role, before, at):
+    out = {}
+    for label in LABELS:
+        new = rows(dsn, role, label, at)
+        if new is None:
+            continue
+        old = rows(dsn, role, label, before) if before else {}
+        c = {"added": len(new.keys() - old.keys()), "removed": len(old.keys() - new.keys()),
+             "changed": sum(old[k] != new[k] for k in old.keys() & new.keys())}
+        if any(c.values()):
+            out[label] = c
+    return out
+
+
+def nodes(load):
+    return {n: {k: c[k] for k in ("added", "removed", "changed")} for n, c in load["labels"].items() if c["kind"] == "vertex"}
+
+
+def test_each_load_counts_what_the_role_itself_reads_before_and_after(store):  # noqa: F811
+    third_load(store["admin"])
+    d = Data(store["admin"], "shopgraph")
+    for role in ("sales_north", "support", "finance"):
+        answer = d.load_changes(role)
+        assert [(l["as_of"], l["before"]) for l in answer["loads"]] == [(T3, T2), (T2, T1), (T1, None)]
+        assert not answer["partial"]
+        for l in answer["loads"]:
+            assert nodes(l) == expected(store["admin"], role, l["before"], l["as_of"]), (role, l["as_of"])
+        assert {l["label"] for l in answer["labels"]} == readable(store["admin"], role)
+    assert nodes(d.load_changes("finance")["loads"][0])["Payments"] == {"added": 0, "removed": 0, "changed": 1}
+
+
+def test_a_label_the_role_cannot_read_leaves_no_trace_in_the_loads(store):  # noqa: F811
+    third_load(store["admin"])
+    for d, role in ((Data(store["admin"], "shopgraph"), "sales_north"), (Data(store["nina"], "shopgraph"), None)):
+        answer = json.dumps(d.load_changes(role))
+        assert "Payments" not in answer and "PAYMENTS" not in answer.upper().replace('"PARTIAL"', "")
+    # an approver reads no row, so it learns of no load's size
+    assert Data(store["admin"], "shopgraph").load_changes("reviewer")["loads"] == []
+
+
+def test_the_login_that_sees_everything_counts_each_row_once(store):  # noqa: F811
+    first = Data(store["admin"], "shopgraph").load_changes()["loads"][-1]
+    assert nodes(first)["Customers"] == {"added": 3, "removed": 0, "changed": 0}  # Ada has two versions in the table
+    bars = Data(store["admin"], "shopgraph").activity()["loads"][-1]
+    assert bars["added"] == sum(c["added"] for c in nodes(first).values())
+
+
+def test_a_role_that_cannot_be_viewed_is_refused(store):  # noqa: F811
+    with pytest.raises((DashboardError, psycopg.Error), match="finance"):
+        Data(store["nina"], "shopgraph").load_changes("finance")
+    with pytest.raises(DashboardError, match="identifier"):
+        Data(store["admin"], "shopgraph").access("x; DROP")
+
+
+# --------------------------------------------------------- in the browser
+@contextmanager
+def app(chromium, store, view):  # noqa: F811
+    with running(serve(store["admin"], "shopgraph", port=0)) as url, opened(chromium, url + view) as page:
+        yield page
+
+
+def test_access_is_drawn_and_a_line_shows_its_rows_and_its_check(chromium, store):  # noqa: F811
+    with app(chromium, store, "#access?role=sales_north") as page:
+        has = lambda css: set(page.evaluate("(s) => accessMap.elements(s).map((e) => e.id())", css))  # noqa: E731
+        assert has("node.focus") == {"role:sales_north"} and has("node.locked") == {"label:Payments"}
+        assert has("edge.path.member") == {"in:sales_north|sales"}
+        assert has("edge.path.grant") == {f"may:sales|{l}" for l in LABELS if l != "Payments"}
+        assert "role:finance" in has("node.dim") and "may:finance|Payments" in has("edge.dim")
+        assert "may:sales|Customers" in has("edge.rule") and "may:sales|Products" not in has("edge.rule")
+        assert page.evaluate("() => accessMap.getElementById('may:sales|Customers').data('text')") == "region = north"
+        side = page.inner_text("#access-side")
+        assert "Payments" in side and side.count("no grant") >= 1
+        page.evaluate("() => accessMap.getElementById('may:sales|Customers').emit('tap')")
+        page.wait_for_selector("#grant-check .tag")
+        assert page.inner_text("#grant-rows") == str(len(rows(store["admin"], "sales_north", "Customers", None)))
+        assert "Matches" in page.inner_text("#grant-check") and page.query_selector("#grant-check .tag.ok svg.icon")
+        assert has("edge.ok") == {"may:sales|Customers"}
+        page.evaluate("() => accessMap.getElementById('role:support').emit('tap')")  # another role: the whole app follows
+        settled(page)
+        assert page.input_value("#role") == "support" and has("node.focus") == {"role:support"}
+        assert "label:Orders" in has("node.locked")
+        page.click("[data-links=true]")
+        assert len(has("node.label")) > len(LABELS)
+        assert page.query_selector(".matrix") and page.query_selector("#audit")  # the tables stay below
+
+
+def test_a_leak_and_an_over_block_are_said_in_words_and_with_an_icon(chromium, store):  # noqa: F811
+    d = Data(store["admin"], "shopgraph")
+    with db.connect(store["admin"]) as conn:  # a grant made by hand, and one taken away
+        conn.execute('GRANT SELECT ON shopgraph."Payments" TO support')
+        conn.execute('ALTER TABLE shopgraph."Payments" DISABLE ROW LEVEL SECURITY')
+    try:
+        assert d.matrix(["support"], with_audit=True)["audit"]["support"]["label:Payments"].startswith("leak")
+        with app(chromium, store, "#access?role=support") as page:
+            assert page.evaluate("() => accessMap.edges('.stray').map((e) => e.id())") == ["may:support|Payments"]
+            page.click("#access-side [data-label=Payments]")
+            page.wait_for_selector("#grant-check .tag")
+            assert "Leak" in page.inner_text("#grant-check") and page.query_selector("#grant-check .tag.bad svg.icon")
+            assert page.evaluate("() => accessMap.edges('.leak').length") == 1
+    finally:
+        with db.connect(store["admin"]) as conn:
+            conn.execute('REVOKE SELECT ON shopgraph."Payments" FROM support')
+
+
+def test_access_follows_the_timeline(chromium, store):  # noqa: F811
+    third_load(store["admin"])
+    with app(chromium, store, "#access?role=sales_north") as page:
+        page.focus("[data-end=at]")
+        page.keyboard.press("Home")
+        settled(page)
+        assert "2026-01-01" in page.inner_text("#access-side h2") and "then and of now" in page.inner_text("#access-side")
+        shown = page.evaluate("() => accessMap.getElementById('label:Customers').data('text')")
+        assert shown == f"Customers\n{len(rows(store['admin'], 'sales_north', 'Customers', T1))}"
+
+
+def failed_run(dsn):
+    with db.connect(dsn) as conn, pytest.raises(ValueError):
+        with runs.record(conn, dsn, "shopgraph"):
+            raise ValueError("orders is gone")
+
+
+def test_loads_show_bars_failures_and_what_a_load_changed(chromium, store):  # noqa: F811
+    failed_run(store["admin"])  # after the second load
+    third_load(store["admin"])
+    with app(chromium, store, "#loads?role=sales_north") as page:
+        bars = {b["at"]: b for b in page.evaluate("""() => [...document.querySelectorAll('.per')].map((g) => ({
+            at: g.dataset.load, on: g.classList.contains('on'),
+            labels: Object.fromEntries([...g.querySelectorAll('[data-label]')].map((x) => [
+              x.dataset.label, [...x.querySelectorAll('rect')].map((r) => r.getAttribute('class')).sort()])) }))""")}
+        assert list(bars) == [T1, T2, T3] and bars[T3]["on"]
+        for at, before in ((T3, T2), (T2, T1)):
+            want = expected(store["admin"], "sales_north", before, at)
+            drawn = {l: k for l, k in bars[at]["labels"].items() if l in LABELS}
+            assert drawn == {l: sorted(k for k, n in c.items() if n) for l, c in want.items()}
+        assert "Payments" not in page.text_content("#load-bars")
+        assert "nothing is counted" in page.inner_text("#locked-labels") and "Payments" in page.inner_text("#locked-labels")
+        order = page.evaluate("() => [...document.querySelectorAll('.per, .failure')].map((g) => g.dataset.load || 'failed')")
+        assert order == [T1, T2, "failed", T3]
+
+        page.click(f"[data-load='{T2}']")
+        settled(page)
+        assert "2026-02-01" in page.inner_text("#drawn-title")
+        marks = lambda k: page.evaluate("(s) => loadMap.cy.nodes(s).map((n) => n.data('text'))", f".{k}")  # noqa: E731
+        assert marks("changed") == ["Ada L."] and marks("added") == marks("removed") == []
+        page.evaluate("() => loadMap.cy.nodes('.changed').emit('tap')")
+        assert page.inner_text(".oldnew tbody tr").split() == ["name", "Ada", "→", "Ada", "L."]
+        page.focus(f"[data-load='{T3}']")  # the keyboard does the same
+        page.keyboard.press("Enter")
+        settled(page)
+        assert marks("added") == ["Lamp"] and len(marks("removed")) == 1
+
+        page.click(".failure")
+        page.wait_for_function("() => document.activeElement.id.startsWith('failure-')")
+        assert "orders is gone" in page.evaluate("() => document.activeElement.innerText")
+
+
+def test_a_static_copy_draws_both_also_at_a_past_instant(chromium, store, tmp_path):  # noqa: F811
+    third_load(store["admin"])
+    scenarios = tmp_path / "s.json"
+    ask = {"sql": 'SELECT count(*) AS n FROM "Customers"'} if "olaf" not in store else {
+        "cypher": "MATCH (c:Customers) RETURN count(c)", "columns": ["n"]}
+    two = [{"role": "sales_north"}, {"role": "support"}]
+    scenarios.write_text(json.dumps([{"title": "t", **ask, "runs": two}]), encoding="utf-8")
+    export(store["admin"], "shopgraph", str(tmp_path / "site"), str(scenarios))
+    a = json.loads((tmp_path / "site" / "data" / "access-support-now.json").read_text(encoding="utf-8"))
+    names = {r["role"] for r in a["roles"]}  # not every login of the server
+    assert {r["role"] for r in a["roles"] if r["can_view_as"]} == {"sales_north", "support"} and "nina" not in names
+
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+    host = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(tmp_path / "site")))
+    with running(host) as url, opened(chromium, f"{url}#access?role=sales_north&at={T1.replace('+', '%2B')}") as page:
+        page.click("#access-side [data-label=Customers]")
+        page.wait_for_selector("#grant-check .tag")
+        assert page.inner_text("#grant-rows") == str(len(rows(store["admin"], "sales_north", "Customers", T1)))
+        assert "Matches" in page.inner_text("#grant-check") and "2026-01-01" in page.inner_text("#main .matrix-at")
+        page.evaluate("() => accessMap.getElementById('role:finance').emit('tap')")  # not in the copy: its lines only
+        assert "What finance may read" in page.inner_text("#access-side") and page.input_value("#role") == "sales_north"
+        page.click("#nav a[data-view=loads]")
+        settled(page)
+        assert len(page.query_selector_all(".per")) == 3 and page.query_selector(".per.on").get_attribute("data-load") == T1
+        page.click(f"[data-load='{T2}']")
+        settled(page)
+        assert page.evaluate("() => loadMap.cy.nodes('.changed').map((n) => n.data('text'))") == ["Ada L."]

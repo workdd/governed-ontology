@@ -1,7 +1,7 @@
 // Explore: the graph as one role sees it at one instant, or the difference between two instants.
 import { api } from "./api.js";
 import { el, fail, full, icon, muted, shapeIcon, show, tag } from "./dom.js";
-import { Graph, idOf } from "./graph.js";
+import { Graph, idOf, overlay } from "./graph.js";
 import { t } from "./strings.js";
 
 let graph, root, parts, ctx, drawn = "", current = null, extra = { vertices: [], edges: [] };
@@ -69,8 +69,6 @@ async function changesOf(c, stops) {
   return api.changes(c.role, a, b);
 }
 
-const textOf = (c) => c.text || (c.properties?.id !== undefined ? `#${c.properties.id}` : c.key);
-
 function paint(model) {
   const { o, g, d } = current;
   parts.diff.replaceChildren();
@@ -81,22 +79,8 @@ function paint(model) {
     legend(o, false);
     return;
   }
-  const vertices = [...g.graph.vertices, ...extra.vertices], edges = [...g.graph.edges, ...extra.edges], marks = new Map();
+  const { vertices, edges, marks } = overlay({ vertices: [...g.graph.vertices, ...extra.vertices], edges: [...g.graph.edges, ...extra.edges] }, d || { changes: [] });
   if (d) {
-    const have = new Set(vertices.map((v) => idOf(v.label, v.key)));
-    for (const c of d.changes.filter((x) => x.kind === "vertex")) {
-      const id = idOf(c.label, c.key);
-      if (!have.has(id)) { vertices.push({ label: c.label, key: c.key, text: textOf(c), properties: c.properties || {} }); have.add(id); }
-      marks.set(id, c.change);
-    }
-    for (const c of d.changes.filter((x) => x.kind === "edge")) {
-      edges.push({ label: c.label, from: c.from, to: c.to });
-      marks.set(`${c.label}|${idOf(...c.from)}|${idOf(...c.to)}`, c.change);
-      if (c.was_from) {
-        edges.push({ label: c.label, from: c.was_from, to: c.was_to });
-        marks.set(`${c.label}|${idOf(...c.was_from)}|${idOf(...c.was_to)}`, "removed");
-      }
-    }
     const count = (k) => Object.values(d.labels).filter((l) => l.kind === "vertex").reduce((s, l) => s + l[k], 0);
     parts.diff.replaceChildren(el("span", { class: "muted" }, t("explore.since", { from: full(ctx.state.from) }), ": "),
       ...[["added", "+"], ["removed", "−"], ["changed", "~"]].map(([k, sign]) => el("span", { class: `mark ${k}` }, `${sign} ${count(k)} ${t(`explore.${k}`)} `)),

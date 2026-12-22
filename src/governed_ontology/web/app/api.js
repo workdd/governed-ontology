@@ -45,6 +45,8 @@ const live = {
   search: (role, at, known, q) => get("search", { role, as_of: at, known_at: known, q }),
   changes: (role, from, to) => get("changes", { role, from, to }),
   history: (role) => get("history", { role }),
+  access: (role, at) => get("access", { role, as_of: at }),
+  loadChanges: (role) => get("load-changes", { role }),
   matrix: (roles, at, audit) => get("matrix", { roles: roles.join(","), as_of: at, audit: audit ? "1" : "" }),
   versions: () => get("versions"),
   diff: (from, to) => get("diff", { from, to }),
@@ -119,7 +121,13 @@ const fixed = {
     return file(`changes${of(role)}-${Math.max(i, j)}-${Math.min(i, j)}`);
   },
   history: (role) => file(`history${of(role)}`),
-  matrix: (roles, at, audit) => file(audit ? "matrix-audit" : "matrix"),
+  access: (role, at) => dated("access", role, at),
+  loadChanges: (role) => file(`load-changes${of(role)}`),
+  async matrix(roles, at, audit, viewer) {  // a past instant is counted among those of the role looking
+    if (!at) return file(audit ? "matrix-audit" : "matrix");
+    const m = await dated("matrix", viewer, at);
+    return audit ? m : { ...m, audit: null, audit_error: null };
+  },
   versions: () => file("versions"),
   diff: (from, to) => file(`diff-${from}-${to}`),
   loads: (role) => file(`loads${of(role)}`),
