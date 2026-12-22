@@ -11,6 +11,13 @@
 
 **通过 MCP 把 AI 代理连接到 PostgreSQL，代理只能看到其数据库角色可读的内容。** 一条命令就把模式变成受治理的图谱：每个节点谁可以看到，在任意日期是什么样子，每次变更由谁批准。
 
+## 能防止什么，能节省什么
+
+| | 没有它 | 有了它 | 查看 |
+| --- | --- | --- | --- |
+| 按角色的访问控制 | 只在 Apache AGE 的标签表上启用行级安全时，[5 类 Cypher 查询中有 4 类](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)会返回该角色无权读取的数据 | 5 类全部被拦截或拒绝。示例商店的审计：[16 项探测中 0 项泄漏](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
+| 定时加载 | 每次加载都覆盖上一次，过去报告的依据随之消失；或者为每个日期保存一份完整副本 | 过去的日期仍可查询：8 次加载中，[检查的每个时间点都与源数据副本一致](https://github.com/workdd/governed-ontology/pull/204)（3 个角色）。订单、支付、评价各变 1% 的加载[只为 133 MB 的图谱增加 1.7 MB](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants)，没有变化时为 0 MB | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
+
 ## 快速开始
 
 ```bash

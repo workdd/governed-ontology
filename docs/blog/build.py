@@ -5,7 +5,7 @@
     uv run python docs/blog/build.py site
     uv run python docs/blog/check_site.py site    # takes the first page's picture of the demo, and checks the site
 
-Writes site/index.html from landing.html and the README's one-line introduction, "Quick start" and "Pick by goal"
+Writes site/index.html from landing.html and the README's one-line introduction and START_SECTIONS
 sections, so the site and the README stay the same text; site/blog/<slug>/index.html for each post and
 site/blog/index.html listing them; and site/<name>.html for the comparison pages docs/comparison-*.md (no front matter).
 A post starts with front matter holding `title:` and `date:` (YYYY-MM-DD), then Markdown.
@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE))  # for loads_sample, also when a test loads this f
 import loads_sample  # noqa: E402
 
 SITE = "https://workdd.github.io/governed-ontology/"
-START_SECTIONS = ("## Quick start", "## Pick by goal")
+START_SECTIONS = ("## What it prevents and saves", "## Quick start", "## Pick by goal")
 TOUR = HERE.parents[1] / "demos" / "market" / "tour.json"
 # links from one comparison page to another stay on the site
 DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
@@ -122,9 +122,9 @@ def first_page(readme: Path = HERE.parents[1] / "README.md") -> str:
         if not found:
             raise ValueError(f"{readme.name} has no {heading!r} section for the site's first page")
         parts.append(found.group(0))
-    intro = re.search(r"^\*\*.+\n(?=\n## Quick start\n)", text, re.M)
-    start, goals = (render(p).replace(f'href="{SITE}', 'href="') for p in parts)
-    values = {"intro": render(intro.group(0)) if intro else "", "site": SITE, "goals": goals,
+    intro = re.search(r"^\*\*.+\n(?=\n## What it prevents and saves\n)", text, re.M)
+    impact, start, goals = (render(p).replace(f'href="{SITE}', 'href="') for p in parts)
+    values = {"intro": render(intro.group(0)) if intro else "", "site": SITE, "impact": impact, "goals": goals,
               "start": start.replace("<h2>", '<h2 id="start">', 1)}
     page = (HERE / "landing.html").read_text(encoding="utf-8")
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values[m.group(1)], page)

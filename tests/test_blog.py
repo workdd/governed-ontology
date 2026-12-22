@@ -57,17 +57,18 @@ def test_the_first_page_shows_the_demo_and_opens_with_the_readme(tmp_path):
     blog.build(tmp_path)
     page = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "governed-ontology quickstart --dsn" in page and "claude mcp add" in page
+    assert "<h2>What it prevents and saves</h2>" in page
     assert "<h2>Pick by goal</h2>" in page and "<table>" in page and '<h2 id="start">Quick start</h2>' in page
     assert "Connect AI agents to your PostgreSQL" in page and '<img src="img/demo.png"' in page and "{{" not in page
-    assert "Status:" not in page and "&lt;p" not in page  # only the two sections
-    assert 'href="demo/"' in page and 'href="demo/#loads"' in page and 'href="blog/"' in page
+    assert "Status:" not in page and "&lt;p" not in page  # only the three sections
+    assert 'href="demo/"' in page and 'href="demo/#loads"' in page and 'href="demo/#access"' in page and 'href="blog/"' in page
     assert page.count(blog.SITE) == 1 and f'content="{blog.SITE}img/demo.png"' in page  # links to the site stay on it
     assert "<video" not in page and page.count("<script>") == 1  # a still picture; the script only follows old links
 
 
 def test_a_readme_without_the_first_steps_is_refused(tmp_path):
     (tmp_path / "README.md").write_text("# no sections\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="Quick start"):
+    with pytest.raises(ValueError, match="What it prevents"):
         blog.first_page(tmp_path / "README.md")
 
 
