@@ -818,7 +818,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: load
-              image: ghcr.io/workdd/governed-ontology:0.18.0
+              image: ghcr.io/workdd/governed-ontology:0.18.1
               args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
               envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
 ```
@@ -1033,7 +1033,8 @@ claude mcp add --transport http shopgraph https://graph.example.com/mcp --header
 
 - The server refuses to start when its login is a superuser, has `BYPASSRLS`, inherits its roles' grants (it must be `NOINHERIT`), or cannot switch to a role in the token file.
 - A request without a known token gets 401. Revoke a token by deleting its line; the file is re-read when it changes.
-- `set_config` and `U&` escapes are refused in queries on a shared server, since `set_config('role', ...)` could switch role inside a statement.
+- Each query runs where PostgreSQL refuses to change role until it ends. For this every role in the token file needs `TEMPORARY` on the database (all roles have it unless you revoked it from `PUBLIC`), and the server must connect to the primary, not a read-only replica; it checks both when it starts.
+- `set_config`, `U&` escapes and functions that answer for a role given by name are refused in queries on a shared server.
 - Serve it behind TLS (a reverse proxy) when it listens beyond loopback: the token is a password.
 
 ## Use it from a service (REST API)
