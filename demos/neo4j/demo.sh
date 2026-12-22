@@ -58,6 +58,7 @@ sql -c "DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN CREATE ROLE reviewer IN ROLE ontology_owner; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN CREATE ROLE sales_north IN ROLE sales, region_north; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_south') THEN CREATE ROLE sales_south IN ROLE sales, region_south; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_all') THEN CREATE ROLE sales_all IN ROLE sales, region_north, region_south; END IF;
 END \$\$"
 
 spec="$(mktemp -t shop-neo4j.XXXXXX)"
@@ -93,10 +94,11 @@ show "sales_north: MATCH (n), any label" sales_north 'MATCH (n) RETURN count(n)'
 echo "== history: the old version of Cyd is kept out of the current graph"
 show "the login itself: closed customers" - 'MATCH (c:Customers__closed) RETURN c.name' "Cyd"
 show "sales_north: closed customers" sales_north 'MATCH (c:Customers__closed) RETURN c.name' ""
-echo "== as_of reads a time slice (a database built on first use) with each role's own privileges"
-show "sales_north: as of January" sales_north "$customers" "Ada Cyd" --as-of 2026-01-15
+echo "== as_of reads a time slice (a database built on first use); a row needs the access of then and of now"
+show "sales_north: as of January" sales_north "$customers" "Ada" --as-of 2026-01-15
+show "both regions: as of January" sales_all "$customers" "Ada Brook Cyd" --as-of 2026-01-15
 show "sales_south: as of January" sales_south "$customers" "Brook" --as-of 2026-01-15
-show "sales_north: January, any label" sales_north 'MATCH (n:Customers) RETURN count(n)' "2" --as-of 2026-01-20
+show "sales_north: January, any label" sales_north 'MATCH (n:Customers) RETURN count(n)' "1" --as-of 2026-01-20
 
 echo "== readers cannot write"
 show "sales_north: CREATE" sales_north "CREATE (x:Customers {name: 'Eve'}) RETURN x.name" "refused"

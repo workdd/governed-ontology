@@ -61,6 +61,7 @@ sql -c "DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN CREATE ROLE reviewer IN ROLE ontology_owner; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN CREATE ROLE sales_north IN ROLE sales, region_north; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_south') THEN CREATE ROLE sales_south IN ROLE sales, region_south; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_all') THEN CREATE ROLE sales_all IN ROLE sales, region_north, region_south; END IF;
 END \$\$"
 
 spec="$(mktemp -t shop-postgres.XXXXXX)"
@@ -95,8 +96,10 @@ show "finance: customers (no region)" finance "" "" "$customers" ""
 show "support: orders (no grant)" support "" "" "$orders" "denied"
 show "sales_south: orders of its customers" sales_south "" "" "$orders" "Cyd:102"
 
-echo "== valid time: as_of reads the past, with the row ACL of that time"
-show "sales_north, as of January" sales_north 2026-01-15 "" "$customers" "Ada Cyd"
+echo "== valid time: as_of reads the past; a row needs the access of then and of now"
+show "sales_north, as of January" sales_north 2026-01-15 "" "$customers" "Ada"
+show "sales_south, as of January" sales_south 2026-01-15 "" "$customers" "Brook"
+show "both regions, as of January" sales_all 2026-01-15 "" "$customers" "Ada Brook Cyd"
 show "sales_north, as of February" sales_north 2026-02-15 "" "$customers" "Ada"
 show "finance payments, as of February" finance 2026-02-15 "" "$payments" "1000 1001"
 show "finance payments, as of March" finance 2026-03-15 "" "$payments" "1000"

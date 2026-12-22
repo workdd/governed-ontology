@@ -31,6 +31,7 @@ Why each piece exists (verified on PG16 + AGE 1.6.0, see docs/design.md):
 
 from __future__ import annotations
 
+from .access_history import BLOCKED_THEN
 from .dialect import AGE, DIALECTS, Dialect
 from .spec import Spec
 from .sqltext import qi, ql  # noqa: F401  (re-exported)
@@ -101,6 +102,8 @@ $f$;
 CREATE OR REPLACE FUNCTION governed_ontology.row_ok(p ag_catalog.agtype) RETURNS boolean
 LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp AS $f$
   SELECT governed_ontology.acl_ok(p)
+     AND (governed_ontology.prop(p, '_acl_now') IS NULL
+          OR governed_ontology.prop(p, '_acl_now') = ANY (governed_ontology.member_of()))
      AND governed_ontology.known_valid_at(p, governed_ontology.as_of(), governed_ontology.known_at())
 $f$;
 
@@ -141,22 +144,30 @@ def _prop(key: str, dialect: Dialect = AGE) -> str:
     return dialect.prop(key)
 
 
-def row_check(dialect: Dialect = AGE) -> str:
+def row_check(dialect: Dialect = AGE, graph: str | None = None) -> str:
     """The row condition of row_ok, written out for a policy.
+
+    With graph, also what a past instant needs besides today's grants: the role could read the label
+    then (blocked_then, read once per query). In both, the row ACL holds for the version's own value
+    and for the value the row has now (_acl_now, kept on past versions where the two differ).
 
     row_ok calls SQL functions that pin search_path, which the planner cannot inline, so each
     row paid about ten function calls (170 to 290 µs a row in CI, issue #34). Written into the policy,
     the names are resolved once when the policy is created, so a caller's search_path cannot
     change them, and the settings and role memberships are read once per query as InitPlans.
     """
-    acl, vf, vt, la, cl = (dialect.prop(k) for k in ("_acl", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
+    acl, acl_now, vf, vt, la, cl = (dialect.prop(k) for k in (
+        "_acl", "_acl_now", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
     t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
+    then = (f" AND tableoid <> ALL ((SELECT governed_ontology.blocked_then({ql(graph)}, current_user))::oid[])"
+            if graph is not None else "")
+    member = "ANY ((SELECT governed_ontology.member_of())::text[])"
     return (
-        f"({acl} IS NULL OR {acl} = ANY ((SELECT governed_ontology.member_of())::text[]))"
+        f"({acl} IS NULL OR {acl} = {member}) AND ({acl_now} IS NULL OR {acl_now} = {member})"
         f" AND ({vf} IS NULL OR {vf}::timestamptz <= {t})"
         # a version closed only after known_at still counts as open
         f" AND ({vt} IS NULL OR {t} < {vt}::timestamptz OR {k} < {cl}::timestamptz)"
-        f" AND ({k} IS NULL OR {la} IS NULL OR {la}::timestamptz <= {k})"
+        f" AND ({k} IS NULL OR {la} IS NULL OR {la}::timestamptz <= {k})" + then
     )
 
 
@@ -208,6 +219,7 @@ def render(spec: Spec, transaction: bool = True, dialect: Dialect | None = None)
     if transaction:
         out.append("BEGIN;")
     out.append(COMMON_HELPERS)
+    out.append(BLOCKED_THEN)
     if age:
         out.append(AGE_HELPERS)
 
@@ -234,15 +246,15 @@ def render(spec: Spec, transaction: bool = True, dialect: Dialect | None = None)
         out.append(f"REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON {qi(g)}.{qi(label.name)} FROM PUBLIC;")
         for role in label.readers:
             out.append(f"GRANT SELECT ON {qi(g)}.{qi(label.name)} TO {qi(role)};")
-        using = row_check(d)
+        using = row_check(d, g)
         if label.is_edge:
             using += f" AND {endpoints}"
         out += _policy(g, label.name, using)
 
     out.append("-- parent tables: re-check the child's privilege, catches MATCH (n) and ()-[e]->()")
-    out += _policy(g, d.vparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d)}")
+    out += _policy(g, d.vparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d, g)}")
     out += _policy(
-        g, d.eparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d)} AND {endpoints}"
+        g, d.eparent, f"has_table_privilege(tableoid, 'SELECT') AND {row_check(d, g)} AND {endpoints}"
     )
 
     out.append("-- labels of this graph that the spec no longer lists: retire them")

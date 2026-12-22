@@ -11,6 +11,9 @@ database, so a wrong policy or a stray grant cannot hide its own mistake:
   When the spec does not keep that column as a property, the row cannot be
   checked independently: it is reported as unverifiable and left out of the
   comparison, never judged by its own ``_acl``.
+* a past instant needs access then and now: a role sees a past row only if the
+  label's readers of that time and today's both include it, and the row ACL
+  allows both the version of that time and the row's latest version;
 * a ``row_acl.from`` label decides each row from its parent: the vertex at the
   end of its ``from`` edge valid at that time, judged by the parent's column as
   above. A row without such an edge follows its own ``if_missing``.
@@ -26,7 +29,7 @@ from datetime import datetime
 
 import psycopg
 
-from . import db
+from . import access_history, db
 from .dialect import Dialect, detect
 from .policy import qi
 from .spec import Spec
@@ -101,9 +104,18 @@ def _valid(props: dict, at: datetime) -> bool:
     return (f is None or f <= at) and (t is None or at < t)
 
 
+def _ends(props: dict) -> tuple:
+    """Order of a row's versions: the open one last, then by when they ended and began."""
+    end, start = _ts(props.get("_valid_to")), _ts(props.get("_valid_from"))
+    return (end is None, end.timestamp() if end else 0.0, start.timestamp() if start else 0.0)
+
+
 def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
-             unverifiable: set[int] | None = None) -> tuple[dict[str, set[int]], set[int]]:
+             unverifiable: set[int] | None = None,
+             then: dict[str, list[str]] | None = None) -> tuple[dict[str, set[int]], set[int]]:
     """Vertex ids per label and edge ids the role should see at the given time.
+
+    then: the readers each label had at that time (access_history.readers_at), None for a current read.
 
     Ids of rows whose row ACL cannot be recomputed from the spec are added to ``unverifiable``.
     """
@@ -118,7 +130,8 @@ def expected(conn: psycopg.Connection, spec: Spec, role: str, at: datetime,
                 f"SELECT id, start_id, end_id, properties::text FROM {qi(g)}.{qi(label)}"):
             yield int(str(gid)), int(str(s)), int(str(e)), db.loads(props)
 
-    return expected_from(spec, at, membership(conn, role), vertex_rows, edge_rows, unverifiable)
+    return expected_from(spec, at, membership(conn, role), vertex_rows, edge_rows, unverifiable,
+                         then=then)
 
 
 def membership(conn: psycopg.Connection, role: str):
@@ -138,8 +151,13 @@ def membership(conn: psycopg.Connection, role: str):
 
 
 def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
-                  unverifiable: set | None = None) -> tuple[dict[str, set], set]:
+                  unverifiable: set | None = None, then: dict[str, list[str]] | None = None,
+                  every_vertex=None, every_edge=None) -> tuple[dict[str, set], set]:
     """What a role should see, from the spec and the raw rows alone, whatever store holds them.
+
+    A past row needs access then and now: then holds the readers each label had at that time (None:
+    today's), and each row is judged by its version of that time and by its latest version.
+    every_vertex and every_edge yield all versions, when vertex_rows and edge_rows hold only those of at.
 
     is_member(role) says whether the probed role belongs to role (itself included); vertex_rows(label)
     yields (id, properties) and edge_rows(label) yields (id, start id, end id, properties).
@@ -147,7 +165,8 @@ def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
     unknown = unverifiable if unverifiable is not None else set()
 
     def can_read(label: str) -> bool:
-        return any(is_member(r) for r in spec.labels[label].readers)
+        return any(is_member(r) for r in spec.labels[label].readers) and (
+            then is None or label not in then or any(is_member(r) for r in then[label]))
 
     parent_of: dict = {}  # child vertex id -> props of its parent version valid at `at`
     for label in spec.vertices():
@@ -178,12 +197,40 @@ def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
             return acl.if_missing == "readers"
         return is_member(want)
 
+    # the latest version of every row, and of a row_acl.from label the parent that version hangs from
+    latest: dict[str, dict[str, tuple]] = {}
+    for label in spec.labels.values():
+        if label.row_acl:
+            rows = ((i, None, None, p) for i, p in (every_vertex or vertex_rows)(label.name)) if not label.is_edge \
+                else (every_edge or edge_rows)(label.name)
+            by_key = latest[label.name] = {}
+            for gid, _, _, p in rows:
+                key = p.get("_key")
+                if key not in by_key or _ends(p) > _ends(by_key[key][1]):
+                    by_key[key] = (gid, p)
+            if label.row_acl.from_edge:
+                edge = spec.labels[label.row_acl.from_edge]
+                versions = dict((every_vertex or vertex_rows)(edge.to_label))
+                last = {gid: p for gid, p in by_key.values()}
+                for _, s, e, p in (every_edge or edge_rows)(edge.name):
+                    # valid until the child's latest version ended, so its parent when it was last current
+                    if s in last and e in versions and p.get("_valid_to") == last[s].get("_valid_to"):
+                        parent_of[("latest", s)] = versions[e]
+
+    def allowed(label, p: dict, gid) -> bool:
+        if not row_visible(label, p, gid):
+            return False
+        now = latest.get(label.name, {}).get(p.get("_key"))
+        if now is None or now[0] == gid:
+            return True
+        return row_visible(label, now[1], ("latest", now[0]) if label.row_acl.from_edge else gid)
+
     vertices: dict[str, set] = {}
     for label in spec.vertices():
         ids: set = set()
         if can_read(label.name):
             for gid, p in vertex_rows(label.name):
-                if _valid(p, at) and row_visible(label, p, gid):
+                if _valid(p, at) and allowed(label, p, gid):
                     ids.add(gid)
         vertices[label.name] = ids
     visible_v = set().union(*vertices.values()) if vertices else set()
@@ -192,7 +239,7 @@ def expected_from(spec: Spec, at: datetime, is_member, vertex_rows, edge_rows,
         if not can_read(label.name):
             continue
         for gid, s, e, p in edge_rows(label.name):
-            if _valid(p, at) and row_visible(label, p, gid) and s in visible_v and e in visible_v:
+            if _valid(p, at) and allowed(label, p, gid) and s in visible_v and e in visible_v:
                 edges.add(gid)
     return vertices, edges
 
@@ -213,10 +260,12 @@ def _reachable(conn: psycopg.Connection, spec: Spec, vertices: set[int], edges: 
 
 
 def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime | None = None,
-        dialect: Dialect | None = None) -> list[ProbeResult]:
+        dialect: Dialect | None = None, history: bool = True) -> list[ProbeResult]:
+    """history False: do not read who could read each label at as_of, for roles that read nothing today."""
     d = dialect or detect(conn, spec.graph, spec.store)
     # the database's clock, the one readers' queries filter on, not the client's
     at = as_of or conn.execute("SELECT clock_timestamp()").fetchone()[0]
+    then = access_history.readers_at(conn, spec.graph, as_of) if as_of and history else None
     results: list[ProbeResult] = []
     for role in roles:
         # a failed role switch must not read as "denied": then nothing was checked
@@ -228,7 +277,7 @@ def run(conn: psycopg.Connection, spec: Spec, roles: list[str], as_of: datetime 
                                        note=f"cannot act as this role: {e.diag.message_primary}"))
             continue
         unknown: set[int] = set()
-        vertices, edges = expected(conn, spec, role, at, unknown)
+        vertices, edges = expected(conn, spec, role, at, unknown, then)
         all_v = set().union(*vertices.values()) if vertices else set()
         queries = probes(d, spec.graph, spec)
         wanted: dict[str, tuple[str, set[int]]] = {
@@ -292,7 +341,7 @@ def run_without_grants(conn: psycopg.Connection, spec: Spec, as_of: datetime | N
             conn.execute(f"CREATE ROLE {qi(name)} NOLOGIN")
             # PostgreSQL 16 gives a non-superuser creator ADMIN but not SET on the new role
             conn.execute(f"GRANT {qi(name)} TO SESSION_USER WITH SET TRUE")
-            results = run(conn, spec, [name], as_of, dialect)
+            results = run(conn, spec, [name], as_of, dialect, history=False)
     except psycopg.errors.InsufficientPrivilege as e:
         return [ProbeResult(NO_GRANT, "all", skipped=True,
                             note=f"cannot create a probe role: {e.diag.message_primary}")]

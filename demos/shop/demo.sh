@@ -37,6 +37,7 @@ sql -c "DO \$\$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reviewer') THEN CREATE ROLE reviewer IN ROLE ontology_owner; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_north') THEN CREATE ROLE sales_north IN ROLE sales, region_north; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_south') THEN CREATE ROLE sales_south IN ROLE sales, region_south; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_all') THEN CREATE ROLE sales_all IN ROLE sales, region_north, region_south; END IF;
 END \$\$"
 
 echo "== propose, approve as reviewer, apply"
@@ -82,11 +83,11 @@ cat > "$out" <<JSON
    "runs": [{"label": "sales_north", "role": "sales_north"}, {"label": "sales_south", "role": "sales_south"},
             {"label": "finance", "role": "finance"}, {"label": "support", "role": "support"}]},
   {"title": "Valid time: a customer changes region",
-   "description": "Cyd moved from north to south on 2026-02-01. As of January Cyd is in sales_north's view; as of February in sales_south's. One setting, governed_ontology.as_of, reads the past, and the row ACL is checked against the version of that time.",
+   "description": "Cyd moved from north to south on 2026-02-01. A past row needs the access of then and of now: in January Cyd was in the north, now in the south, so of January's Cyd neither region's team sees anything. sales_all, in both regions, does. From February on Cyd is in sales_south's view. One setting, governed_ontology.as_of, reads the past.",
    "cypher": "$customers", "columns": ["customer", "region"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "sales_north, January", "role": "sales_north", "as_of": "2026-01-15"},
-            {"label": "sales_north, February", "role": "sales_north", "as_of": "2026-02-15"},
             {"label": "sales_south, January", "role": "sales_south", "as_of": "2026-01-15"},
+            {"label": "sales_all, January", "role": "sales_all", "as_of": "2026-01-15"},
             {"label": "sales_south, February", "role": "sales_south", "as_of": "2026-02-15"}]},
   {"title": "Valid time: one role, four months",
    "description": "sales_south's orders in the middle of each month. January: Brook's order 101. February: Cyd joins the south with order 102. March: order 101 was cancelled and deleted. April: no change for the south.",
@@ -106,7 +107,7 @@ cat > "$out" <<JSON
    "runs": [{"label": "sales_north, March", "role": "sales_north", "as_of": "2026-03-15"},
             {"label": "sales_north, April", "role": "sales_north", "as_of": "2026-04-15"}]},
   {"title": "Transaction time: what a report showed",
-   "description": "The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. A report run before February listed Cyd's order 102; one run in March listed Ada's two orders under her old name; known_at reproduces each.",
+   "description": "The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Before February the graph held one order of Ada's, before April two under her old name, and now two under the new one: known_at reads each state back. Cyd's order 102 was in the north before February too; Cyd is in the south now, so sales_north no longer sees it, not even in the past.",
    "cypher": "$orders", "columns": ["customer", "region", "order_id"], "labels": ["Orders", "Customers"],
    "runs": [{"label": "before the February load", "role": "sales_north", "known_at": "$before_feb"},
             {"label": "before the April load", "role": "sales_north", "known_at": "$before_apr"},

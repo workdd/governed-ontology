@@ -13,7 +13,7 @@ from datetime import datetime
 
 import psycopg
 
-from . import db, policy
+from . import access_history, db, policy
 from .audit import _valid
 from .dialect import DIALECTS, Dialect, detect
 from .policy import qi
@@ -33,6 +33,10 @@ def snapshot(conn: psycopg.Connection, spec: Spec, at: datetime, target: str,
         raise ValueError("snapshot time must be timezone-aware")
     target_spec = copy.deepcopy(spec)
     target_spec.graph = target
+    then = access_history.readers_at(conn, spec.graph, at)
+    for label in target_spec.labels.values():  # the copy has no loads of its own to compare with
+        if then is not None and label.name in then:
+            label.readers = [r for r in label.readers if access_history.could_read(conn, r, then[label.name])]
     target_spec.validate()
     d = dialect or detect(conn, spec.graph, spec.store)
     with conn.transaction():

@@ -624,7 +624,7 @@ The Neo4j login needs to manage roles, users and databases and to impersonate us
 
 **History.** A load closes a version by moving it to the label `Label__closed` (a relationship is re-created as `TYPE__closed`), which no role is granted, so the graph's own database shows the current graph. A load's `--as-of` must not be in the future.
 
-**`as_of` and `known_at`.** Neo4j privileges cannot filter by time: a property condition is one literal, fixed when it is granted. Adding a time condition to a reader's Cypher cannot be done for every query. So a query at a past instant reads a *time slice*: a Neo4j database of its own, named `go-at.<graph hash>.<key>`, that holds the versions valid at that instant (as known at `known_at`, with the same rules as the row policies) under their current label names, with every reader's privileges copied from the graph's database. A reader then sees in the slice exactly what its privileges let it see, with each version's own `_acl`, as in the other stores: Brook, moved from the south to the north in February, is visible to `sales_north` now but not `as_of` January.
+**`as_of` and `known_at`.** Neo4j privileges cannot filter by time: a property condition is one literal, fixed when it is granted. Adding a time condition to a reader's Cypher cannot be done for every query. So a query at a past instant reads a *time slice*: a Neo4j database of its own, named `go-at.<graph hash>.<key>`, that holds the versions valid at that instant (as known at `known_at`, with the same rules as the row policies) under their current label names, with every reader's privileges copied from the graph's database, less the labels it could not read then. Where a row's `_acl` was another one then, the slice holds both values and only a role that belongs to both reads the row, as in the other stores: Brook, moved from the south to the north in February, is visible to `sales_north` now but not `as_of` January.
 
 - The first query at an instant builds its slice. On the test VM (Neo4j 5.26 in Docker, one run each), with 30,000 versions and 20,000 relationships: about 0.4 s to find the instant's bounds, 1 s to create the database and 2.7 s to copy; ten times as many: 1.4 s, 1.6 s and 22 s (about 14,000 rows a second). Later queries at an instant that shares the slice only pay the bounds. Every instant that selects the same versions shares one slice, so all instants between two loads use the same one. An instant at or after the last change reads the graph's own database, with no slice.
 - A load changes the key, so later queries build a new slice. `apply` drops every slice of the graph, as their privileges were copied from the old ones. More than `GOVERNED_ONTOLOGY_NEO4J_SLICES` slices per graph (default 4): the oldest are dropped. A query whose slice is dropped while it runs builds it again.
@@ -853,9 +853,19 @@ So keep a column that changes on every load, such as a counter or a last-seen ti
 
 **What pruning takes away.** `prune` has one cutoff: it cannot keep one instant a day, or spare a month end. Query an instant before the cutoff and the rows that ended before it are missing, with no error or warning in the answer; `status` notes the cutoff. PostgreSQL reuses the freed space, and returns it to the disk only after `VACUUM FULL`.
 
-**Who may read the past.** Label grants and role membership are the current ones: a reader dropped from a label cannot read its past either. The row ACL value is the one the version had then, so whoever could see a customer in January still can with `as_of` January, after the customer moved to another region.
+**Who may read the past.** A past row is shown only when access allowed it then and allows it now:
 
-**A snapshot does not follow later access changes.** It is a graph of its own, with the policy of the day it was made. A reader you later drop from the graph still reads the snapshot, until you revoke it there or drop the copy.
+| | Then | Now |
+| --- | --- | --- |
+| Label | The readers in the version that instant was loaded under | Today's grants |
+| Row ACL | The value the row's version had | The value of the row's latest version; for a deleted row, the last it had |
+| Role membership | Not kept by PostgreSQL: today's is used | Today's |
+
+So a customer who moved from the north to the south in February is, as of January, visible to neither region's team, only to a role in both regions. A reader added to a label in March does not read February. `known_at` follows the same rule, and `audit --as-of` checks it against the rows and the approved versions.
+
+Until 0.17.0 a past row needed today's label grant and only the row ACL of then: the north team kept seeing that customer in January's graph, and a new reader saw a label's whole past. Access taken away was thus still open in the past. After upgrading, run `apply --reapply` once per graph: it replaces the policies and works out both parts for the loads you already have. There is no setting to go back. To let someone read rows that moved, give them both row roles.
+
+**A snapshot does not follow later access changes.** It is a graph of its own, with the access of then and of the day it was made. A reader you later drop from the graph still reads the snapshot, until you revoke it there or drop the copy.
 
 ## Dashboard
 
@@ -910,9 +920,9 @@ Each scenario runs one query side by side; each column draws what that role, at 
 
 <p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="Four columns: sales_north sees Ada L., sales_south sees Cyd, finance sees orders but no customers, support is denied Orders" width="100%"></a></p>
 
-**Valid time (`as_of`): a customer changes region.** In January Cyd is in sales_north's view; from February in sales_south's. The row ACL is checked against the version of that time.
+**Valid time (`as_of`): a customer changes region.** Cyd moved from the north to the south in February. As of January neither region's team sees Cyd, because a past row needs the access of then and of now; sales_all, in both regions, does. From February Cyd is in sales_south's view.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: sales_north and sales_south in January and February, Cyd moves from the north to the south column" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=1#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-valid-time.png" alt="Four columns: in January sales_north sees Ada, sales_south Brook, sales_all also Cyd in the north; in February sales_south sees Brook and Cyd" width="100%"></a></p>
 
 **Valid time: one role, four months.** sales_south's orders in the middle of each month: Brook's order 101 in January, Cyd's order 102 joins in February, order 101 is gone from March.
 
@@ -928,7 +938,7 @@ Each scenario runs one query side by side; each column draws what that role, at 
 
 **Transaction time (`known_at`).** The same question, sales_north's orders now, as the graph stood before the February load, before the April load, and now. Each column reproduces what a report run at that moment showed.
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada and Cyd's order 102; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=5#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-known-at.png" alt="Three columns: before February sales_north sees Ada's order 100; before April Ada's orders 100 and 103; now the same orders under Ada L." width="100%"></a></p>
 
 ## Use it from an agent (MCP)
 

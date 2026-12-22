@@ -73,6 +73,7 @@ def _fresh(server: str, age: bool):
     name = f"t_{uuid.uuid4().hex[:10]}"
     with psycopg.connect(server, autocommit=True) as c:
         c.execute(f"CREATE DATABASE {name}")
+        c.execute(f"ALTER DATABASE {name} SET jit = off")  # compiling takes most of the time on a few rows
     dsn = server.rsplit("/", 1)[0] + f"/{name}"
     with psycopg.connect(dsn, autocommit=True) as c:
         if age:
@@ -95,6 +96,7 @@ def database(server):
     name = f"t_{uuid.uuid4().hex[:10]}"
     with psycopg.connect(server, autocommit=True) as c:
         c.execute(f"CREATE DATABASE {name}")
+        c.execute(f"ALTER DATABASE {name} SET jit = off")  # compiling takes most of the time on a few rows
     dsn = server.rsplit("/", 1)[0] + f"/{name}"
     with psycopg.connect(dsn, autocommit=True) as c:
         c.execute("CREATE EXTENSION IF NOT EXISTS age")

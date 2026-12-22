@@ -14,7 +14,9 @@ flowchart TD
   acl -- "no, or the value is NULL and if_missing is deny" --> hide1["Row hidden"]
   acl -- "yes, or the value is NULL and if_missing is readers, or the label has no row ACL" --> vt{"Valid time: _valid_from ≤ as_of, and as_of < _valid_to unless _valid_to is missing (still current)?"}
   vt -- "no" --> hide2["Row hidden: it did not exist at that instant"]
-  vt -- "yes" --> edge{"Is the row an edge?"}
+  vt -- "yes" --> then{"A past row: do both the access of that instant and today's allow it (label readers and row ACL)?"}
+  then -- "no" --> hide4["Row hidden: access was given later, or taken away since"]
+  then -- "yes, or the row is current" --> edge{"Is the row an edge?"}
   edge -- "no" --> ok["Row returned"]
   edge -- "yes" --> ends{"Are both endpoint vertices visible by the same rules?"}
   ends -- "no" --> hide3["Edge hidden, so a hidden vertex id does not leak"]
@@ -25,7 +27,7 @@ flowchart TD
   classDef pass fill:#e6f4ea,stroke:#34a853,color:#111
   classDef block fill:#fce8e6,stroke:#d93025,color:#111
   class ok,trusted pass
-  class deny1,deny2,hide1,hide2,hide3 block
+  class deny1,deny2,hide1,hide2,hide3,hide4 block
 ```
 
 **Where permissions come from.** Source grants become each label's readers in the spec. Applying an approved spec turns the readers into grants and policies, and takes away whatever the spec no longer lists. `audit` checks the graph against the spec.
@@ -187,6 +189,8 @@ Blue: model call. Gray: deterministic (SQL or rules). Red: enforced in the datab
 **Access.** Each label table gets `GRANT SELECT` for its readers and an RLS policy. The parent tables get a policy that re-checks the child table's privilege through `tableoid`. An edge is visible only when both endpoints are. A row ACL is stored as an `_acl` property and checked with `pg_has_role`; if the role does not exist, nobody but the owner sees the row. Helper functions pin `search_path`, so a user cannot shadow `pg_has_role` from a schema of their own. Readers get no write privileges.
 
 **Time.** Every vertex and edge carries `_key`, `_valid_from` and `_valid_to`. A load at time T closes changed or removed versions at T, creates new ones from T, and moves edges whose endpoint got a new version. At any instant there is one version per key, and edges connect versions valid at that instant. Loads must move forward in time. `governed_ontology.as_of` defaults to now. Each load also stamps `_loaded_at` and `_closed_at` with its wall-clock time, so `governed_ontology.known_at` shows the graph as it stood at a past moment, before later loads changed it; `as_of` then defaults to `known_at`.
+
+**Access to the past.** A past row needs the access of then and of now. Now: the grants above, and the `_acl` of the row's latest version, which a load stamps on older versions as `_acl_now` when it differs. Then: the version's own `_acl`, and the label's readers in the spec that instant was loaded under, kept in `governed_ontology.reader_history` (one row per load that changed them; the policies ask `governed_ontology.blocked_then`). Role membership has no history in PostgreSQL, so today's is used for both. `apply --reapply` works both parts out for loads made by an older release; a load made from a spec file that was never approved has no recorded readers then, and only today's apply to it.
 
 **Governance.** Versions live in `governed_ontology.ontology_version`. Triggers record the proposer and approver as `current_user`, require each new version to be larger, reject self-approval, and certify a version once it has `min_approvals`. Approvers and `min_approvals` come from the policy in force, the certified version, so a proposal cannot name its own approvers or lower the bar; only before a graph's first certification is a version approved under its own policy. A proposal older than the certified version can no longer be approved, and votes are counted again at certification: a vote from someone the policy in force no longer names does not count. Clients cannot update the table. `apply` takes only the newest certified version, once, and applies it and records it in one transaction under a per-graph lock.
 

@@ -27,12 +27,12 @@ from typing import Any
 
 import psycopg
 
-from . import db, source
+from . import access_history, db, source
 from .dialect import AGE, Dialect, detect
 from .policy import qi
 from .spec import Label, Spec
 
-SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at", "_closed_at")
+SYSTEM = ("_key", "_valid_from", "_valid_to", "_loaded_at", "_closed_at", "_acl_now")
 
 LOAD_LOG = """
 CREATE SCHEMA IF NOT EXISTS governed_ontology;
@@ -170,8 +170,11 @@ def _source_rows(src: psycopg.Connection, spec: Spec, label: Label, extra: set[s
 
 
 def _open_versions(conn: psycopg.Connection, graph: str, label: Label,
-                   ended: dict[str, datetime] | None = None) -> dict[str, tuple[str, dict, str | None, str | None]]:
+                   ended: dict[str, datetime] | None = None,
+                   with_acl: set[str] | None = None) -> dict[str, tuple[str, dict, str | None, str | None]]:
     """key -> (id, props, start_id, end_id) for versions whose _valid_to is missing.
+
+    with_acl, when given, gets the label's name if any version, open or closed, has a row ACL value.
 
     ended, when given, is filled with key -> the latest _valid_to of the key's closed versions.
     """
@@ -181,6 +184,8 @@ def _open_versions(conn: psycopg.Connection, graph: str, label: Label,
         p = db.loads(props)
         if "_key" not in p:
             continue
+        if with_acl is not None and "_acl" in p:
+            with_acl.add(label.name)
         if "_valid_to" not in p:
             out[p["_key"]] = (str(gid), p, None if s is None else str(s), None if e is None else str(e))
         elif ended is not None:
@@ -191,6 +196,32 @@ def _open_versions(conn: psycopg.Connection, graph: str, label: Label,
 
 
 CHUNK = 5000  # rows per statement when writing versions
+
+
+def follow_acl(conn: psycopg.Connection, graph: str, label: str, d: Dialect) -> int:
+    """Stamp past versions with the row ACL value their row has now, as _acl_now, where it differs.
+
+    A past version is then shown only to a role that both values allow. "Now" is the row's open version,
+    or for a deleted row its last one. A row that is now open to every reader adds no condition.
+    """
+    t = f"{qi(graph)}.{qi(label)}"
+    rows = conn.execute(
+        f"WITH v AS MATERIALIZED (SELECT id, properties, {d.prop('_key')} AS k, {d.prop('_acl')} AS acl, "
+        f"{d.prop('_acl_now')} AS acl_now, {d.prop('_valid_from')}::timestamptz AS f, "
+        f"{d.prop('_valid_to')}::timestamptz AS t FROM {t}), "
+        "latest AS (SELECT DISTINCT ON (k) k, acl FROM v ORDER BY k, t DESC NULLS FIRST, f DESC), "
+        "want AS (SELECT v.id, v.properties, v.acl_now, CASE WHEN l.acl IS DISTINCT FROM v.acl THEN l.acl END AS w "
+        "FROM v JOIN latest l USING (k) WHERE v.t IS NOT NULL) "
+        "SELECT id::text, properties::text, w FROM want WHERE w IS DISTINCT FROM acl_now").fetchall()
+    for i in range(0, len(rows), CHUNK):
+        out = []
+        for _, props, want in rows[i:i + CHUNK]:
+            p = db.loads(props)
+            p.pop("_acl_now", None)
+            out.append(db.dumps(p if want is None else dict(p, _acl_now=want)))
+        conn.execute(f"UPDATE {t} AS x SET properties = v.p::{d.props} FROM unnest(%s::text[], %s::text[]) AS v(id, p) "
+                     f"WHERE x.id {d.eq} v.id::{d.gid}", ([r[0] for r in rows[i:i + CHUNK]], out))
+    return len(rows)
 
 
 class _Writes:
@@ -261,6 +292,7 @@ class _SqlStore:
 
     def __init__(self, conn: psycopg.Connection, graph: str, dialect: Dialect):
         self.conn, self.graph, self.d = conn, graph, dialect
+        self.with_acl: set[str] = set()  # labels some of whose stored versions have a row ACL value
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -272,7 +304,14 @@ class _SqlStore:
             self.d.ensure_label(self.conn, self.graph, l.name, l.is_edge)
 
     def open_versions(self, label: Label, ended: dict[str, datetime] | None = None):
-        return _open_versions(self.conn, self.graph, label, ended)
+        return _open_versions(self.conn, self.graph, label, ended, self.with_acl)
+
+    def follow_acl(self, label: str, edge: bool) -> None:
+        if label in self.with_acl:
+            follow_acl(self.conn, self.graph, label, self.d)
+
+    def record_readers(self, spec: Spec, as_of: datetime, loaded_at: datetime) -> None:
+        access_history.record(self.conn, spec, as_of, loaded_at)
 
     def writes(self, label: str, edge: bool) -> _Writes:
         return _Writes(self.conn, self.graph, label, edge=edge, dialect=self.d)
@@ -320,6 +359,9 @@ def load(graph_conn: psycopg.Connection, source_conn: psycopg.Connection, spec: 
             raise ValueError(f"as_of {at} must be later than the last load {last.isoformat()}")
         with store.transaction():
             _load_graph(store, source_conn, spec, stats, as_of, at, now)
+            for name, edge in store.labels():
+                store.follow_acl(name, edge)
+            store.record_readers(spec, as_of, clock)
 
         graph_conn.execute(
             "INSERT INTO governed_ontology.load_log (graph, as_of, ontology_version, stats) VALUES (%s, %s, %s, %s::jsonb)",

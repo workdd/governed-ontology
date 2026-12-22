@@ -32,9 +32,9 @@ def main() -> None:
     assert "permission denied" in access["support"], access
 
     region = "Valid time: a customer changes region"
-    assert names(region, "sales_north, January") == ["Ada", "Cyd"]
-    assert names(region, "sales_north, February") == ["Ada"]
-    assert names(region, "sales_south, January") == ["Brook"]
+    assert names(region, "sales_north, January") == ["Ada"]  # Cyd was in the north then, not now
+    assert names(region, "sales_south, January") == ["Brook"]  # and is in the south now, not then
+    assert names(region, "sales_all, January") == ["Ada", "Brook", "Cyd"]
     assert names(region, "sales_south, February") == ["Brook", "Cyd"]
 
     months = "Valid time: one role, four months"
@@ -50,7 +50,7 @@ def main() -> None:
     assert set(names(renamed, "sales_north, April")) == {"Ada L."}, got[renamed]
 
     known = "Transaction time: what a report showed"
-    assert got[known]["before the February load"] == [("Ada", "north", "100"), ("Cyd", "north", "102")], got[known]
+    assert got[known]["before the February load"] == [("Ada", "north", "100")], got[known]
     assert got[known]["before the April load"] == [("Ada", "north", "100"), ("Ada", "north", "103")], got[known]
     assert got[known]["now"] == [("Ada L.", "north", "100"), ("Ada L.", "north", "103")], got[known]
 
@@ -59,7 +59,7 @@ def main() -> None:
         return sorted((v["text"], v["group"]) for v in drawn[title][label]["vertices"] if v["label"] == "Customers")
     assert customers("Access: who sees which orders", "sales_north") == [("Ada L.", "north")]
     assert [x["label"] for x in drawn["Access: who sees which orders"]["support"]["denied"]] == ["Orders"]
-    assert ("Cyd", "north") in customers(region, "sales_north, January")
+    assert ("Cyd", "north") in customers(region, "sales_all, January")
     assert ("Cyd", "south") in customers(region, "sales_south, February")
 
     # meaning and terms follow access: a role gets a term only when it can read every label the term reads

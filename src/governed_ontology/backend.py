@@ -25,8 +25,8 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 import psycopg
 
+from . import access_history, db, loader, policy
 from . import audit as audit_mod
-from . import db, loader, policy
 from . import snapshot as snapshot_mod
 from .dialect import AGE, DIALECTS, POSTGRES, Dialect, detect
 from .policy import qi
@@ -107,11 +107,16 @@ class _TableBackend:
             d.ensure_graph(conn, spec.graph)
             for l in spec.labels.values():
                 if l.renamed_from:
-                    d.rename_label(conn, spec.graph, l.renamed_from, l.name, l.is_edge)
+                    if d.rename_label(conn, spec.graph, l.renamed_from, l.name, l.is_edge):
+                        access_history.rename(conn, spec.graph, l.renamed_from, l.name)
             for l in spec.labels.values():
                 d.ensure_label(conn, spec.graph, l.name, l.is_edge)
                 if indexes:
                     made += len(db.ensure_indexes(conn, spec.graph, l.name, l.is_edge))
+            # rows and loads from before past access was checked: the next load would do it too
+            for name, _ in d.labels(conn, spec.graph):
+                loader.follow_acl(conn, spec.graph, name, d)
+            access_history.backfill(conn, spec.graph)
             conn.execute(policy.render(spec, transaction=False, dialect=d))
         return made
 
