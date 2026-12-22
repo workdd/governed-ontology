@@ -6,7 +6,7 @@ import { Graph, idOf, overlay } from "./graph.js";
 import { t } from "./strings.js";
 
 const KINDS = ["added", "changed", "removed"], SIGN = { added: "+", changed: "~", removed: "−" }, KIND = { added: "ok", removed: "bad", changed: "warn" };
-const asked = new Map();  // by role: counting takes a while, and a click on a load shows the page again
+const asked = new Map();  // by role: counting takes a while, and a click on a load shows the page again. The timeline is kept as long
 let graph = null, canvas = null, legendOf = null;
 
 const sum = (n) => (n ? n.added + n.changed + n.removed : 0);
@@ -25,13 +25,14 @@ export async function loadChanges(c, runs, sample, toFailure) {
   let d;
   const o = await c.overview();
   try { d = await counts(c.role); } catch (e) { return section(fail(e)); }
+  if (!c.current()) return section();  // the canvas belongs to what is shown now
   if (!d.loads.length) return section(muted(t(!d.partial ? "loads.changes_none" : ["age", "postgres"].includes(c.session.store) ? "loads.changes_slow" : "loads.changes_store", { role: who })));
   const loads = [...d.loads].reverse(), time = Date.parse(c.state.at || "") || Infinity;  // oldest first
   const picked = loads.filter((l) => Date.parse(l.as_of) <= time).pop() || loads[0];  // the instant of the other screens, or the latest load
   const no = o.labels.filter((l) => l.visible === null).map((l) => l.label), rows = d.labels.filter((l) => loads.some((x) => sum(x.labels[l.label]) || x.not_compared.includes(l.label)));
   const still = d.labels.filter((l) => !rows.includes(l)).map((l) => l.label);
   const kinds = o.labels.filter((l) => l.kind === "vertex").map((l) => l.label);
-  const notes = [loads[0].before === null && loads.length > 1 ? t("loads.first") : "", still.length ? t("loads.still", { labels: still.join(", ") }) : "", d.partial ? t("loads.partial") : ""].filter(Boolean);
+  const notes = [loads[0].before === null && loads.length > 1 ? t("loads.first") : "", still.length ? t("loads.still", { labels: still.join(", ") }) : "", d.partial ? t("loads.partial") : "", ...unsure(loads)].filter(Boolean);
   const panel = el("aside", { class: "beside", id: "load-side", "aria-live": "polite" }), first = picked.before === null;
   canvas ||= el("div", { class: "map tall", id: "load-map", role: "img" });
   legendOf = el("div", { class: "legend" });
@@ -42,7 +43,13 @@ export async function loadChanges(c, runs, sample, toFailure) {
     el("div", { class: "row" }, el("h2", { id: "drawn-title" }, t(first ? "loads.drawn_first" : "loads.drawn", { at: full(picked.as_of) })), el("span", { class: "grow" }),
       el("div", { class: "seg" }, zoom("zoom_in", "plus", () => graph.zoom(1.3)), zoom("zoom_out", "minus", () => graph.zoom(1 / 1.3)), el("button", { onclick: () => graph.fit() }, t("explore.fit")))),
     el("div", { class: "split" }, canvas, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
-  return { box, draw: () => drawLoad(c, picked, loads[loads.length - 1] === picked, kinds, panel) };
+  return { box, draw: () => drawLoad(c, picked, kinds, panel) };
+}
+
+/** What makes counts unsure: versions that prune deleted, or more of them than are read. */
+function unsure(loads) {
+  const pruned = loads.filter((l) => l.pruned).map((l) => full(l.as_of)), most = [...new Set(loads.flatMap((l) => l.incomplete))];
+  return [pruned.length ? t("loads.pruned", { at: pruned.join(", ") }) : "", most.length ? t("loads.incomplete", { labels: most.join(", ") }) : ""];
 }
 
 /** Each failed run with the column it stands before: that of the next load that went through. */
@@ -64,7 +71,8 @@ function bars(c, loads, rows, kinds, picked, failures, sample, toFailure) {
   const whole = loads.filter((l) => l.before !== null), most = Math.max(1, ...(whole.length ? whole : loads).flatMap((l) => rows.map((r) => sum(l.labels[r.label]))));
   const told = (l) => {
     const what = rows.filter((r) => sum(l.labels[r.label])).map((r) => `${r.label}: ${say(l.labels[r.label])}`), not = l.not_compared.length ? `${t("loads.not_compared_help", { role: c.who, labels: l.not_compared.join(", ") })}.` : "";
-    return `${t("loads.column", { at: full(l.as_of), what: what.length ? `${what.join("; ")}.` : `${t("loads.column_none", { role: c.who })}.` })} ${not}`.trim();
+    const about = unsure([l]).filter(Boolean).join(" ");
+    return `${t("loads.column", { at: full(l.as_of), what: what.length ? `${what.join("; ")}.` : `${t("loads.column_none", { role: c.who })}.` })} ${not} ${about}`.trim();
   };
   const line = el("div", { class: "muted say" }), tell = (text) => { line.textContent = text; }, rest = () => tell(told(picked));
   const act = (f) => ({ onclick: f, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } } });
@@ -113,13 +121,13 @@ function asTable(loads, rows) {
 }
 
 // ------------------------------------------------------------- one load on the graph
-async function drawLoad(c, load, latest, kinds, panel) {
+async function drawLoad(c, load, kinds, panel) {
   graph ||= new Graph(canvas, { inPage: true, onPick: (x) => graph.card?.(x.id), onOpen() {}, onClear: () => graph.card?.(null) });  // needs its place on the page
   window.loadMap = graph;  // for tests and the curious
   graph.card = null;
   let g, d;
   try {
-    [g, d] = await Promise.all([api.graph(c.role, latest ? null : load.as_of), load.before === null ? null : api.changes(c.role, load.before, load.as_of)]);
+    [g, d] = await Promise.all([api.graph(c.role, load.as_of), load.before === null ? null : api.changes(c.role, load.before, load.as_of)]);
   } catch (e) { if (c.current()) { canvas.classList.add("busy"); panel.replaceChildren(fail(e)); } return; }
   if (!c.current()) return;
   canvas.classList.remove("busy");
@@ -135,7 +143,7 @@ async function drawLoad(c, load, latest, kinds, panel) {
   graph.card = (id) => {
     if (!nodes.has(id)) id = null;
     graph.select(id);
-    panel.replaceChildren(...(id ? card(c, nodes.get(id), byId.get(id), kinds, load, latest) : listed()));
+    panel.replaceChildren(...(id ? card(c, nodes.get(id), byId.get(id), kinds, load) : listed()));
   };
   const listed = () => {
     const total = Object.fromEntries(KINDS.map((k) => [k, Object.values(d.labels).reduce((s, l) => s + l[k], 0)]));
@@ -153,12 +161,12 @@ async function drawLoad(c, load, latest, kinds, panel) {
 const mark = (change) => el("b", { class: `mark ${change}`, title: t(`explore.${change}`) }, SIGN[change]);
 
 /** A node of the drawing: its properties, old and new where the load changed them. */
-function card(c, v, x, kinds, load, latest) {
+function card(c, v, x, kinds, load) {
   const line = (k, value) => el("div", { class: "line" }, el("span", {}, k), el("b", {}, value)), fields = x?.fields || {};
   return [el("button", { class: "close", "aria-label": t("loads.back"), title: t("loads.back"), onclick: () => graph.card(null) }, icon("close")), el("h2", {}, shapeIcon(kinds.indexOf(v.label)), v.text), muted(t("node.key", { label: v.label, key: v.key })),
     x ? tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, KIND[x.change]) : muted(t("loads.quiet")), x?.change === "added" && load.before !== null ? muted(t("node.entered")) : "",
     Object.keys(fields).length ? el("table", { class: "oldnew" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", { scope: "col" }, t("loads.old")), el("th", { scope: "col" }, t("loads.new")))),
       el("tbody", {}, Object.entries(fields).map(([k, [a, b]]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, el("s", {}, show(a))), el("td", {}, "→ ", el("b", {}, show(b))))))) : "",
     el("h3", {}, t("node.properties")), ...Object.entries(v.properties || {}).map(([k, value]) => line(k, show(value))),
-    x?.change === "removed" ? "" : el("button", { onclick: () => c.go({ view: "explore", at: latest ? null : load.as_of, from: null, node: idOf(v.label, v.key) }) }, t("loads.open"))];
+    x?.change === "removed" ? "" : el("button", { onclick: () => c.go({ view: "explore", at: load.as_of, from: null, node: idOf(v.label, v.key) }) }, t("loads.open"))];
 }

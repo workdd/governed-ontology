@@ -48,8 +48,9 @@ function ruleText(rule, role) {
   if (!rule.column) return t("access.rule_parent", { edge: rule.from_edge });
   const values = role?.values[role.at];
   const own = !role || !rule.role ? t("access.rule_any", { column: rule.column })
-    : values?.length ? t("access.rule", { column: rule.column, values: values.length > 3 ? `${values.slice(0, 3).join(", ")}…` : values.join(", ") }) : t("access.rule_none", { column: rule.column });
-  return rule.from_edge ? t("access.rule_from", { edge: rule.from_edge, rule: own }) : own;
+    : values?.length ? t("access.rule", { column: rule.column, values: values.slice(0, 3).map((v) => v || '""').join(", ") + (values.length > 3 ? "…" : "") }) : t("access.rule_none", { column: rule.column });
+  const open = rule.if_missing === "readers" && !rule.from_edge ? ` ${t("access.rule_or_none")}` : "";
+  return rule.from_edge ? t("access.rule_from", { edge: rule.from_edge, rule: own }) : own + open;
 }
 
 /** The picture for this view: {box, draw}; draw runs once the box is on the page. */
@@ -157,8 +158,8 @@ export function accessGraph(c, o, a) {
     panel.replaceChildren(mine.focus ? closer(() => { mine.focus = null; dress(); }) : "", el("h2", {}, t(c.state.at ? "access.title_at" : "access.title_now", { role, at: full(c.state.at) })),
       muted(r.in.length ? t("access.in", { roles: r.in.join(", ") }) : t("access.in_none")), past(),
       mine.focus && r.can_view_as && role !== c.role ? el("button", { onclick: () => c.go({ role: role === (c.session.start_as || "") ? null : role, known: null, node: null }) }, t("access.open", { role })) : "",
-      may.length ? el("div", {}, may.map(line)) : el("p", {}, t("access.nothing", { role })),
-      not.length ? el("div", {}, not.map((l) => el("div", { class: "line off" }, el("span", {}, shape(l.label, false), l.label), el("span", { class: "muted" }, icon("lock"), t("access.no_grant"))))) : "", ...notes);
+      r.unknown_then ? el("p", {}, t("access.unknown_then", { role })) : may.length ? el("div", {}, may.map(line)) : el("p", {}, t("access.nothing", { role })),
+      not.length && !r.unknown_then ? el("div", {}, not.map((l) => el("div", { class: "line off" }, el("span", {}, shape(l.label, false), l.label), el("span", { class: "muted" }, icon("lock"), t("access.no_grant"))))) : "", ...notes);
   }
   const closer = (act) => el("button", { class: "close", "aria-label": t("access.close"), title: t("access.close"), onclick: act }, icon("close"));
 
@@ -168,7 +169,8 @@ export function accessGraph(c, o, a) {
     const rows = el("div", { class: "big", id: "grant-rows" }, "…"), check = el("div", { id: "grant-check", role: "status" }, el("span", { class: "muted loading" }, t("access.checking"))), rule = l.rule;
     panel.replaceChildren(closer(() => { mine.picked = null; dress(); }), el("h2", {}, shape(g.label), `${g.role} → ${g.label}`),
       el("p", {}, g.stray ? t("access.stray", { role: g.role, label: g.label }) : `${t("access.grant", { role: g.role, label: g.label })}. ${who !== g.role ? t("access.through", { who, role: g.role }) : ""}`),
-      el("div", { class: "why" }, !rule ? t("access.rule_help_all") : [rule.from_edge ? `${t("access.rule_help_from", { edge: rule.from_edge })} ` : "", rule.role ? t("access.rule_help", { template: rule.role, column: rule.column }) : "", el("div", {}, el("b", {}, said(g.label, who)))]),
+      el("div", { class: "why" }, !rule ? t("access.rule_help_all") : [rule.from_edge ? `${t("access.rule_help_from", { edge: rule.from_edge })} ` : "", rule.role ? t("access.rule_help", { template: rule.role, column: rule.column }) : "", el("div", {}, el("b", {}, said(g.label, who))),
+        t(rule.if_missing === "readers" ? "access.missing_readers" : "access.missing_deny", { what: rule.from_edge ? t("access.missing_parent", { edge: rule.from_edge }) : t("access.missing_value", { column: rule.column }) })]),
       past(), el("h3", {}, t("access.visible", { role: who })), rows, el("h3", {}, t("access.check")), check);
     const still = () => c.current() && same(mine.picked, g) && panel.contains(check);
     if (!roleOf.get(who).can_view_as) {
@@ -181,7 +183,7 @@ export function accessGraph(c, o, a) {
       if (!still()) return;
       const cell = m.rows.find((r) => r.role === who)?.cells[g.label];
       rows.replaceChildren(typeof cell === "number" ? count(cell) : cell === null ? t("access.no_grant") : "–");
-      const probes = m.audit?.[who] || {}, [found, kind] = verdict(l.kind === "edge" ? probes.any_edge : probes[`label:${g.label}`], g);
+      const probes = m.audit?.[who] || {}, [found, kind] = verdict(l.kind === "edge" ? probes.any_edge : probes[`label:${g.label}`], g, m.unchecked?.[who]?.[l.kind === "edge" ? "any_edge" : `label:${g.label}`]);
       check.replaceChildren(found, l.kind === "edge" && kind ? muted(t("access.links_together")) : "", m.audit_error ? muted(m.audit_error) : "");
       if (kind) cy.getElementById(`may:${g.role}|${g.label}`).addClass(kind);
     }).catch((e) => { if (still()) { check.replaceChildren(fail(e)); if (rows.textContent === "…") rows.replaceChildren("–"); } });
@@ -220,8 +222,9 @@ export function accessGraph(c, o, a) {
 }
 
 /** What the check of a role's label says, as [a tag with an icon, the class of its line]. */
-function verdict(found, g) {
+function verdict(found, g, unsure = 0) {
   const say = (kind, ic, text) => el("span", { class: `tag big-tag ${kind}` }, icon(ic), " ", text), n = /\d+/.exec(found || "")?.[0];
+  if (found === "ok" && unsure) return [say("warn", "warn", t("access.unsure", { n: unsure })), null];
   if (found === "ok") return [say("ok", "check", t("access.matches")), "ok"];
   if (found?.startsWith("leak")) return [say("bad", "close", t("access.leaks", { n })), "leak"];
   if (found?.startsWith("over")) return [say("warn", "warn", t("access.misses", { n })), "over"];

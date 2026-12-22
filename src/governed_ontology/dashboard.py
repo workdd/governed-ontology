@@ -331,11 +331,14 @@ class Data:
                          for l in spec.labels.values()}
                 rows.append({"role": r, "can_view_as": switch, "cells": cells})
             leaks: dict[str, Any] = {}
+            unchecked: dict[str, dict[str, int]] = {}  # rows a probe returned and the audit could not judge
             audit_error = None
             if with_audit:
                 try:
                     for res in backend.for_connection(conn, self.graph).audit(spec, [r for r in roles if r in mine], at):
                         cell = leaks.setdefault(res.role, {})
+                        if res.unverifiable:
+                            unchecked.setdefault(res.role, {})[res.probe] = res.unverifiable
                         cell[res.probe] = ("denied" if res.denied else
                                            f"leak {len(res.leaked)}" if res.leaked else
                                            f"over-blocked {len(res.missing)}" if res.missing else "ok")
@@ -346,7 +349,7 @@ class Data:
                       "kinds": {l.name: ("edge" if l.is_edge else "vertex") for l in spec.labels.values()},
                       "readers": {l.name: l.readers for l in spec.labels.values()},
                       "as_of": at.isoformat() if at else "now", "rows": rows,
-                      "audit": leaks if with_audit else None, "audit_error": audit_error})
+                      "audit": leaks if with_audit else None, "unchecked": unchecked, "audit_error": audit_error})
 
     def access(self, role: str | None = None, as_of: str | None = None, offered: list[str] | None = None) -> dict[str, Any]:
         """Roles, memberships and grants to draw, at the instant: what allowed it then and allows it now.
@@ -597,13 +600,19 @@ class Data:
                     if before is None:  # the first load added everything it brought
                         hidden = changes._unreadable(b, self.graph, _at(e["as_of"]))
                         with explore.reading(b, Spec(graph=self.graph, version=0, schema=""), None, _iso(_at(e["as_of"]))) as r:
-                            counts = {n: r.count(n) for n, _ in names if n not in hidden}
+                            counts = {}
+                            for n in (n for n, _ in names if n not in hidden):
+                                left = max(1, int((seconds - time.monotonic() + started) * 1000))  # reading() gives each 15 s
+                                r.conn.execute(f"SET LOCAL statement_timeout = '{left}ms'")
+                                counts[n] = r.count(n)
+                        pruned = instants.thinned(conn, self.graph, _at(e["as_of"])) is not None
+                        one |= {"pruned": pruned, "incomplete": []}
                         one |= {"labels": {n: {"kind": "edge" if edge else "vertex", "added": counts[n], "removed": 0,
                                                "changed": 0} for n, edge in names if counts.get(n)},
                                 "not_compared": sorted(n for n, _ in names if n in hidden)}
                     else:
                         found = changes.compare(conn, self.graph, _at(before["as_of"]), _at(e["as_of"]), [n for n, _ in names], 1)
-                        one |= {k: found[k] for k in ("labels", "not_compared")}
+                        one |= {k: found[k] for k in ("labels", "not_compared", "incomplete")} | {"pruned": "warnings" in found}
                     out.append(one)
         except (backend.BackendError, instants.InstantError):
             pass  # too slow or not readable: the loads that are ready

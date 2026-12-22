@@ -12,7 +12,7 @@ from test_app import chromium, opened, running, settled, store  # noqa: F401  (f
 from test_mcp import served as age_served  # noqa: F401  (fixture of store)
 from test_postgres_store import served as plain_served  # noqa: F401  (fixture of store)
 
-from governed_ontology import backend, db, governance, loader, runs
+from governed_ontology import backend, db, governance, loader, prune, runs
 from governed_ontology.access_map import _values
 from governed_ontology.dashboard import DashboardError, Data, export, serve
 from governed_ontology.sqltext import qi
@@ -26,6 +26,8 @@ def test_the_values_of_a_row_rule_come_from_the_roles_held():
     held = {"sales", "region_north", "region_south", "my_region_x"}
     assert _values("region_{value}", held) == ["north", "south"]
     assert _values("{value}_desk", {"a.desk", "north_desk"}) == ["north"]
+    assert _values("team_{value}_{value}", {"team_north_west_north_west", "team_a_b"}) == ["north_west"]
+    assert _values("region_{value}", {"region_"}) == [""]  # an empty value is a value
     assert _values("everyone", held) == [] and _values(None, held) == []
 
 
@@ -80,7 +82,53 @@ def test_the_lines_lead_where_the_database_lets_the_role_go(store):  # noqa: F81
     assert north["in"] == ["sales"] and north["values"]["Customers"] == ["north"]
     assert not [g for g in a["grants"] if g["role"] == "sales_north"]  # it reads through sales, and holds no grant itself
     rule = next(l["rule"] for l in a["labels"] if l["label"] == "Customers")
-    assert rule == {"from_edge": None, "column": "region", "role": "region_{value}"}
+    assert rule == {"from_edge": None, "column": "region", "role": "region_{value}", "if_missing": "deny"}
+
+
+def test_a_reader_whose_select_was_taken_away_has_no_line(store):  # noqa: F811
+    with db.connect(store["admin"]) as conn:  # the applied version still names finance
+        conn.execute('REVOKE SELECT ON shopgraph."Payments" FROM finance')
+    a = Data(store["admin"], "shopgraph").access("finance")
+    assert "Payments" not in reach(a, "finance") and reach(a, "finance") == readable(store["admin"], "finance")
+
+
+def test_a_person_of_a_team_does_not_ask_the_past_of_others(store):  # noqa: F811
+    """An approver who also reads may read the spec, and the shared login may act as everyone; the person may not."""
+    with db.connect(store["admin"]) as conn:
+        conn.execute("DROP ROLE IF EXISTS lead_reviewer")
+        conn.execute("CREATE ROLE lead_reviewer IN ROLE reviewer, sales")
+    shared = Data(store["admin"], "shopgraph")
+    person = Data(store["admin"], "shopgraph", person="lead_reviewer")
+    for d, unknown in ((shared, False), (person, True)):
+        a = d.access(None, T1)
+        assert a["spec_known"]
+        support = next(r for r in a["roles"] if r["role"] == "support")
+        assert support["unknown_then"] is unknown and bool(reach(a, "support")) is not unknown
+
+
+def test_rows_the_audit_cannot_judge_are_counted_apart(store, monkeypatch):  # noqa: F811
+    from governed_ontology.audit import ProbeResult
+    d = Data(store["admin"], "shopgraph")
+    assert d.matrix(["sales_north"], None, True)["unchecked"] == {}
+    real = backend.for_connection
+
+    def unsure(conn, graph):
+        b = real(conn, graph)
+        monkeypatch.setattr(type(b), "audit", lambda self, spec, roles, at=None: [
+            ProbeResult("sales_north", "label:Customers", unverifiable=2)])
+        return b
+    monkeypatch.setattr(backend, "for_connection", unsure)
+    m = d.matrix(["sales_north"], None, True)
+    assert m["unchecked"] == {"sales_north": {"label:Customers": 2}} and m["audit"]["sales_north"]["label:Customers"] == "ok"
+
+
+def test_counts_over_pruned_versions_say_so(store):  # noqa: F811
+    d = Data(store["admin"], "shopgraph")
+    assert not any(l["pruned"] or l["incomplete"] for l in d.load_changes("sales_north")["loads"])
+    with db.connect(store["admin"]) as conn:
+        prune.prune(conn, "shopgraph", datetime(2026, 2, 1, tzinfo=UTC), apply=True,
+                    dialect=backend.for_connection(conn, "shopgraph").dialect)
+    assert d.load_changes("sales_north")["loads"][-1]["pruned"]
 
 
 def test_a_login_no_rule_applies_to_is_not_drawn_as_a_reader(store):  # noqa: F811

@@ -74,7 +74,7 @@ async function render() {
   };
   if (screen.timeline) timeline.draw(ctx);
   await screen.show(ctx);
-  document.body.dataset.ready = String(mine);  // tests wait until this is what was asked for
+  if (current()) document.body.dataset.ready = String(mine);  // tests wait until this is what was asked for
 }
 
 async function load(role) {

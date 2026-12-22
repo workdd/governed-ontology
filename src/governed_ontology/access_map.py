@@ -1,7 +1,8 @@
 """Who reads what, as a drawing: roles, which role is in which, and the labels each one reads.
 
 At a past instant a role needs the access of then and of now, as the policies ask (``access_history``), so a
-grant is drawn only when both allow it. Role membership is today's in both.
+grant is drawn only when both allow it. Role membership is today's in both. A reader the spec names but whose SELECT
+was taken away in the database has no line: the database would refuse it.
 
 What a grant lets through is not worked out here: the page counts rows as the role itself.
 """
@@ -31,7 +32,8 @@ def _rule(spec: Spec, l: Label) -> dict[str, Any] | None:
     """A label's row rule, with the column that decides: its own, or that of the parent a row_acl.from leads to."""
     if l.row_acl is None:
         return None
-    open_end = {"from_edge": l.row_acl.from_edge, "column": None, "role": None}
+    # if_missing: who sees a row without a value, or without a parent when the rule follows an edge
+    open_end = {"from_edge": l.row_acl.from_edge, "column": None, "role": None, "if_missing": l.row_acl.if_missing}
     at, seen = l, {l.name}
     while at.row_acl is not None and at.row_acl.from_edge:
         edge = spec.labels.get(at.row_acl.from_edge)
@@ -42,19 +44,22 @@ def _rule(spec: Spec, l: Label) -> dict[str, Any] | None:
         at = up
     if at.row_acl is None:  # the parent has no rule of its own
         return open_end
-    return {"from_edge": l.row_acl.from_edge, "column": at.row_acl.column, "role": at.row_acl.role}
+    return open_end | {"column": at.row_acl.column, "role": at.row_acl.role}
 
 
 def _values(template: str | None, member_of: set[str]) -> list[str]:
     """The values of the rule's column whose rows a role with these memberships may see."""
     if not template or "{value}" not in template:
         return []
-    pattern = re.compile("(.+)".join(re.escape(p) for p in template.split("{value}")))
+    first, *more = (re.escape(p) for p in template.split("{value}"))
+    pattern = re.compile(f"{first}(.*)" + "\\1".join(more), re.S)  # as format() fills it: the same value everywhere
     return sorted(m.group(1) for r in member_of if (m := pattern.fullmatch(r)))[:MAX_VALUES]
 
 
 def _blocked(b: Any, graph: str, names: list[str], at: datetime | None) -> dict[str, set[str] | None]:
-    """Labels each role could not read at the instant; None for a role this login may not ask about."""
+    """Labels each role could not read at the instant; None for a role this login may not ask about.
+
+    current_user is the person in a team (teams.Team), whose shared login could ask about everyone."""
     none: dict[str, set[str] | None] = {n: set() for n in names}
     if at is None:
         return none
@@ -66,8 +71,9 @@ def _blocked(b: Any, graph: str, names: list[str], at: datetime | None) -> dict[
         return none
     out: dict[str, set[str] | None] = {}
     with b._reading(None, at.isoformat(), None):
-        for n, may in conn.execute("SELECT rolname::text, pg_has_role(session_user, oid, 'USAGE') OR pg_has_role(session_user, "
-                                   "oid, 'SET') FROM pg_roles WHERE rolname = ANY(%s)", (names,)).fetchall():
+        for n, may in conn.execute("SELECT rolname::text, (pg_has_role(session_user, oid, 'USAGE') OR pg_has_role(session_user, "
+                                   "oid, 'SET')) AND (pg_has_role(current_user, oid, 'USAGE') OR pg_has_role(current_user, "
+                                   "oid, 'SET')) FROM pg_roles WHERE rolname = ANY(%s)", (names,)).fetchall():
             out[n] = {l for l, in conn.execute("SELECT relname::text FROM pg_class WHERE oid = "
                                                "ANY(governed_ontology.blocked_then(%s, %s::name))", (graph, n))} if may else None
     return out
@@ -88,17 +94,15 @@ def build(b: Any, spec: Spec, offered: list[str], viewer: str | None, at: dateti
     holds = _pairs(conn, names, "USAGE", names)
     blocked = _blocked(b, spec.graph, names, at)
 
-    if known:
-        def today(n: str, l: Label) -> bool:
-            return n in l.readers or any((n, r) in holds for r in l.readers)
-    else:
-        granted = set(conn.execute(
-            "SELECT r.rolname::text, l.name FROM pg_roles r, unnest(%s::text[]) l(name) WHERE r.rolname = ANY(%s) "
-            "AND has_table_privilege(r.oid, to_regclass(format('%%I.%%I', %s::text, l.name)), 'SELECT')",
-            ([l.name for l in labels], names, spec.graph)).fetchall()) if explore.is_table_store(b) else set()
+    tables = explore.is_table_store(b)
+    granted = set(conn.execute(
+        "SELECT r.rolname::text, c.relname::text FROM pg_roles r, pg_class c JOIN pg_namespace s ON s.oid = c.relnamespace "
+        "WHERE r.rolname = ANY(%s) AND s.nspname = %s AND c.relname = ANY(%s) AND has_table_privilege(r.oid, c.oid, 'SELECT')",
+        (names, spec.graph, [l.name for l in labels])).fetchall()) if tables else set()
 
-        def today(n: str, l: Label) -> bool:
-            return (n, l.name) in granted
+    def today(n: str, l: Label) -> bool:
+        named = n in l.readers or any((n, r) in holds for r in l.readers)
+        return (named or not known) and ((n, l.name) in granted if tables else known)
 
     reads = {(n, l.name) for n in names if blocked.get(n) is not None for l in labels
              if today(n, l) and l.name not in blocked[n]}
@@ -112,6 +116,7 @@ def build(b: Any, spec: Spec, offered: list[str], viewer: str | None, at: dateti
     for n in kept:
         roles.append({
             "role": n, "can_view_as": n in offered or n == viewer, "reader": n in readers,
+            "unknown_then": blocked.get(n) is None,  # this login may not ask what the role could read at the instant
             # only the nearest: sales_lead is in sales through sales_desk when both are drawn
             "in": [p for p in inside[n] if not any(p in inside[q] for q in inside[n])],
             "values": {name: _values(r["role"], {n} | {b_ for a, b_ in member if a == n}) for name, r in rules.items() if r}})

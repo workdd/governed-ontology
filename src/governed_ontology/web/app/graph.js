@@ -50,7 +50,11 @@ export function overlay(g, d) {
     if (!have.has(id)) { vertices.push({ label: c.label, key: c.key, text: textOf(c), properties: c.properties || {} }); have.add(id); }
     marks.set(id, c.change);
   }
+  const need = ([label, key]) => {  // a sample may leave out the end of a changed link, and a link needs both to be drawn
+    if (!have.has(idOf(label, key))) { vertices.push({ label, key, text: key, properties: {} }); have.add(idOf(label, key)); }
+  };
   for (const c of d.changes.filter((x) => x.kind === "edge")) {
+    for (const end of [c.from, c.to, c.was_from, c.was_to]) if (end) need(end);
     edges.push({ label: c.label, from: c.from, to: c.to });
     marks.set(`${c.label}|${idOf(...c.from)}|${idOf(...c.to)}`, c.change);
     if (c.was_from) {

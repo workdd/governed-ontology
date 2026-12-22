@@ -80,7 +80,9 @@ let asked = [];
 export const access = screen(true, async (c) => {
   const box = el("div", {}), input = el("input", { id: "mroles", size: 34, placeholder: t("access.roles_hint"), value: asked.join(", "), readonly: STATIC });
   const wanted = () => input.value.split(/[\s,]+/).filter(Boolean);
-  const [o, a] = await Promise.all([c.overview(), api.access(c.role, c.state.at)]), picture = accessGraph(c, o, a);
+  const [o, a] = await Promise.all([c.overview(), api.access(c.role, c.state.at)]);
+  if (!c.current()) return null;  // accessGraph keeps what was picked for the role shown now
+  const picture = accessGraph(c, o, a);
   const load = async (audit) => {
     if (audit) box.replaceChildren(el("div", { class: "muted loading" }, t("access.running")));
     try {
@@ -109,8 +111,8 @@ function matrix(c, m) {
       : [el("td", { colspan: m.labels.length, class: "muted" }, t("access.no_switch"))];
     const tr = el("tr", { class: r.role === c.role ? "on" : null }, el("td", {}, name), cells);
     if (m.audit) {
-      const a = Object.entries(m.audit[r.role] || {}), bad = a.filter(([, v]) => v.startsWith("leak")), over = a.filter(([, v]) => v.startsWith("over"));
-      tr.firstChild.after(el("td", {}, bad.length ? bad.map(([k, v]) => tag(`${k}: ${v}, ${t("access.leak")}`, "bad")) : over.length ? over.map(([k, v]) => tag(`${k}: ${v}, ${t("access.over")}`, "warn")) : tag(t("access.ok"), "ok")));
+      const a = Object.entries(m.audit[r.role] || {}), bad = a.filter(([, v]) => v.startsWith("leak")), over = a.filter(([, v]) => v.startsWith("over")), unsure = Math.max(0, ...Object.values(m.unchecked?.[r.role] || {}));
+      tr.firstChild.after(el("td", {}, bad.length ? bad.map(([k, v]) => tag(`${k}: ${v}, ${t("access.leak")}`, "bad")) : over.length ? over.map(([k, v]) => tag(`${k}: ${v}, ${t("access.over")}`, "warn")) : tag(t("access.ok"), "ok"), unsure ? muted(t("access.unsure", { n: unsure })) : ""));
     }
     return tr;
   });
