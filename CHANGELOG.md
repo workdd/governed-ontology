@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.19.0 (2026-12-22)
 
 - **Breaking: the `claude` CLI is no longer run** (#220). `--llm-backend claude-code` and `GOVERNED_ONTOLOGY_LLM_BACKEND=claude-code` stop with a message. Use one of these instead:
   - any OpenAI-compatible endpoint, with `ONTOLOGY_LLM_ENDPOINT` and `ONTOLOGY_LLM_MODEL`, or `ANTHROPIC_API_KEY`;
@@ -11,7 +11,7 @@
 - **No API key needed** (#216): `quickstart` works without a model. An agent connected over MCP can propose the descriptions (`propose_descriptions`), any OpenAI-compatible endpoint can write them, and `ontology show` prints a stored version as YAML.
 - **[Demo site](https://workdd.github.io/governed-ontology/)** (#215): a landing page, and a market with twelve monthly loads to explore, with a tour.
 - **Fixes in the dashboard** (#214): a login that no row policy applies to saw old versions counted as current rows; Query and Compare did not work on plain PostgreSQL; the load history showed what a load wrote to labels the role cannot read.
-- `governed-ontology install`, once per database, renews the functions behind `propose_descriptions`.
+- **After upgrading**, run `governed-ontology ontology install` once per database. It adds the function behind `propose_descriptions` and, coming from 0.18.0 or earlier, completes the security fix of 0.18.1. Specs, graphs and token files need no change.
 
 ## 0.18.1 (2026-12-22)
 
@@ -22,7 +22,7 @@
 - **What changed**: a caller's query now runs where PostgreSQL itself refuses to change role until the query ends. The database functions that answer for a role given by name now check the role the caller acts as, not the server's login.
 - **How to upgrade**:
   1. Install 0.18.1 (or its image) and restart the server.
-  2. Run `governed-ontology install` once per database, as the login that installed it, to renew the functions.
+  2. Run `governed-ontology ontology install` once per database, as the login that installed it, to renew the functions.
   3. If you revoked `TEMPORARY` on the database from `PUBLIC`, grant it to each role in the token file. The server checks this when it starts and prints the `GRANT` to run.
   4. If the server connects to a read-only replica, give it the primary's address: it refuses a replica now.
 

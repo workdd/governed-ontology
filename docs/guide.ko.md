@@ -214,7 +214,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: load
-              image: ghcr.io/workdd/governed-ontology:0.18.1
+              image: ghcr.io/workdd/governed-ontology:0.19.0
               args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
               envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
 ```
