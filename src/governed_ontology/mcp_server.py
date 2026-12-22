@@ -223,6 +223,20 @@ class Tools:
             except instants.InstantError as e:
                 raise ToolError(str(e)) from e
 
+    def changes(self, from_instant: str, to_instant: str | None = None, label: str | None = None, limit: int = 200,
+                role: str | None = None) -> dict[str, Any]:
+        """Vertices and edges added, removed and changed between two instants, as the current role sees them."""
+        from . import changes
+        with self._connect(role) as conn:
+            try:
+                bounds = [instants.at(conn, self.graph, v) for v in (from_instant, to_instant)]
+                return _json(changes.compare(conn, self.graph, *bounds, labels=[label] if label else None,
+                                             limit=max(1, min(int(limit), MAX_ROWS))))
+            except backend.PermissionDenied as e:
+                raise ToolError(f"permission denied: {e}") from e
+            except (instants.InstantError, backend.BackendError) as e:
+                raise ToolError(str(e)) from e
+
     def _postgres(self, conn: psycopg.Connection) -> backend.PostgresBackend:
         b = backend.for_connection(conn, self.graph)
         if not isinstance(b, backend.PostgresBackend):
@@ -610,6 +624,19 @@ def build(dsn: str, graph: str, allow_propose: bool = False, tokens: TokenFile |
             deleted versions: rows are missing there. The graph changes only at loads.
             """
             return t.timeline(since, until, limit)
+
+        @tool()
+        def changes(from_instant: str, to_instant: str | None = None, label: str | None = None,
+                    limit: int = 200) -> dict[str, Any]:
+            """What changed in the graph between two instants: vertices and edges added, removed and changed.
+
+            Each instant is an ISO date or timestamp, or a tag from timeline; to_instant defaults to now.
+            labels has the counts per label and changes at most limit of the changes, with the old and new
+            value of each changed property. Both sides are what you may see: a row that came into your reach
+            is added. not_compared names labels you could not read at one of the two. For changes to the
+            ontology itself, use diff.
+            """
+            return t.changes(from_instant, to_instant, label, limit)
 
     @tool()
     def versions() -> list[dict[str, Any]]:

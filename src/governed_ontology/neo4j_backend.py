@@ -967,6 +967,24 @@ class Neo4jBackend:
                         cp.write_row([r[0], json.dumps(_decode(r[1]), ensure_ascii=False), *r[2:]])
             yield self.conn
 
+    def changed_rows(self, graph: str, label: str, edge: bool, t: datetime, other: datetime) -> list[tuple]:
+        """(key, properties, [start label, key], [end label, key]) of versions the role sees at t that are not valid at other."""
+        from .changes import MAX_ROWS
+        o = f"datetime({_lit(other.isoformat())})"
+        stays = f"(datetime(x._valid_from) <= {o} AND (x._valid_to IS NULL OR datetime(x._valid_to) > {o}))"
+        pattern = f"(a)-[x:{bq(label)}]->(z)" if edge else f"(x:{bq(label)})"
+        ends = "[head(labels(a)), a._key] AS a, [head(labels(z)), z._key] AS z" if edge else "null AS a, null AS z"
+        rows = self._records(f"MATCH {pattern} WHERE NOT {stays} RETURN x._key AS k, properties(x) AS p, {ends} "
+                             f"LIMIT {MAX_ROWS + 1}",
+                             None, role=None, as_of=t.isoformat(), graph=graph)
+        return [(k, _decode(p), s, e) for k, p, s, e in rows]
+
+    def unreadable_then(self, graph: str, t: datetime) -> set[str]:
+        """Labels the session role reads today and could not read at t."""
+        acting = self._acting(None)
+        then = self._readers_then(self._marker(graph), t, None) if acting is not None else None
+        return {l for l, readers in (then or {}).items() if not access_history.could_read(self.conn, acting, readers)}
+
     def readable_labels(self, graph: str) -> list[tuple[str, bool]]:
         acting = self._acting(None)
         with self._session() as s:

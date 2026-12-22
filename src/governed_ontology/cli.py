@@ -1096,6 +1096,33 @@ def timeline(dsn: str, graph: str, since: str | None, until: str | None, limit: 
 
 
 @main.command()
+@DSN
+@click.option("--graph", required=True)
+@click.option("--from", "start", required=True, help="The first instant (ISO 8601, or a tag).")
+@click.option("--to", "end", help="The second one. Default: now.")
+@click.option("--label", "labels", multiple=True, help="Only this label. Repeatable.")
+@click.option("--limit", type=click.IntRange(1, 1_000_000), default=100, show_default=True,
+              help="Changes to list; all are counted.")
+@click.option("--json", "as_json", is_flag=True)
+def changes(dsn: str, graph: str, start: str, end: str | None, labels: tuple[str, ...], limit: int,
+            as_json: bool) -> None:
+    """What changed between two instants: vertices and edges added, removed and changed.
+
+    As the DSN's role sees them, by the access of a past instant (allowed then and now). For changes to
+    the ontology, use `diff`.
+    """
+    import json
+
+    from . import changes as changes_mod
+    with db.connect(dsn) as conn:
+        try:
+            out = changes_mod.compare(conn, graph, _at(conn, graph, start), _at(conn, graph, end), list(labels) or None, limit)
+        except (instants_mod.InstantError, backend.BackendError) as e:
+            raise click.ClickException(str(e)) from e
+    click.echo(json.dumps(out, indent=2, default=str) if as_json else changes_mod.render(out))
+
+
+@main.command()
 @click.argument("name", required=False)
 @DSN
 @click.option("--graph", required=True)

@@ -702,6 +702,7 @@ The login is granted `IMPERSONATE_USER` on those users. Role membership is resol
 | `load-history` | Per graph: schedule, last success, next run, freshness and the latest runs; `--failed`, `--json`. See [Loading on a schedule](#loading-on-a-schedule) |
 | `status` | The last load, the applied version and a certified version waiting for `apply`. Exits 1 when the graph is stale: never loaded, last load older than `--max-age` (30m, 6h, 1d, 2w), or a version applied after the last load. `--json` for monitoring |
 | `timeline` | The instants that can be read again: loads, approvals and tags. `--since`, `--until`, `--json`. See [past instants](#keeping-and-reading-past-instants) |
+| `changes` | Vertices and edges added, removed and changed between two instants: `--from`, `--to` (default: now), `--label`, `--limit`, `--json` |
 | `tag` | Name an instant and keep it from `prune` (`--as-of`, `--note`); `--delete`; without a name, list the tags |
 | `prune` | Delete past versions no kept instant needs, and edges into them: `--keep-all 7d --keep-daily 90d --keep-monthly forever`, or a cutoff `--before`. Tagged instants and open versions stay. A preview, unless `--yes`. Each run is recorded in `governed_ontology.prune_log` |
 | `audit` | Run labeled, unlabeled, edge, variable-length and graph-stats probes as each role against what the approved spec allows, and list grants the spec does not. A throwaway role with no grant of its own is always probed too and must see nothing; it is created and dropped in a rolled-back transaction, and the check is skipped with a note when the login cannot create roles. A role the login cannot switch to is reported as skipped, never as denied. Rows whose ACL column is not kept as a property are reported as unverifiable. Exit code 2 on a leak or a drift |
@@ -835,6 +836,7 @@ When the source keeps changing and you do not know which day you will need later
 ```bash
 governed-ontology timeline --graph shopgraph                           # loads, approvals and tags, newest first
 governed-ontology tag january-close --graph shopgraph --as-of 2026-01-31 --note "month-end report"
+governed-ontology changes --graph shopgraph --from january-close --to 2026-04-01   # what was added, removed and changed; --to defaults to now
 governed-ontology metric METRIC --graph shopgraph --as-of january-close  # a date or a tag
 governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgraph_jan   # a separate copy, which prune does not touch
 governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # a preview; --yes deletes
@@ -843,6 +845,12 @@ governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-
 **The timeline** lists every instant to go back to: each load, each approved and applied version, and the tags people gave. It is in the CLI (`timeline`, with `--json`), the MCP tool `timeline`, REST `GET /v1/timeline` and the dashboard's Time section, where Open draws the graph of that instant as the role in View as could see it. A reader of at least one label sees the list without the names of people. To read an instant, pass its `as_of`, or a tag's name, to the MCP and REST tools and to the CLI's `--as-of`; in SQL, set `governed_ontology.as_of` to the time.
 
 **A tag names an instant and pins it.** `prune` keeps every version valid then. The login that loads and the graph's approvers make and delete tags; a tag cannot be moved, only deleted and made again. Without `--as-of` it takes the last load's instant. Nothing is copied: the tag only keeps rows from being deleted.
+
+**What changed between two instants.** `changes` lists vertices and edges added, removed and changed, with the old and new value of each property, and counts them per label. It is also the MCP tool `changes`, REST `GET /v1/changes?from=...&to=...`, and Compare in the dashboard's Time section.
+
+- Each instant is read under its own access, so the result is the role's view: a customer who moved into your region is added, and nothing says where it was before. A label you could not read at one of the two is named under `not_compared` instead of looking all new.
+- An edge is its two ends. An order that goes to another customer loses one edge and gains one. An edge that only follows a new version of its end is not a change.
+- Values between the two instants are not shown: a row that changed and changed back is not listed. `diff` compares versions of the ontology, not of the data.
 
 **The load interval is the resolution.** Between two loads, `as_of` shows what the earlier load read. A value that changed and changed back in between was never read, so it is lost. With hourly loads you can go back to any hour, not to any minute. `valid_from` on a label dates the last change before each load by the source's own column, but earlier changes in the same interval are still lost, and a deleted row ends at the load.
 
@@ -991,6 +999,8 @@ Claude Desktop (`claude_desktop_config.json`):
 | `terms` | Business terms whose labels this role can all read: name, definition, expression and labels |
 | `query` | Read-only Cypher. `columns` names the RETURN items, `as_of` takes an ISO date, `max_rows` caps the result (up to 1000). On a graph in plain PostgreSQL: `sql`, `neighbors` and `paths` instead ([without AGE](#without-age-plain-postgresql)) |
 | `versions` | Ontology versions with status, proposer, approvers and apply time |
+| `timeline` | The instants that can be read again: loads, approved and applied versions, and tags |
+| `changes` | Vertices and edges added, removed and changed between two instants, as this role sees them |
 | `spec` | A spec version as YAML, the applied one by default |
 | `diff` | Changes between two spec versions, with `[ACCESS WIDENED]` flags |
 | `propose` | Submit a spec for review. Only with `--allow-propose` |

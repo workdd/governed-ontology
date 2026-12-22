@@ -8,7 +8,7 @@ import urllib.request
 import pytest
 from test_mcp import served  # noqa: F401  (fixture)
 
-from governed_ontology.dashboard import DashboardError, Data, serve
+from governed_ontology.dashboard import DashboardError, Data, export, serve
 
 pytestmark = pytest.mark.integration
 
@@ -271,3 +271,19 @@ def test_the_timeline_opens_the_graph_of_an_instant(served, tmp_path):  # noqa: 
     assert any(e["label"] == "ORDERS_CUSTOMER" for e in g["graph"]["edges"])
     with pytest.raises(DashboardError, match="every version at once"):
         d.graph_at(None, events[-1]["as_of"])  # a superuser
+
+
+def test_the_page_compares_two_instants(served, tmp_path):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    loads = [e["as_of"] for e in d.timeline("sales_north")["events"] if e["kind"] == "load"]
+    c = d.changes(loads[-1], loads[0], "sales_north")
+    assert c["labels"] and c["viewing_as"] == "sales_north" and "Payments" not in c["labels"]
+    with pytest.raises(DashboardError, match="name of a tag"):
+        d.changes("nowhere", None, "sales_north")
+    export(served["admin"], "shopgraph", str(tmp_path))
+    # as the page asks for it: places in the list of instants, the older first
+    for role in json.loads((tmp_path / "data" / "static.json").read_text(encoding="utf-8"))["roles"] or [None]:
+        name = f"changes{'-' + role if role else ''}-{len(loads) - 1}-0.json"
+        copy = json.loads((tmp_path / "data" / name).read_text(encoding="utf-8"))
+        assert copy == json.loads(json.dumps(d.changes(loads[-1], loads[0], role), default=str))
+
