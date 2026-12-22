@@ -225,7 +225,7 @@ governed-ontology load-history                                         # 在终�
 governed-ontology load-history --graph shopgraph --failed              # 只看失败
 ```
 
-可在[在线演示](https://workdd.github.io/governed-ontology/#loads)中查看用示例数据绘制的页面。
+可在[在线演示](https://workdd.github.io/governed-ontology/demo/#loads)中查看用示例数据绘制的页面。
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-loads.png" alt="示例数据的 Loads 页面：四个图谱的状态、周期与下次运行；下方是每次运行的耗时柱状图，失败为红色，并列出错误" width="100%"></p>
 
@@ -256,12 +256,12 @@ governed-ontology snapshot --graph shopgraph --as-of 2026-01-31 --target shopgra
 governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-monthly forever   # 预览；加 --yes 才删除
 ```
 
-`timeline` 把可以回看的时间点放在一个列表中：CLI、MCP 工具 `timeline`、REST `GET /v1/timeline` 和仪表盘的 Time。在仪表盘点击 Open，会画出所选角色在该时间点能看到的图谱。查询时，把时间或标记名传给 MCP、REST 工具的 `as_of` 或 CLI 的 `--as-of`；在 SQL 中设置 `governed_ontology.as_of`。
+`timeline` 把可以回看的时间点放在一个列表中：CLI、MCP 工具 `timeline`、REST `GET /v1/timeline` 和仪表盘底部的时间线。在仪表盘移动时间线上的手柄，会画出 View as 中所选角色在该时间点能看到的图谱；按 Compare，两个时间点的差异会标在图谱上。查询时，把时间或标记名传给 MCP、REST 工具的 `as_of` 或 CLI 的 `--as-of`；在 SQL 中设置 `governed_ontology.as_of`。
 
 - **加载周期就是时间分辨率**：查询两次加载之间的时间点，得到的是前一次加载读到的内容。其间改过又改回的值不会保留。
 - **存储空间**：只写入新增和变化的行，以及变化顶点所连的边。在 480,500 个顶点和边（AGE，133 MB）的合成商店上，没有变化时增加 0 MB；订单、支付、评价各变 1% 时增加 1.7 MB（1.3%）；被 130,000 条边指向的 500 个商品全部变化时增加 48 MB（36%）。
 - **标记（tag）**：给一个时间点命名，并让 `prune` 保留它。由加载账号和该图谱的审批人创建和删除。不复制数据。
-- **比较两个时间点**：`changes` 列出两个时间点之间新增、删除和变化的顶点与边，给出每个标签的数量以及属性的旧值和新值。MCP 工具 `changes`、REST `GET /v1/changes?from=...&to=...` 和仪表盘 Time 中的 Compare 结果相同。每个时间点都按其自身的权限读取：移入你所在区域的客户显示为新增，不会透露原来的区域。在其中一个时间点无法读取的标签不参与比较，只在 `not_compared` 中列出名称。比较本体版本请用 `diff`。
+- **比较两个时间点**：`changes` 列出两个时间点之间新增、删除和变化的顶点与边，给出每个标签的数量以及属性的旧值和新值。MCP 工具 `changes`、REST `GET /v1/changes?from=...&to=...` 和仪表盘时间线上的 Compare 结果相同。每个时间点都按其自身的权限读取：移入你所在区域的客户显示为新增，不会透露原来的区域。在其中一个时间点无法读取的标签不参与比较，只在 `not_compared` 中列出名称。比较本体版本请用 `diff`。
 - **保留策略**：`--keep-all 7d` 保留最近 7 天的每次加载，`--keep-daily 90d` 在此之前每天保留最后一次，`--keep-monthly forever` 再往前每月保留最后一次。也可以用 `--before` 指定一个截止时间。标记的时间点、最后一次加载和当前行始终保留。不加 `--yes` 时只显示会保留和会受影响的加载。
 - **清理之后**：缺行的时间点在 `timeline` 中显示为 thinned，MCP 与 REST 的回答会带有 `warning`，并给出最近的完整加载；`neighbors` 和 `snapshot` 会拒绝。直接发给数据库的 SQL 没有警告。
 - **权限**：过去的行只有在当时和现在的权限都允许时才可见。标签看当时加载所用规范版本的读取角色和现在的授权；行看当时版本的权限值和该行最新版本的权限值。角色成员关系按当前值判断，因为 PostgreSQL 不保存其历史。
@@ -274,9 +274,9 @@ governed-ontology prune --graph shopgraph --keep-all 7d --keep-daily 90d --keep-
 
 ## 演示
 
-**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `demos/shop/demo.sh` 重新生成。
+**[workdd.github.io/governed-ontology](https://workdd.github.io/governed-ontology/demo/)** 在加载了四次的合成商店上，把同一条 Cypher 查询按不同角色、`as_of` 和 `known_at` 并排运行。每次推送到 main 时，CI 都会在全新的 PostgreSQL 和 AGE 上运行 `demos/shop/demo.sh` 重新生成。
 
-<p align="center"><a href="https://workdd.github.io/governed-ontology/?scenario=0#scenarios"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
+<p align="center"><a href="https://workdd.github.io/governed-ontology/demo/#compare"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-access.png" alt="sales_north、sales_south、finance、support 四栏各自看到同一商店图谱的不同部分" width="100%"></a></p>
 
 更多演示，均使用合成数据、一条 Docker 命令即可运行：普通 PostgreSQL、Neo4j Enterprise 和 Memgraph 上的商店，以及继承文档权限的分块。**[全部演示及运行方法](https://github.com/workdd/governed-ontology/tree/main/demos)**
 

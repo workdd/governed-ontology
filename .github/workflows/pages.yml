@@ -1,4 +1,4 @@
-# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard,
+# Build the shop demo on a fresh PostgreSQL with AGE and publish a static copy of its dashboard under /demo/,
 # with the README's first steps, the posts in docs/blog and the comparison pages in docs. Pull requests that touch these build the site without deploying it.
 name: demo-pages
 on:
@@ -35,7 +35,7 @@ jobs:
       - run: uv sync
       - run: sleep 3 && demos/shop/demo.sh
       - run: uv run python demos/shop/check_demo.py "$ONTOLOGY_DSN" demo-scenarios.json
-      - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site
+      - run: uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo
       - run: uv run python docs/blog/build.py site
       - uses: actions/upload-pages-artifact@v3
         with:

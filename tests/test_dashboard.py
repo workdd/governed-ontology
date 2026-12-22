@@ -1,14 +1,17 @@
 """The dashboard shows what roles see, and only to the local browser that asks for it."""
 
+import hashlib
 import json
 import threading
 import urllib.error
 import urllib.request
+from datetime import UTC, datetime
 
 import pytest
 from test_mcp import served  # noqa: F401  (fixture)
 
-from governed_ontology.dashboard import DashboardError, Data, export, serve
+from governed_ontology import db, governance, loader
+from governed_ontology.dashboard import DashboardError, Data, export, serve, web_files
 
 pytestmark = pytest.mark.integration
 
@@ -26,11 +29,83 @@ def test_overview_counts_follow_the_role_and_time(served):  # noqa: F811
         d.overview(role="x; DROP")
 
 
-def test_last_load_says_unknown_when_the_login_cannot_read_the_load_log(served):  # noqa: F811
-    o = Data(served["nina"], "shopgraph").overview()
-    assert o["last_load"] is None and "load_log" in o["last_load_error"]
-    admin = Data(served["admin"], "shopgraph").overview()
-    assert admin["last_load"] and admin["last_load_error"] is None
+def test_a_reader_learns_when_the_loads_ran_but_not_what_they_wrote(served):  # noqa: F811
+    """What a load wrote counts rows of labels the role may not read."""
+    admin = Data(served["admin"], "shopgraph")
+    assert admin.history()["loads"][0]["stats"] and admin.overview()["last_load"]["loaded_by"] == "postgres"
+    for d, role in ((admin, "sales_north"), (Data(served["nina"], "shopgraph"), None)):
+        o = d.overview(role)
+        assert o["last_load"]["as_of"].startswith("2026-02-01") and o["last_load"]["loaded_by"] is None
+        assert o["last_load_error"] is None
+        h = d.history(role)
+        assert len(h["loads"]) == 2 and all(l["stats"] is None and l["loaded_by"] is None for l in h["loads"])
+        assert set(h["series"].get("Payments", [None])) == {None}
+
+
+def test_a_login_that_bypasses_row_level_security_sees_each_row_once(served):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    by = {l["label"]: l["visible"] for l in d.overview()["labels"]}
+    assert by["Customers"] == 3 and by["Orders"] == 3  # Ada has two versions in the table
+    names = {v["text"] for v in d.graph_at(None, "2026-01-01T00:00:00+00:00")["graph"]["vertices"] if v["label"] == "Customers"}
+    assert names == {"Ada", "Brook", "Cyd"}
+    assert {v["text"] for v in d.graph_at()["graph"]["vertices"] if v["label"] == "Customers"} == {"Ada L.", "Brook", "Cyd"}
+    assert d.graph_at(None, known_at="2000-01-01")["graph"]["vertices"] == []
+    s = d.session()
+    assert s["bypasses_rls"] and s["start_as"] in set(s["roles"]) - {"graph_admin", "ontology_owner", "reviewer"}
+    nina = Data(served["nina"], "shopgraph").session()
+    assert not nina["bypasses_rls"] and nina["start_as"] is None and "finance" not in nina["roles"]
+
+
+def move_cyd(dsn):
+    """Cyd moves from north to south, so what each region's team may read of the past changes too."""
+    with db.connect(dsn) as conn:
+        conn.execute("DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'south_desk') THEN "
+                     "CREATE ROLE south_desk IN ROLE sales, region_south; END IF; END $$")
+        conn.execute("UPDATE shop.customers SET region = 'south' WHERE id = 3")
+        loader.load(conn, conn, governance.applied_spec(conn, "shopgraph"), datetime(2026, 3, 1, tzinfo=UTC))
+
+
+def test_a_node_and_its_history_stay_within_the_role(served):  # noqa: F811
+    move_cyd(served["admin"])
+    d = Data(served["admin"], "shopgraph")
+    cyd = d.node("Customers", "[3]", "south_desk")
+    assert cyd["vertex"]["properties"]["region"] == "south" and cyd["vertex"]["group"] == "south"
+    assert [(e["at"][:10], e["change"]) for e in cyd["history"]["events"]] == [("2026-03-01", "added")]
+    assert "north" not in json.dumps(cyd)  # not where the row was before it came into reach
+    gone = d.node("Customers", "[3]", "sales_north")
+    assert gone["vertex"] is None and "south" not in json.dumps(gone)
+    ada = d.node("Customers", "[1]", "sales_north")["history"]["events"]
+    assert [e["change"] for e in ada] == ["changed", "added"] and ada[0]["fields"] == {"name": ["Ada", "Ada L."]}
+    with pytest.raises(DashboardError, match="permission denied"):
+        d.node("Payments", "[1000]", "sales_north")
+    with pytest.raises(DashboardError, match="no vertex label"):
+        d.node("ORDERS_CUSTOMER", "[1]", "sales_north")
+
+
+def test_neighbours_and_search_stay_within_the_role(served):  # noqa: F811
+    d = Data(served["admin"], "shopgraph")
+    near = d.neighbours("Orders", "[101]", "sales_north")["graph"]  # Brook's order, and Brook is in the south
+    assert {v["label"] for v in near["vertices"]} == {"Orders", "Products"}
+    assert all(e["label"] != "ORDERS_CUSTOMER" for e in near["edges"])
+    with pytest.raises(DashboardError, match="no such vertex"):
+        d.neighbours("Customers", "[2]", "sales_north")
+    assert [v["text"] for v in d.search("ada", "sales_north")["found"]] == ["Ada L."]
+    assert [v["text"] for v in d.search("ada", "sales_north", "2026-01-15")["found"]] == ["Ada"]
+    assert d.search("brook", "sales_north")["found"] == [] and d.search("  ")["found"] == []
+    assert d.search("%", "sales_north")["found"] == []  # a wildcard is text here
+    assert d.search("4242", "sales_north")["found"] == [] and d.search("[1000]", "finance")["found"]
+
+
+def test_activity_counts_what_each_load_changed_for_the_role(served):  # noqa: F811
+    move_cyd(served["admin"])
+    d = Data(served["admin"], "shopgraph")
+
+    def by_month(role):
+        return {l["as_of"][5:7]: (l["added"], l["removed"], l["changed"]) for l in d.activity(role)["loads"]}
+    # the past needs the access of today too, so Cyd is not in the north's past any more: nothing left it
+    assert by_month("sales_north")["02"] == (0, 0, 1) and by_month("sales_north")["03"] == (0, 0, 0)
+    assert by_month("south_desk")["02"] == (0, 0, 0) and by_month("south_desk")["03"] == (1, 0, 0)
+    assert d.activity("reviewer") == {"loads": [], "partial": False}
 
 
 def test_matrix_and_audit(served):  # noqa: F811
@@ -102,6 +177,19 @@ def test_http_guards(running):
     status, body = call(running + "/api/query", {"X-Governed-Ontology": "1"},
                         json.dumps({"cypher": "MATCH (n) DELETE n"}).encode())
     assert status == 400 and b"only read" in body
+
+
+def test_the_app_is_served_whole_and_nothing_else_is(running):
+    for name in web_files():
+        assert call(f"{running}/{name}")[0] == 200, name
+    assert call(running + "/app/../dashboard.py", {"X-Governed-Ontology": "1"})[0] == 404
+    assert call(running + "/dashboard.py", {"X-Governed-Ontology": "1"})[0] == 404
+    assert call(running + "/app/app.js", {"Host": "evil.example"})[0] == 403
+    with urllib.request.urlopen(running + "/") as r:
+        policy = r.headers["Content-Security-Policy"]
+    assert "unsafe" not in policy and "default-src 'self'" in policy
+    vendored = web_files()["app/vendor/cytoscape.min.js"]
+    assert hashlib.sha256(vendored).hexdigest() in web_files()["app/vendor/README.txt"].decode()
 
 
 def test_an_unreachable_store_is_reported_not_dropped(running, monkeypatch):
@@ -258,7 +346,7 @@ def test_export_writes_every_answer_the_static_page_reads(served, tmp_path):  # 
 
 
 def test_the_timeline_opens_the_graph_of_an_instant(served, tmp_path):  # noqa: F811
-    from governed_ontology import db, instants
+    from governed_ontology import instants
     with db.connect(served["admin"]) as conn:
         loads = [t for t, in conn.execute("SELECT as_of FROM governed_ontology.load_log ORDER BY as_of")]
         instants.add_tag(conn, "shopgraph", "first", loads[0], "a note")
@@ -269,8 +357,6 @@ def test_the_timeline_opens_the_graph_of_an_instant(served, tmp_path):  # noqa: 
     drawn = {v["text"] for v in g["graph"]["vertices"] if v["label"] == "Customers"}
     assert drawn == {"Ada", "Cyd"} and "Payments" not in g["graph"]["labels"] and g["warning"] is None
     assert any(e["label"] == "ORDERS_CUSTOMER" for e in g["graph"]["edges"])
-    with pytest.raises(DashboardError, match="every version at once"):
-        d.graph_at(None, events[-1]["as_of"])  # a superuser
 
 
 def test_the_page_compares_two_instants(served, tmp_path):  # noqa: F811

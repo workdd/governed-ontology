@@ -1,17 +1,15 @@
-"""Render the posts in docs/blog/*.md into a static site folder, next to the exported dashboard.
+"""Build the project's site: a first page, the demo's data for Loads, the posts in docs/blog/*.md and the comparisons.
 
+    uv run governed-ontology dashboard --graph shopgraph --scenarios demo-scenarios.json --export site/demo
     uv run python docs/blog/build.py site
 
-Writes site/blog/<slug>/index.html for each post and site/blog/index.html listing them, and adds a
-Blog link to the navigation of site/index.html (the dashboard copy) when that file exists.
+Writes site/index.html from the README's one-line introduction, "Quick start" and "Pick by goal" sections, so the site
+and the README stay the same text; site/blog/<slug>/index.html for each post and site/blog/index.html listing them; and
+site/<name>.html for the comparison pages docs/comparison-*.md (no front matter).
 A post starts with front matter holding `title:` and `date:` (YYYY-MM-DD), then Markdown.
 
-The comparison pages docs/comparison-*.md (no front matter) become site/<name>.html, with a link
-to the Auto Ontology comparison in every page's header and in the dashboard's navigation.
-
-The dashboard copy opens with the README's one-line introduction, "Quick start" and "Pick by goal" sections, so the site's
-first screen and the README stay the same text. Its Loads section is drawn by the dashboard's own code from the made-up
-runs of loads_sample.py, and says so: readers, whose view the copy shows, see no load runs.
+The demo in site/demo shows the Loads screen with the made-up runs of loads_sample.py, and says so: readers, whose view
+the demo shows, see no load runs. Links to the site from before the demo had a page of its own lead to it.
 """
 
 from __future__ import annotations
@@ -28,42 +26,14 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))  # for loads_sample, also when a test loads this file by its path
 import loads_sample  # noqa: E402
 
-NAV_ANCHOR = '<a href="#query">Query</a>'
-NAV_LINK = '<a href="blog/">Blog</a>'
-COMPARE_LINK = '<a href="comparison-auto-ontology.html">vs Auto Ontology</a>'
 SITE = "https://workdd.github.io/governed-ontology/"
-START_LINK = '<a href="#start">Get started</a>'
-OVERVIEW_ANCHOR = '<a href="#overview">Overview</a>'
 START_SECTIONS = ("## Quick start", "## Pick by goal")
-START = """<section id="start">
-<style>
-  #start pre {{ background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }}
-  #start h2:not(:first-of-type) {{ margin-top: 24px; }}
-  main > section {{ scroll-margin-top: 64px; }}  /* a linked section's heading stays below the fixed bar */
-</style>
-{body}
-</section>
+# the demo was the first page once: links to its sections still open them
+MOVED = """<script>
+if (/^#(overview|loads|scenarios|access|versions|time|query)$/.test(location.hash) || /[?&]scenario=/.test(location.search))
+  location.replace("demo/" + location.search + location.hash);
+</script>
 """
-LOADS_NOTE = """<div class="card" id="ld-sample" style="margin-bottom:12px"><span class="tag warn">Sample data</span>
-      These graphs, times and errors are made up, to show what the login that loads sees. No load of this demo is listed:
-      the roles in View as only read, and readers see no load runs.</div>"""
-# what the dashboard copy says or does that is not true of the sample; each must be in the page once
-LOADS_EDITS = (
-    ('<div id="ld-list"></div>', LOADS_NOTE + '\n    <div id="ld-list"></div>'),
-    ("g.next_run && !STATIC ? ", "g.next_run ? "),  # a real copy hides the next run, which is soon past
-    ("every answer here came from the database. ",
-     "every answer here except Loads, which shows sample data, came from the database. "),
-    # sections above fill in after the browser has jumped to #loads; stay there until the visitor moves
-    ("\nstart();\n", """
-if (location.hash === "#loads") {
-  const keep = new ResizeObserver(() => $("loads").scrollIntoView());
-  keep.observe(document.querySelector("main"));
-  for (const e of ["wheel", "touchstart", "keydown", "pointerdown"]) addEventListener(e, () => keep.disconnect(), { once: true });
-  setTimeout(() => keep.disconnect(), 5000);
-}
-start();
-"""),
-)
 # links from one comparison page to another stay on the site
 DOC_LINK = re.compile(r'href="https://github\.com/workdd/governed-ontology/blob/main/docs/(comparison-[\w.-]+)\.md"')
 
@@ -79,7 +49,6 @@ PAGE = """<!doctype html>
          color: var(--text); background: var(--bg); }}
   header {{ border-bottom: 1px solid var(--line); background: var(--panel); padding: 10px 24px; font-size: 14px; }}
   header a {{ color: var(--text); text-decoration: none; margin-right: 16px; }}
-  header b {{ margin-right: 16px; }}
   main {{ max-width: 760px; margin: 0 auto; padding: 24px 24px 64px; }}
   a {{ color: var(--link); }}
   h1 {{ font-size: 30px; line-height: 1.25; margin: 16px 0 4px; }}
@@ -97,7 +66,7 @@ PAGE = """<!doctype html>
 </style>
 </head>
 <body>
-<header><b>governed-ontology</b><a href="{root}">Live demo</a><a href="{root}blog/">Blog</a>
+<header><a href="{root}"><b>governed-ontology</b></a><a href="{root}demo/">Live demo</a><a href="{root}blog/">Blog</a>
 <a href="{root}comparison-auto-ontology.html">vs Auto Ontology</a><a href="https://github.com/workdd/governed-ontology">GitHub</a></header>
 <main>
 {body}
@@ -145,34 +114,33 @@ def build_docs(site: Path, docs_dir: Path = HERE.parent) -> list[str]:
     return written
 
 
-def start_section(readme: Path = HERE.parents[1] / "README.md") -> str:
-    """The README's first steps and its table of goals, as a section for the dashboard copy."""
+def first_page(readme: Path = HERE.parents[1] / "README.md") -> str:
+    """The README's first steps and its table of goals, with a way to the demo."""
     text = readme.read_text(encoding="utf-8")
     intro = re.search(r"^\*\*.+\n(?=\n## Quick start\n)", text, re.M)
-    parts = [intro.group(0)] if intro else []
+    parts = ["# governed-ontology", intro.group(0) if intro else "", "[Open the live demo](demo/)"]
     for heading in START_SECTIONS:
         found = re.search(rf"^{re.escape(heading)}\n.*?(?=^## |^<p |^\*\*Status|\Z)", text, re.M | re.S)
         if not found:
-            raise ValueError(f"{readme.name} has no {heading!r} section for the site's first screen")
+            raise ValueError(f"{readme.name} has no {heading!r} section for the site's first page")
         parts.append(found.group(0))
-    body = render("\n".join(parts)).replace(f'href="{SITE}"', 'href="#scenarios"')  # already on the demo
-    body = body.replace(f'href="{SITE}#', 'href="#')
-    return START.format(body=body)
+    body = render("\n\n".join(parts)).replace(f'href="{SITE}', 'href="')
+    return PAGE.format(title="governed-ontology", root="", lang="en", body=MOVED + body)
 
 
-def add_loads_sample(site: Path) -> list[str]:
-    """Write the sample runs as the Loads answer of every role the dashboard copy offers."""
-    static = site / "data" / "static.json"
-    roles = json.loads(static.read_text(encoding="utf-8"))["roles"] if static.exists() else []
-    names = [f"data/loads-{role}.json" for role in roles] or ["data/loads.json"]
-    (site / "data").mkdir(exist_ok=True)
+def add_loads_sample(demo: Path) -> list[str]:
+    """Write the sample runs as the Loads answer of every role the demo offers, and have the demo say so."""
+    static = demo / "data" / "static.json"
+    known = json.loads(static.read_text(encoding="utf-8"))
+    names = [f"data/loads-{role}.json" for role in known["roles"]] or ["data/loads.json"]
     for name in names:
-        (site / name).write_text(json.dumps(loads_sample.loads(), default=lambda t: t.isoformat()), encoding="utf-8")
-    return names
+        (demo / name).write_text(json.dumps(loads_sample.loads(), default=lambda t: t.isoformat()), encoding="utf-8")
+    static.write_text(json.dumps(known | {"sample_loads": True}), encoding="utf-8")
+    return [f"{demo.name}/{name}" for name in names]
 
 
 def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> list[str]:
-    """Write the blog and the comparison pages into SITE and return the files written, relative to SITE."""
+    """Write every page into SITE and return the files written, relative to SITE."""
     written = build_docs(site, docs_dir)
     posts = []
     for path in sorted(posts_dir.glob("*.md")):
@@ -197,24 +165,10 @@ def build(site: Path, posts_dir: Path = HERE, docs_dir: Path = HERE.parent) -> l
         encoding="utf-8",
     )
     written.append("blog/index.html")
-    index = site / "index.html"
-    if index.exists():
-        page = index.read_text(encoding="utf-8")
-        if NAV_LINK not in page:
-            if NAV_ANCHOR not in page:
-                raise ValueError("site/index.html has no Query link in its navigation to put the Blog link after")
-            page = page.replace(NAV_ANCHOR, NAV_ANCHOR + "\n  " + NAV_LINK + "\n  " + COMPARE_LINK, 1)
-            if OVERVIEW_ANCHOR not in page or "<main>" not in page:
-                raise ValueError("site/index.html has no Overview link or <main> to put the first steps before")
-            page = page.replace(OVERVIEW_ANCHOR, START_LINK + "\n  " + OVERVIEW_ANCHOR, 1)
-            page = page.replace("<main>", "<main>\n" + start_section(), 1)
-            for old, new in LOADS_EDITS:
-                if page.count(old) != 1:
-                    raise ValueError(f"site/index.html should have {old.strip()!r} once, to show the sample loads")
-                page = page.replace(old, new)
-            index.write_text(page, encoding="utf-8")
-            written.append("index.html")
-        written += add_loads_sample(site)
+    (site / "index.html").write_text(first_page(), encoding="utf-8")
+    written.append("index.html")
+    if (site / "demo" / "data" / "static.json").exists():
+        written += add_loads_sample(site / "demo")
     return written
 
 

@@ -144,6 +144,21 @@ def _prop(key: str, dialect: Dialect = AGE) -> str:
     return dialect.prop(key)
 
 
+def time_check(dialect: Dialect = AGE) -> str:
+    """The part of row_check about time: the version valid at as_of(), as known at known_at().
+
+    On its own for a login that bypasses row-level security and would otherwise read every version at once.
+    """
+    vf, vt, la, cl = (dialect.prop(k) for k in ("_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
+    t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
+    return (
+        f"({vf} IS NULL OR {vf}::timestamptz <= {t})"
+        # a version closed only after known_at still counts as open
+        f" AND ({vt} IS NULL OR {t} < {vt}::timestamptz OR {k} < {cl}::timestamptz)"
+        f" AND ({k} IS NULL OR {la} IS NULL OR {la}::timestamptz <= {k})"
+    )
+
+
 def row_check(dialect: Dialect = AGE, graph: str | None = None) -> str:
     """The row condition of row_ok, written out for a policy.
 
@@ -156,19 +171,12 @@ def row_check(dialect: Dialect = AGE, graph: str | None = None) -> str:
     the names are resolved once when the policy is created, so a caller's search_path cannot
     change them, and the settings and role memberships are read once per query as InitPlans.
     """
-    acl, acl_now, vf, vt, la, cl = (dialect.prop(k) for k in (
-        "_acl", "_acl_now", "_valid_from", "_valid_to", "_loaded_at", "_closed_at"))
-    t, k = "(SELECT governed_ontology.as_of())", "(SELECT governed_ontology.known_at())"
+    acl, acl_now = (dialect.prop(k) for k in ("_acl", "_acl_now"))
     then = (f" AND tableoid <> ALL ((SELECT governed_ontology.blocked_then({ql(graph)}, current_user))::oid[])"
             if graph is not None else "")
     member = "ANY ((SELECT governed_ontology.member_of())::text[])"
-    return (
-        f"({acl} IS NULL OR {acl} = {member}) AND ({acl_now} IS NULL OR {acl_now} = {member})"
-        f" AND ({vf} IS NULL OR {vf}::timestamptz <= {t})"
-        # a version closed only after known_at still counts as open
-        f" AND ({vt} IS NULL OR {t} < {vt}::timestamptz OR {k} < {cl}::timestamptz)"
-        f" AND ({k} IS NULL OR {la} IS NULL OR {la}::timestamptz <= {k})" + then
-    )
+    return (f"({acl} IS NULL OR {acl} = {member}) AND ({acl_now} IS NULL OR {acl_now} = {member})"
+            f" AND {time_check(dialect)}" + then)
 
 
 def _ensure_role(role: str) -> str:

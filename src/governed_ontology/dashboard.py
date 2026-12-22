@@ -1,13 +1,13 @@
 """A local, read-only dashboard for a governed graph.
 
-``governed-ontology dashboard --graph G`` serves one page on 127.0.0.1. Every
+``governed-ontology dashboard --graph G`` serves one app on 127.0.0.1 (the files in ``web/``). Every
 number on it comes from the database as a role sees it:
 
 * the login role by default;
 * another role when the viewer picks one, through ``SET LOCAL ROLE``, which
   PostgreSQL allows only when the login is a member of that role.
 
-Scenarios run one Cypher query several times side by side, each run under its own
+Scenarios run one query several times side by side, each run under its own
 role, ``as_of`` and ``known_at``, and show the settings each run used. Without a
 scenarios file they are derived from the applied spec and the load log.
 
@@ -20,7 +20,10 @@ from __future__ import annotations
 
 import json
 import re
+import time
+from contextlib import contextmanager
 from datetime import UTC, datetime
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -29,12 +32,11 @@ from urllib.parse import parse_qs, urlparse
 
 import psycopg
 
-from . import backend, db, governance, instants, runs
+from . import backend, db, explore, governance, instants, runs
 from .mcp_server import ToolError, Tools, _json
 from .policy import qi
 from .spec import Spec, SpecError
 from .spec import diff as spec_diff
-from .sqltext import ql
 
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 HEADER = "X-Governed-Ontology"
@@ -54,6 +56,10 @@ def _ts(value: str | None) -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
+def _at(value: datetime | str) -> datetime:
+    return datetime.fromisoformat(value) if isinstance(value, str) else value
+
+
 def _role(value: str | None) -> str | None:
     if value and not _IDENT.match(value):
         raise DashboardError("role must be a plain identifier")
@@ -63,14 +69,17 @@ def _role(value: str | None) -> str | None:
 MAX_RUNS = 6
 MAX_DRAW = 40  # vertices per label drawn in a scenario column
 MAX_CHANGES = 200  # changes listed between two instants; all are counted
-STATIC_COMPARED = 8  # newest instants a static copy can compare with each other
+STATIC_COMPARED = 16  # newest instants a static copy can compare with each other
 MAX_LABELS = 6  # vertex labels drawn when an instant is opened, unless the page names them
-STATIC_INSTANTS = 12  # loads and approvals a static copy can open, besides every tag
-MAX_EDGES = 400  # edges per edge label among the drawn vertices
+STATIC_INSTANTS = 16  # loads and approvals a static copy can open, besides every tag
+MAX_EDGES = explore.MAX_EDGES
+MAX_CANDIDATES = 12  # roles whose rows are counted to pick the one an all-seeing login starts as
+ACTIVITY_LOADS = 24  # newest loads whose changes the timeline draws as bars
+ACTIVITY_SECONDS = 4.0
 
 
 def load_scenarios(path: str) -> list[dict[str, Any]]:
-    """Read a scenarios file: a JSON list of {title, description?, cypher, columns, runs}.
+    """Read a scenarios file: a JSON list of {title, description?, cypher or sql, columns, runs}.
 
     Each run is {label, role?, as_of?, known_at?}.
     """
@@ -80,14 +89,16 @@ def load_scenarios(path: str) -> list[dict[str, Any]]:
         raise DashboardError("a scenarios file holds a JSON list")
     out = []
     for i, sc in enumerate(raw):
-        if not isinstance(sc, dict) or not sc.get("title") or not sc.get("cypher") or not sc.get("runs"):
-            raise DashboardError(f"scenario {i}: needs title, cypher and runs")
+        if not isinstance(sc, dict) or not sc.get("title") or not (sc.get("cypher") or sc.get("sql")) \
+                or not sc.get("runs"):
+            raise DashboardError(f"scenario {i}: needs title, cypher (or sql, for the postgres store) and runs")
         cols = sc.get("columns") or ["result"]
         labels = sc.get("labels") or []
         if not isinstance(labels, list) or not all(isinstance(l, str) and _IDENT.match(l) for l in labels):
             raise DashboardError(f"scenario {i}: labels is a list of label names")
         out.append({"title": str(sc["title"]), "description": str(sc.get("description", "")), "labels": labels,
-                    "cypher": str(sc["cypher"]), "columns": cols if isinstance(cols, list) else str(cols).split(","),
+                    "cypher": str(sc.get("cypher") or sc["sql"]),
+                    "columns": cols if isinstance(cols, list) else str(cols).split(","),
                     "runs": [_run(r) for r in sc["runs"]][:MAX_RUNS]})
     return out
 
@@ -114,6 +125,15 @@ def settings(run: dict[str, Any]) -> list[str]:
     return out
 
 
+def _iso(t: datetime | None) -> str | None:
+    return t.isoformat() if t else None
+
+
+CYPHER_COUNT = "MATCH (n) RETURN labels(n), count(*)"
+SQL_COUNT = ("SELECT c.relname AS label, count(*) AS n FROM _vertex v\n"
+             "JOIN pg_class c ON c.oid = v.tableoid GROUP BY 1 ORDER BY 1")
+
+
 class Data:
     """What the page shows. Each method opens its own short connection."""
 
@@ -130,11 +150,62 @@ class Data:
 
     def _count(self, conn, label: str, edge: bool, role: str | None, at: datetime | None) -> int | None:
         """Rows of a label visible to the role at the time; None when the role may not read it."""
+        b = backend.for_connection(conn, self.graph)
         try:
-            return backend.for_connection(conn, self.graph).count(label, edge, graph=self.graph, role=role or None,
-                                                                  as_of=at.isoformat() if at else None)
+            if explore.is_table_store(b) and self._sees_every_version(conn, b, role):
+                with explore.reading(b, Spec(graph=self.graph, version=0, schema=""), role, _iso(at)) as r:
+                    return r.count(label)
+            return b.count(label, edge, graph=self.graph, role=role or None, as_of=_iso(at))
         except backend.PermissionDenied:
             return None
+
+    def _sees_every_version(self, conn, b, role: str | None) -> bool:
+        """Whether row-level security leaves the role alone, so that a plain count takes in past versions."""
+        with b._reading(role, None, None):
+            return not conn.execute("SELECT row_security_active(%s)",
+                                    (f"{qi(self.graph)}.{qi(b.dialect.vparent)}",)).fetchone()[0]
+
+    def _loads_seen(self, conn, role: str | None) -> list[dict[str, Any]]:
+        """The loads as the role may see them, oldest first: from the load log when it may read it, else only
+        when each ran, from the timeline. What a load wrote counts rows the role may not see."""
+        try:
+            with conn.transaction():
+                conn.execute("SET TRANSACTION READ ONLY")
+                if role:
+                    conn.execute(f"SET LOCAL ROLE {qi(role)}")
+                rows = conn.execute("SELECT as_of, loaded_at, loaded_by, ontology_version, stats FROM governed_ontology.load_log "
+                                    "WHERE graph = %s ORDER BY as_of", (self.graph,)).fetchall()
+            return [dict(zip(("as_of", "loaded_at", "loaded_by", "ontology_version", "stats"), r)) for r in rows]
+        except psycopg.errors.UndefinedTable:
+            return []  # nothing was ever loaded into this database
+        except psycopg.errors.InsufficientPrivilege:
+            events = instants.timeline(conn, self.graph, limit=1000, role=role)["events"]
+            return [{"as_of": e["as_of"], "loaded_at": e["loaded_at"], "loaded_by": None, "ontology_version": e["version"],
+                     "stats": None} for e in reversed(events) if e["kind"] == "load"]
+
+    def session(self) -> dict[str, Any]:
+        """What the page needs once: who is signed in, the roles to view as, and what the store can do."""
+        who, store = self.tools.whoami(), self.tools.store()
+        with db.connect(self.dsn) as conn:
+            spec = self._spec(conn)
+            bypass, = conn.execute("SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()
+            b = backend.for_connection(conn, self.graph)
+            if explore.is_table_store(b):
+                bypass = self._sees_every_version(conn, b, None)  # a table owner is not filtered either
+            # outside PostgreSQL only Enterprise editions can answer as another role, and keep past instants on Neo4j
+            full = explore.is_table_store(b) or b.edition() == "enterprise"
+            past = full and store != "memgraph"
+            roles = explore.roles_to_view_as(conn, spec) if full else []
+            start = None
+            if bypass and roles and spec is not None:  # start as the role that sees most, not as a login no rule applies to
+                readers = {r for l in spec.labels.values() for r in l.readers}
+                acting = [r for r in roles if r not in spec.vle_roles and r not in spec.approvers][:MAX_CANDIDATES]
+                seen = {r: sum(self._count(conn, l.name, False, r, None) or 0 for l in spec.vertices()) for r in acting}
+                start = max(seen, key=lambda r: (seen[r], r in readers), default=None)
+        return {"graph": self.graph, "login": who["user"], "roles": roles, "start_as": start, "bypasses_rls": bool(bypass),
+                "store": store, "language": "sql" if store == "postgres" else "cypher", "has_past": past,
+                "applied_version": spec.version if spec else None,
+                "count_query": SQL_COUNT if store == "postgres" else CYPHER_COUNT}
 
     def overview(self, role: str | None = None, as_of: str | None = None) -> dict[str, Any]:
         role, at = _role(role), _ts(as_of)
@@ -145,30 +216,34 @@ class Data:
                 "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = %s", (role or who["user"],)).fetchone()
             last, last_error = None, None
             try:
-                last = conn.execute(
-                    "SELECT as_of, loaded_at, loaded_by, ontology_version FROM governed_ontology.load_log "
-                    "WHERE graph = %s ORDER BY as_of DESC LIMIT 1", (self.graph,)).fetchone()
-            except psycopg.errors.UndefinedTable:
-                pass  # nothing was ever loaded into this database
-            except psycopg.errors.InsufficientPrivilege:
-                last_error = "no access to governed_ontology.load_log"
+                loads = self._loads_seen(conn, role)
+                last = {k: v for k, v in loads[-1].items() if k != "stats"} if loads else None
+            except instants.InstantError as e:
+                last_error = str(e)
             except psycopg.Error as e:
                 last_error = e.diag.message_primary or type(e).__name__
+            acts_as = {r for r, in conn.execute("SELECT rolname FROM pg_roles WHERE pg_has_role(%s, oid, 'MEMBER')",
+                                                (role or who["user"],))}
             labels = []
             for l in (spec.labels.values() if spec else []):
                 labels.append({
                     "label": l.name, "kind": "edge" if l.is_edge else "vertex", "table": l.table,
                     "readers": l.readers, "row_acl": l.row_acl.describe() if l.row_acl else None,
+                    "granted_through": sorted(acts_as & set(l.readers)),
+                    "row_rule": {"column": l.row_acl.column, "role": l.row_acl.role, "from_edge": l.row_acl.from_edge}
+                    if l.row_acl else None,
+                    "description": l.meaning.description if l.meaning else None, "properties": list(l.properties),
                     "inferred": bool(getattr(l, "inferred", None)),
                     "from": l.from_label, "to": l.to_label,
                     "visible": self._count(conn, l.name, l.is_edge, role, at),
                 })
         return _json({
             "graph": self.graph, "login": who["user"], "member_of": who["member_of"],
-            "viewing_as": role or who["user"], "bypasses_rls": bool(bypass), "as_of": at.isoformat() if at else "now",
+            "viewing_as": role or who["user"], "acts_as": sorted(r for r in acts_as if not r.startswith("pg_")),
+            "bypasses_rls": bool(bypass), "as_of": at.isoformat() if at else "now",
             "applied_version": spec.version if spec else None,
             "approvers": spec.approvers if spec else [], "vle_roles": spec.vle_roles if spec else [],
-            "last_load": dict(zip(("as_of", "loaded_at", "loaded_by", "ontology_version"), last)) if last else None,
+            "last_load": last,
             "last_load_error": last_error,
             "labels": labels,
         })
@@ -238,16 +313,15 @@ class Data:
         with db.connect(self.dsn) as conn:
             spec = self._spec(conn)
             try:
-                loads = conn.execute(
-                    "SELECT as_of, loaded_at, loaded_by, ontology_version, stats FROM governed_ontology.load_log "
-                    "WHERE graph = %s ORDER BY as_of", (self.graph,)).fetchall()
+                loads = self._loads_seen(conn, role)
+            except instants.InstantError:
+                loads = []  # a role that reads no label, or a store without a past
             except psycopg.Error as e:
-                raise DashboardError(f"cannot read the load log: {e.diag.message_primary}") from e
+                raise DashboardError(f"cannot read the loads: {e.diag.message_primary}") from e
             series: dict[str, list[int | None]] = {}
             for l in (spec.vertices() if spec else []):
-                series[l.name] = [self._count(conn, l.name, False, role, t[0]) for t in loads]
-        keys = ("as_of", "loaded_at", "loaded_by", "ontology_version", "stats")
-        return _json({"loads": [dict(zip(keys, r)) for r in loads], "series": series,
+                series[l.name] = [self._count(conn, l.name, False, role, _at(t["as_of"])) for t in loads]
+        return _json({"loads": loads, "series": series,
                       "viewing_as": role})
 
     def loads(self, role: str | None = None, only: bool = False) -> dict[str, Any]:
@@ -271,9 +345,12 @@ class Data:
         return _json({"graphs": reports, "viewing_as": role})
 
     def query(self, cypher: str, as_of: str | None, role: str | None, columns: list[str] | None,
-              known_at: str | None = None) -> dict[str, Any]:
+              known_at: str | None = None, rows: int = 200) -> dict[str, Any]:
+        """Run Cypher, or on the postgres store, which has none, SQL."""
         try:
-            return self.tools.query(cypher, columns, as_of or None, 200, role=_role(role), known_at=known_at or None)
+            if self.tools.store() == "postgres":
+                return self.tools.sql(cypher, as_of or None, rows, role=_role(role), known_at=known_at or None)
+            return self.tools.query(cypher, columns, as_of or None, rows, role=_role(role), known_at=known_at or None)
         except ToolError as e:
             raise DashboardError(str(e)) from e
 
@@ -294,9 +371,9 @@ class Data:
         for run in [_run(r) for r in runs][:MAX_RUNS]:
             res: dict[str, Any] = {**run, "settings": settings(run)}
             try:
-                q = self.tools.query(cypher, columns, run["as_of"], 50, role=run["role"], known_at=run["known_at"])
+                q = self.query(cypher, run["as_of"], run["role"], columns, run["known_at"], rows=50)
                 res.update(rows=q["rows"], truncated=q.get("truncated", False))
-            except ToolError as e:
+            except DashboardError as e:
                 res["error"] = str(e)
             if spec is not None:
                 res["graph"] = self._graph(spec, labels, run)
@@ -310,23 +387,135 @@ class Data:
         except ToolError as e:
             raise DashboardError(str(e)) from e
 
-    def graph_at(self, role: str | None = None, as_of: str | None = None, labels: list[str] | None = None) -> dict[str, Any]:
-        """The graph of one instant as role sees it: the labels asked for, else those it reads, a few of them."""
-        role = _role(role)
+    def graph_at(self, role: str | None = None, as_of: str | None = None, labels: list[str] | None = None,
+                 known_at: str | None = None) -> dict[str, Any]:
+        """The graph of one instant as role sees it: the labels asked for, else those it reads."""
+        spec, run = self._spec_now(), _run({"label": "", "role": _role(role), "as_of": as_of, "known_at": known_at})
+        every = [l.name for l in spec.vertices()]
+        g = self._graph(spec, labels or every, run, explore.MAX_NODES)
+        if not labels:  # a label this role may not read has nothing to draw
+            denied = {d["label"] for d in g["denied"]}
+            g["labels"] = [l for l in g["labels"] if l not in denied]
+        g["left_out"] = [n for n in every if n not in g["labels"] and n not in {d["label"] for d in g["denied"]}]
+        with db.connect(self.dsn) as conn:
+            near = instants.thinned(conn, self.graph, run["as_of"], run["known_at"], role=run["role"])
+        when = run["as_of"] or run["known_at"]
+        return _json({"run": run, "graph": g, "warning": instants.warning(when, near) if near is not None else None})
+
+    def _spec_now(self) -> Spec:
         with db.connect(self.dsn) as conn:
             spec = self._spec(conn)
         if spec is None:
             raise DashboardError(f"{self.graph} has no applied version")
-        self._refuse_every_version(role)
-        run = _run({"label": "", "role": role, "as_of": as_of or None})
-        g = self._graph(spec, labels or [l.name for l in spec.vertices()][:MAX_LABELS], run)
-        if not labels:  # a label this role may not read has nothing to draw
-            denied = {d["label"] for d in g["denied"]}
-            g["labels"] = [l for l in g["labels"] if l not in denied]
-        g["left_out"] = [] if labels else [l.name for l in spec.vertices()][MAX_LABELS:]
+        return spec
+
+    def node(self, label: str, key: str, role: str | None = None, as_of: str | None = None,
+             known_at: str | None = None) -> dict[str, Any]:
+        """One vertex as role sees it at the instant, and what happened to it at each load, in that role's view."""
+        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
+        if label not in spec.labels or spec.labels[label].is_edge:
+            raise DashboardError(f"no vertex label {label} that this role may read")
         with db.connect(self.dsn) as conn:
-            near = instants.thinned(conn, self.graph, run["as_of"], role=role)
-        return _json({"run": run, "graph": g, "warning": instants.warning(run["as_of"], near) if near is not None else None})
+            b = backend.for_connection(conn, self.graph)
+            if not explore.is_table_store(b):
+                found = self._vertex_cypher(spec, label, key, run)
+                return _json({"run": run, "vertex": found, "history": None})
+            with self._reader(b, spec, run) as r:
+                if label not in r.readable:
+                    raise DashboardError(f"permission denied for table {label}")
+                row = r.vertex(label, key)
+            line = self.timeline(run["role"], explore.HISTORY_LOADS)
+            loads = sorted({e["as_of"] for e in line["events"] if e["kind"] == "load"}, key=_at)
+            with self._reader(b, spec, {**run, "as_of": None, "known_at": None}) as r:
+                past = explore.history(r, label, key, loads, line["more"])
+        return _json({"run": run, "vertex": explore.drawn(spec.labels[label], row[1]) if row else None, "history": past})
+
+    def neighbours(self, label: str, key: str, role: str | None = None, as_of: str | None = None,
+                   known_at: str | None = None) -> dict[str, Any]:
+        """The vertices one edge away from a vertex, as role sees them at the instant."""
+        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
+        with db.connect(self.dsn) as conn:
+            b = backend.for_connection(conn, self.graph)
+            if explore.is_table_store(b):
+                with self._reader(b, spec, run) as r:
+                    out = explore.neighbours(r, label, key)
+            else:
+                out = self._neighbours_cypher(spec, label, key, run)
+        if out is None:
+            raise DashboardError("no such vertex that this role may see at that instant")
+        return _json({"run": run, "graph": out})
+
+    def search(self, text: str, role: str | None = None, as_of: str | None = None,
+               known_at: str | None = None) -> dict[str, Any]:
+        """Vertices whose name, title, id or key contains the text, as role sees them at the instant."""
+        spec, run = self._spec_now(), _run({"role": _role(role), "as_of": as_of, "known_at": known_at})
+        text = text.strip()
+        if not text:
+            return {"found": []}
+        with db.connect(self.dsn) as conn:
+            b = backend.for_connection(conn, self.graph)
+            if explore.is_table_store(b):
+                with self._reader(b, spec, run) as r:
+                    return _json({"found": explore.search(r, text)})
+        found: list[dict[str, Any]] = []
+        for l in spec.vertices():
+            try:
+                rows = self._ask(f"MATCH (n:{l.name}) WHERE toLower(toString(n.name)) CONTAINS {_cypher_text(text.lower())} "
+                                 f"OR n._key CONTAINS {_cypher_text(text)} RETURN properties(n) LIMIT {explore.MAX_FOUND}",
+                                 ["p"], run)
+            except ToolError:
+                continue
+            found += [explore.drawn(l, r["p"]) for r in rows]
+        return {"found": found[:explore.MAX_FOUND]}
+
+    @contextmanager
+    def _reader(self, b, spec: Spec, run: dict[str, Any]):
+        """explore.reading at the run's role and instant, with errors worded for the page."""
+        try:
+            as_of = instants.resolve(b.conn, self.graph, run["as_of"], run["role"])
+            with explore.reading(b, spec, run["role"], as_of, run["known_at"]) as r:
+                yield r
+        except (backend.BackendError, instants.InstantError) as e:
+            denied = "permission denied: " if isinstance(e, backend.PermissionDenied) else ""
+            raise DashboardError(denied + str(e)) from e
+        except psycopg.Error as e:
+            raise DashboardError(e.diag.message_primary or str(e)) from e
+
+    def activity(self, role: str | None = None) -> dict[str, Any]:
+        """How many vertices each of the newest loads added, removed and changed in the role's view."""
+        from . import changes
+        role = _role(role)
+        line = self.timeline(role, 1000)
+        loads = [e for e in line["events"] if e["kind"] == "load"]  # newest first
+        out: list[dict[str, Any]] = []
+        started = time.monotonic()
+        try:
+            with self.tools._connect(role) as conn:
+                conn.execute(f"SET statement_timeout = '{int(ACTIVITY_SECONDS * 1000)}ms'")
+                b = backend.for_connection(conn, self.graph)
+                if not explore.is_table_store(b):  # a past instant of the other stores is a copy to build
+                    return {"loads": [], "partial": True}
+                names = [n for n, edge in b.readable_labels(self.graph) if not edge]
+                for e, before in zip(loads[:ACTIVITY_LOADS], [*loads[1:], None]):
+                    if time.monotonic() - started > ACTIVITY_SECONDS or not names:
+                        break
+                    counts = {"added": 0, "removed": 0, "changed": 0}
+                    if before is None:  # the first load added everything it brought
+                        for n in names:
+                            counts["added"] += b.count(n, False, graph=self.graph, as_of=e["as_of"])
+                    else:
+                        found = changes.compare(conn, self.graph, _at(before["as_of"]), _at(e["as_of"]), names, 1)
+                        for c in found["labels"].values():
+                            for k in counts:
+                                counts[k] += c[k]
+                    out.append({"as_of": e["as_of"], **counts})
+        except (backend.BackendError, instants.InstantError):
+            pass  # too slow or not readable: the bars that are ready
+        except psycopg.errors.InsufficientPrivilege:
+            return {"loads": [], "partial": False}  # a role that reads nothing here
+        except psycopg.Error as e:
+            raise DashboardError(e.diag.message_primary or str(e)) from e
+        return _json({"loads": out, "partial": len(out) < len(loads) or line["more"]})
 
     def changes(self, a: str, b: str | None = None, role: str | None = None) -> dict[str, Any]:
         """What role sees added, removed and changed from instant a to instant b."""
@@ -334,62 +523,54 @@ class Data:
             return self.tools.changes(a, b or None, limit=MAX_CHANGES, role=_role(role)) | {"viewing_as": role}
         except ToolError as e:
             raise DashboardError(str(e)) from e
+        except psycopg.errors.InsufficientPrivilege:  # an approver, say: a role that reads nothing here sees no change
+            return {"graph": self.graph, "from": a, "to": b, "labels": {}, "changes": [], "truncated": False,
+                    "incomplete": [], "not_compared": [], "viewing_as": role}
         except psycopg.Error as e:
             raise DashboardError(e.diag.message_primary or str(e)) from e
 
-    def _refuse_every_version(self, role: str | None) -> None:
-        """A login that row-level security does not filter reads all versions at once, not those of an instant."""
-        if self.tools.store() not in ("age", "postgres"):
-            return
-        with db.connect(self.dsn) as conn:
-            parent = f"{qi(self.graph)}.{qi(backend.BACKENDS[self.tools.store()].dialect.vparent)}"
-            try:
-                with conn.transaction():
-                    if role:
-                        conn.execute(f"SET LOCAL ROLE {qi(role)}")
-                    active, who = conn.execute("SELECT row_security_active(%s), current_user", (parent,)).fetchone()
-            except psycopg.Error as e:
-                raise DashboardError(e.diag.message_primary or str(e)) from e
-        if not active:
-            raise DashboardError(f"{who} bypasses row-level security and reads every version at once: pick a role in View as")
+    def _ask(self, cypher: str, cols: list[str], run: dict[str, Any]) -> list[dict[str, Any]]:
+        # the LIMIT in the query keeps the database from sending more than is drawn
+        return self.tools.query(cypher, cols, run["as_of"], MAX_EDGES + 1, role=run["role"], known_at=run["known_at"])["rows"]
 
-    def _graph(self, spec: Spec, labels: list[str], run: dict[str, Any]) -> dict[str, Any]:
+    def _graph(self, spec: Spec, labels: list[str], run: dict[str, Any], limit: int | None = None) -> dict[str, Any]:
         """Vertices of the labels and edges between them that the run can see, keyed by source key."""
-        if self.tools.store() == "postgres":
-            return self._graph_sql(spec, labels, run)
+        with db.connect(self.dsn) as conn:
+            b = backend.for_connection(conn, self.graph)
+            if explore.is_table_store(b):
+                try:
+                    with self._reader(b, spec, run) as r:
+                        return explore.sample(r, labels, limit or MAX_DRAW * len(labels))
+                except DashboardError as e:
+                    if not str(e).startswith("permission denied"):
+                        raise
+                    return {"labels": labels, "vertices": [], "edges": [], "truncated": [],
+                            "denied": [{"label": l, "reason": str(e)} for l in labels]}
+        return self._graph_cypher(spec, labels, run)
 
-        def ask(cypher: str, cols: list[str]) -> list[dict[str, Any]]:
-            # the LIMIT in the query keeps the database from sending more than is drawn
-            return self.tools.query(cypher, cols, run["as_of"], MAX_EDGES + 1, role=run["role"],
-                                    known_at=run["known_at"])["rows"]
-
-        def cypher_list(values: list[str]) -> str:
-            return "[" + ", ".join("'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'" for v in values) + "]"
-
+    def _graph_cypher(self, spec: Spec, labels: list[str], run: dict[str, Any]) -> dict[str, Any]:
+        """_graph for a store outside PostgreSQL."""
         names = [l for l in labels if l in spec.labels and not spec.labels[l].is_edge]
         vertices, edges, denied, truncated = [], [], [], []
         kept: dict[str, list[str]] = {}
         for name in names:
-            lab = spec.labels[name]
             try:
-                rows = ask(f"MATCH (n:{name}) RETURN properties(n) ORDER BY n._key LIMIT {MAX_DRAW + 1}", ["p"])
+                rows = self._ask(f"MATCH (n:{name}) RETURN properties(n) ORDER BY n._key LIMIT {MAX_DRAW + 1}", ["p"], run)
             except ToolError as e:
                 denied.append({"label": name, "reason": str(e)})
                 continue
             if len(rows) > MAX_DRAW:  # a sample: a missing vertex may be visible, only not drawn
                 truncated.append(name)
                 rows = rows[:MAX_DRAW]
-            kept[name] = []
-            for r in rows:
-                kept[name].append(str((r["p"] if isinstance(r["p"], dict) else {}).get("_key")))
-                vertices.append(_drawn(lab, r["p"]))
+            kept[name] = [str((r["p"] if isinstance(r["p"], dict) else {}).get("_key")) for r in rows]
+            vertices += [explore.drawn(spec.labels[name], r["p"]) for r in rows]
         for e in spec.edges():
-            if e.from_label in kept and e.to_label in kept and kept[e.from_label] and kept[e.to_label]:
+            if kept.get(e.from_label) and kept.get(e.to_label):
                 try:  # only the edges between drawn vertices, with their own cap
-                    rows = ask(f"MATCH (a:{e.from_label})-[:{e.name}]->(b:{e.to_label}) "
-                               f"WHERE a._key IN {cypher_list(kept[e.from_label])} "
-                               f"AND b._key IN {cypher_list(kept[e.to_label])} RETURN a._key, b._key LIMIT {MAX_EDGES + 1}",
-                               ["a", "b"])
+                    rows = self._ask(f"MATCH (a:{e.from_label})-[:{e.name}]->(b:{e.to_label}) "
+                                     f"WHERE a._key IN {_cypher_list(kept[e.from_label])} "
+                                     f"AND b._key IN {_cypher_list(kept[e.to_label])} "
+                                     f"RETURN a._key, b._key LIMIT {MAX_EDGES + 1}", ["a", "b"], run)
                 except ToolError:
                     continue  # an endpoint label is denied: so is the edge
                 if len(rows) > MAX_EDGES:
@@ -399,39 +580,38 @@ class Data:
                           for r in rows]
         return {"labels": names, "vertices": vertices, "edges": edges, "denied": denied, "truncated": truncated}
 
-    def _graph_sql(self, spec: Spec, labels: list[str], run: dict[str, Any]) -> dict[str, Any]:
-        """_graph for the postgres store, which has no Cypher."""
-        def ask(sql: str) -> list[dict[str, Any]]:
-            return self.tools.sql(sql, run["as_of"], MAX_EDGES + 1, role=run["role"], known_at=run["known_at"])["rows"]
+    def _vertex_cypher(self, spec: Spec, label: str, key: str, run: dict[str, Any]) -> dict[str, Any] | None:
+        try:
+            rows = self._ask(f"MATCH (n:{label}) WHERE n._key = {_cypher_text(key)} RETURN properties(n) LIMIT 1", ["p"], run)
+        except ToolError as e:
+            raise DashboardError(str(e)) from e
+        return explore.drawn(spec.labels[label], rows[0]["p"]) if rows else None
 
-        names = [l for l in labels if l in spec.labels and not spec.labels[l].is_edge]
-        vertices, edges, denied, truncated = [], [], [], []
-        kept: dict[str, str] = {}
-        for name in names:
-            try:
-                rows = ask(f"SELECT properties AS p FROM {qi(name)} ORDER BY properties->>'_key' LIMIT {MAX_DRAW + 1}")
-            except ToolError as e:
-                denied.append({"label": name, "reason": str(e)})
-                continue
-            if len(rows) > MAX_DRAW:
-                truncated.append(name)
-                rows = rows[:MAX_DRAW]
-            vertices += [_drawn(spec.labels[name], r["p"]) for r in rows]
-            kept[name] = ", ".join(ql(str(r["p"].get("_key"))) for r in rows)
+    def _neighbours_cypher(self, spec: Spec, label: str, key: str, run: dict[str, Any]) -> dict[str, Any] | None:
+        if label not in spec.labels or spec.labels[label].is_edge:
+            return None
+        me = self._vertex_cypher(spec, label, key, run)
+        if me is None:
+            return None
+        vertices, edges, truncated = [me], [], []
         for e in spec.edges():
-            if kept.get(e.from_label) and kept.get(e.to_label):
+            for out, mine, other in ((True, e.from_label, e.to_label), (False, e.to_label, e.from_label)):
+                if mine != label:
+                    continue
+                arrow = f"-[:{e.name}]->" if out else f"<-[:{e.name}]-"
                 try:
-                    rows = ask(f"SELECT a.properties->>'_key' AS a, b.properties->>'_key' AS b FROM {qi(e.name)} e "
-                               f"JOIN {qi(e.from_label)} a ON a.id = e.start_id JOIN {qi(e.to_label)} b ON b.id = e.end_id "
-                               f"WHERE a.properties->>'_key' IN ({kept[e.from_label]}) "
-                               f"AND b.properties->>'_key' IN ({kept[e.to_label]}) LIMIT {MAX_EDGES + 1}")
+                    rows = self._ask(f"MATCH (a:{label}){arrow}(b:{other}) WHERE a._key = {_cypher_text(key)} "
+                                     f"RETURN properties(b) LIMIT {explore.MAX_NEIGHBOURS + 1}", ["p"], run)
                 except ToolError:
                     continue
-                if len(rows) > MAX_EDGES:
+                if len(rows) > explore.MAX_NEIGHBOURS:
                     truncated.append(e.name)
-                    rows = rows[:MAX_EDGES]
-                edges += [{"label": e.name, "from": [e.from_label, r["a"]], "to": [e.to_label, r["b"]]} for r in rows]
-        return {"labels": names, "vertices": vertices, "edges": edges, "denied": denied, "truncated": truncated}
+                for r in rows[:explore.MAX_NEIGHBOURS]:
+                    v = explore.drawn(spec.labels[other], r["p"])
+                    ends = [[label, key], [other, v["key"]]]
+                    vertices.append(v)
+                    edges.append({"label": e.name, "from": ends[not out], "to": ends[out]})
+        return {"vertices": vertices, "edges": edges, "truncated": truncated}
 
     def scenarios(self) -> dict[str, Any]:
         if self._scenarios is not None:
@@ -451,7 +631,7 @@ class Data:
             return []
         # a plain reader's spec has no reader lists: the roles it can act as, as Data.roles offers
         readers = self.roles()
-        count = "MATCH (n) RETURN labels(n), count(*)"
+        count = SQL_COUNT if self.tools.store() == "postgres" else CYPHER_COUNT
         first = spec.edges()[0] if spec.edges() else None
         draw = [first.from_label, first.to_label] if first else [l.name for l in spec.vertices()][:2]
         out = [{"title": "Access by role", "cypher": count, "columns": ["label", "n"], "labels": draw,
@@ -476,26 +656,43 @@ class Data:
         return out
 
 
-def _drawn(label: Any, p: Any) -> dict[str, Any]:
-    """A vertex as the page draws it."""
-    p = p if isinstance(p, dict) else {}
-    shown = {k: v for k, v in p.items() if not k.startswith("_")}
-    acl = label.row_acl
-    return {"label": label.name, "key": str(p.get("_key")),
-            "text": str(shown.get("name") or shown.get("title") or (f"#{shown['id']}" if "id" in shown else p.get("_key"))),
-            "group": None if acl is None else (p.get("_acl") or None) if acl.from_edge else shown.get(acl.column),
-            "properties": shown}
+def _cypher_text(value: str) -> str:
+    return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _cypher_list(values: list[str]) -> str:
+    return "[" + ", ".join(_cypher_text(v) for v in values) + "]"
+
+
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+                 ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".txt": "text/plain; charset=utf-8"}
+
+
+@cache
+def web_files() -> dict[str, bytes]:
+    """The app's files by path: index.html, and app/... for what it loads."""
+    root = resources.files("governed_ontology").joinpath("web")
+    out: dict[str, bytes] = {}
+
+    def walk(folder, prefix: str) -> None:
+        for f in folder.iterdir():
+            if f.is_dir():
+                walk(f, f"{prefix}{f.name}/")
+            elif Path(f.name).suffix in CONTENT_TYPES:
+                out[prefix + f.name] = f.read_bytes()
+    walk(root, "")
+    return out
 
 
 def page() -> bytes:
-    return resources.files("governed_ontology").joinpath("dashboard.html").read_bytes()
+    return web_files()["index.html"]
 
 
 def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age: str | None = None) -> list[str]:
     """Write the page and every answer it asks for into OUT, for a static host such as GitHub Pages.
 
-    The answers are fixed: the page reads data/<name>.json instead of the API, hides View as,
-    As of and Query, and shows each scenario as it was when exported.
+    The answers are fixed: the page reads data/<name>.json instead of the API, offers the exported roles
+    and instants, and shows each scenario as it was when exported.
     """
     data = Data(dsn, graph, load_scenarios(scenarios) if scenarios else None, max_age)
     sc = data.scenarios()
@@ -515,10 +712,12 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
         try:
             line = data.timeline(role, STATIC_INSTANTS)
             graphs = [data.graph_at(role, at) for at in dict.fromkeys(e["as_of"] for e in line["events"])]
+            files[f"activity{suffix}"] = data.activity(role)
         except DashboardError as e:  # no past instants (memgraph), or a role that may open none
             graphs = []
             line = {"events": [], "more": False, "note": str(e)}
         files[f"timeline{suffix}"] = line
+        files[f"graph{suffix}-now"] = data.graph_at(role)
         for i, g in enumerate(graphs):
             files[f"graph{suffix}-{i}"] = g
         # the page offers these pairs, older first; approvals and applies change no row
@@ -527,6 +726,7 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
             for i, a in enumerate(pairs[j + 1:], j + 1):
                 files[f"changes{suffix}-{i}-{j}"] = data.changes(a, b, role)
     files["static"] = {"roles": roles or []}
+    files["session"] = data.session() | {"roles": roles or [], "start_as": (roles or [None])[0]}
     vs = [v["version"] for v in files["versions"]["versions"]]
     for a in vs:
         for b in vs:
@@ -539,10 +739,14 @@ def export(dsn: str, graph: str, out: str, scenarios: str | None = None, max_age
         old.unlink()
     for name, obj in files.items():
         (root / "data" / f"{name}.json").write_text(json.dumps(obj, ensure_ascii=False, default=str), encoding="utf-8")
+    app = {name: body for name, body in web_files().items() if name != "index.html"}
+    for name, body in app.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_bytes(body)
     html = page().decode()
     assert '<html lang="en">' in html
     (root / "index.html").write_text(html.replace('<html lang="en">', '<html lang="en" data-static="1">', 1), encoding="utf-8")
-    return ["index.html", *(f"data/{n}.json" for n in files)]
+    return ["index.html", *app, *(f"data/{n}.json" for n in files)]
 
 
 LOOPBACK_NAMES = ("127.0.0.1", "localhost", "[::1]")
@@ -575,7 +779,7 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; "
+                             "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; "
                              "frame-ancestors 'none'")
             self.end_headers()
             self.wfile.write(body)
@@ -594,15 +798,27 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
 
         def do_GET(self):
             u = urlparse(self.path)
-            if u.path == "/":
+            name = "index.html" if u.path == "/" else u.path[1:]
+            if name in web_files():
                 if self._guard(api=False):
-                    self._send(200, page(), "text/html; charset=utf-8")
+                    self._send(200, web_files()[name], CONTENT_TYPES[Path(name).suffix])
                 return
             if not self._guard(api=True):
                 return
             q = {k: v[-1] for k, v in parse_qs(u.query).items()}
             try:
-                if u.path == "/api/overview":
+                seen = q.get("role"), q.get("as_of"), q.get("known_at")
+                if u.path == "/api/session":
+                    out = data.session()
+                elif u.path == "/api/activity":
+                    out = data.activity(q.get("role"))
+                elif u.path == "/api/node":
+                    out = data.node(q["label"], q["key"], *seen)
+                elif u.path == "/api/neighbours":
+                    out = data.neighbours(q["label"], q["key"], *seen)
+                elif u.path == "/api/search":
+                    out = data.search(q.get("q", ""), *seen)
+                elif u.path == "/api/overview":
                     out = data.overview(q.get("role"), q.get("as_of"))
                 elif u.path == "/api/matrix":
                     roles = [r for r in q.get("roles", "").split(",") if r] or None
@@ -621,14 +837,16 @@ def make_handler(data: Data, port: int, extra_hosts: tuple[str, ...] = ()):
                     out = data.changes(q["from"], q.get("to"), q.get("role"))
                 elif u.path == "/api/graph":
                     labels = [l for l in q.get("labels", "").split(",") if _IDENT.match(l)] or None
-                    out = data.graph_at(q.get("role"), q.get("as_of"), labels)
+                    out = data.graph_at(q.get("role"), q.get("as_of"), labels, q.get("known_at"))
                 elif u.path == "/api/scenarios":
                     out = data.scenarios()
                 else:
                     self._json(404, {"error": "not found"})
                     return
                 self._json(200, out)
-            except (DashboardError, KeyError, ValueError) as e:
+            except KeyError as e:
+                self._json(400, {"error": f"missing {e.args[0]}"})
+            except (DashboardError, ValueError) as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # a store or driver error: say why, instead of closing the connection
                 self._json(502, {"error": f"the graph cannot be read: {runs.error_text(e)}"})

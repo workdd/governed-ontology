@@ -2,7 +2,7 @@
 #
 #   docker compose -f demos/shop/compose.yaml up
 #
-# then open http://127.0.0.1:8765/#scenarios. It starts PostgreSQL with AGE, loads the synthetic
+# then open http://127.0.0.1:8765. It starts PostgreSQL with AGE, loads the synthetic
 # shop four times (demos/shop/demo.sh), and serves a static copy of the dashboard, the same one
 # as the live demo. `docker compose -f demos/shop/compose.yaml down -v` removes it all.
 # For the live dashboard on your own graph, see docs/guide.md#dashboard.
@@ -44,5 +44,5 @@ services:
           /src/demos/shop/demo.sh
           governed-ontology dashboard --graph shopgraph --scenarios /tmp/demo-scenarios.json --export /site
         fi
-        echo "open http://127.0.0.1:8765/#scenarios"
+        echo "open http://127.0.0.1:8765"
         exec python -m http.server 8765 --directory /site

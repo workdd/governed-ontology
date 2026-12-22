@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from conftest import MEMGRAPH_PASSWORD, MEMGRAPH_USER
 from test_e2e import T1, T2, roles
 
-from governed_ontology import backend, db, introspect, memgraph_backend, neo4j_backend
+from governed_ontology import backend, db, governance, introspect, memgraph_backend, neo4j_backend
 from governed_ontology.cli import main
 from governed_ontology.mcp_server import ToolError, Tools
 from governed_ontology.spec import Spec, SpecError
@@ -318,7 +318,6 @@ def test_one_graph_per_memgraph_database(community):
 def test_metadata_follows_memgraph_readers(community):
     import json
     _, conn, spec = community
-    from governed_ontology import governance
     governance.install(conn)
     s = json.dumps(spec.to_dict())
     reads = lambda label, who: conn.execute(  # noqa: E731
@@ -337,8 +336,33 @@ def test_commands_not_on_the_memgraph_store_say_so(community):
         backend.for_spec(conn, spec).snapshot(spec, T1, "shopcopy")
 
 
-# ---------------------------------------------------------------- Enterprise (opt-in, your own licence)
+@pytest.mark.integration
+def test_the_dashboard_draws_expands_and_searches_with_cypher(community):
+    from governed_ontology.dashboard import Data
+    dsn, conn, spec = community
+    governance.install(conn)
+    governance.propose(conn, spec)
+    with conn.transaction():
+        conn.execute("SET LOCAL ROLE reviewer")
+        governance.approve(conn, spec.graph, spec.version)
+    b = backend.for_spec(conn, spec)
+    b.load(conn, spec, T1)
+    governance.record_apply(conn, spec)
+    d = Data(dsn, "shopgraph")
+    s = d.session()
+    assert s["store"] == "memgraph" and s["language"] == "cypher" and s["has_past"] is False
+    g = d.graph_at()["graph"]
+    assert {v["text"] for v in g["vertices"] if v["label"] == "Customers"} == {"Ada", "Brook", "Cyd"} and g["edges"]
+    ada = d.search("ADA")["found"][0]
+    near = d.neighbours("Customers", ada["key"])["graph"]
+    assert {v["label"] for v in near["vertices"]} == {"Customers", "Orders"}
+    assert near["edges"][0]["to"] == ["Customers", ada["key"]]
+    card = d.node("Customers", ada["key"])
+    assert card["vertex"]["properties"]["name"] == "Ada" and card["history"] is None
+    assert d.search("x' OR 1=1 //")["found"] == []
 
+
+# ---------------------------------------------------------------- Enterprise (opt-in, your own licence)
 
 @pytest.fixture
 def enterprise(plain_database, memgraph_ee_server, monkeypatch):
