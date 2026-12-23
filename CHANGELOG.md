@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.1 (2026-12-23)
+
+- **The container image is in the MCP Registry** (#231), next to the PyPI package, so a client can run the MCP server with Docker and no Python. A database on your own machine is at `host.docker.internal`, not `localhost`. The entry for `uvx` is unchanged.
+- **The image is built for linux/arm64 too** (#231), so it runs natively on Apple Silicon. Before, it was linux/amd64 only.
+- **The commands `quickstart` prints work as pasted when you ran it with `uvx`** (#231): `start`, `claude mcp add` and `load` then begin with `uvx`. For an installed package they are as before. The next step that `ontology approve` prints and the command in the preview of `start` do the same.
+- Nothing to do after upgrading: no change to the database, the spec or the token file.
+
 ## 0.20.0 (2026-12-22)
 
 - **Access is a drawing** (#226): roles on the left, labels on the right, a line for each membership and each grant, dashed with its rule where a row rule applies. Pick a role to follow its lines; a label it has no grant on gets a lock. Click a line for the rows it gives and the audit result. It follows the timeline: a past instant shows the access of then and of now combined. The table of row counts, the audit of all roles and the rules are below it.

@@ -387,7 +387,7 @@ wheels = [
 
 [[package]]
 name = "governed-ontology"
-version = "0.20.0"
+version = "0.20.1"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
@@ -414,6 +414,7 @@ neo4j = [
 [package.dev-dependencies]
 dev = [
     { name = "anthropic" },
+    { name = "jsonschema" },
     { name = "markdown-it-py" },
     { name = "mcp" },
     { name = "neo4j" },
@@ -440,6 +441,7 @@ provides-extras = ["llm", "mcp", "neo4j", "memgraph", "mariadb", "mysql"]
 [package.metadata.requires-dev]
 dev = [
     { name = "anthropic", specifier = ">=1.0" },
+    { name = "jsonschema", specifier = ">=4" },
     { name = "markdown-it-py", specifier = ">=3" },
     { name = "mcp", specifier = ">=2" },
     { name = "neo4j", specifier = ">=5.26" },

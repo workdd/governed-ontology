@@ -3,6 +3,9 @@
 #   docker run --rm -e ONTOLOGY_DSN=postgresql://... governed-ontology status --graph shopgraph
 FROM python:3.12-slim
 
+# The MCP Registry proves the image is ours by this label; it equals `name` in server.json.
+LABEL io.modelcontextprotocol.server.name="io.github.workdd/governed-ontology"
+
 RUN useradd --create-home --uid 10001 app
 WORKDIR /opt/governed-ontology
 COPY pyproject.toml README.md LICENSE ./

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from governed_ontology import db, policy
+from governed_ontology import db, launch, policy
 from governed_ontology.audit import _valid
 from governed_ontology.introspect import ForeignKey, Table, draft_spec, edge_name, label_name, link_name
 from governed_ontology.loader import _key, _payload
@@ -552,17 +552,17 @@ def test_diff_follows_a_renamed_label_in_terms_and_ignores_order():
     assert diff(old, reordered) == []
 
 
-def test_server_json_matches_the_package_for_the_mcp_registry():
-    import json
-    from pathlib import Path
-
-    import governed_ontology
-    root = Path(__file__).resolve().parents[1]
-    server = json.loads((root / "server.json").read_text(encoding="utf-8"))
-    assert server["version"] == server["packages"][0]["version"] == governed_ontology.__version__
-    assert len(server["description"]) <= 100
-    # the registry proves the PyPI package is ours by this line in the README that PyPI shows
-    assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text(encoding="utf-8")
+@pytest.mark.parametrize("prefix, extras, start", [
+    ("/usr/local", [], "governed-ontology"),
+    ("/home/ada/.local/share/uv/tools/governed-ontology", ["pymysql"], "governed-ontology"),  # uv tool install
+    ("/home/ada/.cache/uv/archive-v0/9TBsPhgHBIkY3lfi", [], "uvx governed-ontology"),
+    ("/home/ada/.cache/uv/archive-v0/9TBsPhgHBIkY3lfi", ["pymysql", "neo4j"],
+     "uvx --from 'governed-ontology[mariadb,neo4j]' governed-ontology"),
+])
+def test_printed_commands_start_the_way_this_one_was_started(prefix, extras, start, monkeypatch):
+    monkeypatch.setattr("sys.prefix", prefix)
+    monkeypatch.setattr(launch, "find_spec", lambda module: module in extras)
+    assert launch.command() == start
 
 
 def test_helm_chart_installs_this_release():

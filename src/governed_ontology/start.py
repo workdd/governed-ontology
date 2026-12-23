@@ -23,6 +23,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from . import db, governance, introspect, runs
 from .dashboard import DashboardError, Data, check_allowed_host, make_handler
+from .launch import command
 from .spec import IDENT, SpecError
 
 CONNECT_TIMEOUT = 8
@@ -231,7 +232,7 @@ class Start:
                         "readers": l.readers} for l in spec.labels.values()],
             "people": [{"role": r, "logins": p[:MAX_NAMED], "more": max(0, len(p) - MAX_NAMED)} for r, p in people.items()],
             "notes": notes + warnings, "model": self.model if self.client else None,
-            "command": f"governed-ontology quickstart --dsn postgresql://... --schema {shlex.quote(schema)} --graph {graph}",
+            "command": f"{command()} quickstart --dsn postgresql://... --schema {shlex.quote(schema)} --graph {graph}",
         }
 
     @staticmethod

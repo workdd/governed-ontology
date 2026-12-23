@@ -3,7 +3,7 @@
   "name": "io.github.workdd/governed-ontology",
   "title": "governed-ontology",
   "description": "A PostgreSQL graph for AI agents that shows each agent only what its database role may read.",
-  "version": "0.20.0",
+  "version": "0.20.1",
   "repository": {
     "url": "https://github.com/workdd/governed-ontology",
     "source": "github"
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "governed-ontology",
-      "version": "0.20.0",
+      "version": "0.20.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"
@@ -37,6 +37,44 @@
           "description": "PostgreSQL DSN of the database role the agent acts as; the agent sees only what that role may read",
           "isRequired": true,
           "isSecret": true
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/workdd/governed-ontology:0.20.1",
+      "runtimeHint": "docker",
+      "transport": {
+        "type": "stdio"
+      },
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--add-host",
+          "value": "host.docker.internal:host-gateway",
+          "description": "Makes host.docker.internal reach this machine on Linux too; Docker Desktop already has the name"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "named",
+          "name": "--graph",
+          "description": "Graph to serve, as created by `governed-ontology quickstart` or `apply`",
+          "isRequired": true,
+          "placeholder": "shopgraph"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "ONTOLOGY_DSN",
+          "description": "PostgreSQL DSN of the database role the agent acts as; the agent sees only what that role may read. The server runs in a container: for a database on this machine write host.docker.internal as the host, not localhost",
+          "isRequired": true,
+          "isSecret": true,
+          "placeholder": "postgresql://user:password@host.docker.internal:5432/postgres"
         }
       ]
     }

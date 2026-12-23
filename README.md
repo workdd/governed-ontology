@@ -65,7 +65,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- uvx governed-ontolo
 # then, in Claude Code, ask: fill in the descriptions for mygraph
 ```
 
-`quickstart` prints the `claude mcp add` line filled in, for an installed `governed-ontology`. With uv, put `uvx` before `governed-ontology mcp`, as above.
+`quickstart` prints the `claude mcp add` line filled in.
 
 - **Database:** plain PostgreSQL is enough, with no extension. The login must be able to create a schema and a role (or pass `--approver`). With the Apache AGE extension, building the graph takes a superuser; reading it does not.
 - **Readers:** the roles that hold `SELECT` on your tables.

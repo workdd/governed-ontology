@@ -13,10 +13,10 @@
 
 There is no separate release PR. The feature PR that is released carries, as a commit of its own if you like:
 
-1. The new version in `pyproject.toml`, `src/governed_ontology/__init__.py`, `uv.lock`, `server.json` (twice), `charts/governed-ontology/Chart.yaml` (`appVersion`, and the chart's own `version`), and the image tags in `docs/guide*.md`.
+1. The new version in `pyproject.toml`, `src/governed_ontology/__init__.py`, `uv.lock`, `server.json` (three times: the last is the tag of the image), `charts/governed-ontology/Chart.yaml` (`appVersion`, and the chart's own `version`), and the image tags in `docs/guide*.md`.
 2. The `CHANGELOG.md` entry, dated.
 
-After it merges and CI on `main` is green, a maintainer publishes the GitHub release `vX.Y.Z` from `main`. That runs `release.yml`: PyPI, the container image and the MCP registry. If other PRs go into the same release, the last one to merge carries the version.
+After it merges and CI on `main` is green, a maintainer publishes the GitHub release `vX.Y.Z` from `main`. That runs `release.yml`: PyPI and the container image, then the MCP registry, which lists both. If other PRs go into the same release, the last one to merge carries the version.
 
 ### Maintainers and outside contributors
 
