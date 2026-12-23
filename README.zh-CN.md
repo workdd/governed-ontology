@@ -18,28 +18,69 @@
 | 按角色的访问控制 | 只在 Apache AGE 的标签表上启用行级安全时，[5 类 Cypher 查询中有 4 类](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)会返回该角色无权读取的数据 | 5 类全部被拦截或拒绝。示例商店的审计：[16 项探测中 0 项泄漏](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
 | 定时加载 | 每次加载都覆盖上一次，过去报告的依据随之消失；或者为每个日期保存一份完整副本 | 过去的日期仍可查询：8 次加载中，[检查的每个时间点都与源数据副本一致](https://github.com/workdd/governed-ontology/pull/204)（3 个角色）。订单、支付、评价各变 1% 的加载[只为 133 MB 的图谱增加 1.7 MB](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants)，没有变化时为 0 MB | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
 
+**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
+
+## 与 NVIDIA Auto Ontology 的对比
+
+Auto Ontology 起草语义层，并通过 SQL 回答问题；governed-ontology 控制图谱中谁能看到什么、以哪个时间点为准，以及由谁批准。
+
+| 70 个删除了外键的公开 [BIRD](https://bird-bench.github.io/) 数据库 | governed-ontology | Auto Ontology |
+| --- | --- | --- |
+| 找到的键（共 637 个） | 418 个（66%） | 303 个（48%） |
+| LLM 调用 | 70 次 | 2,770 次 |
+
+Auto Ontology 的调用还会生成术语和描述，因此调用次数比较的是成本，而不是相同的工作。每个工具各运行一次，Auto Ontology 使用的是 v1.4.0 之前的提交。
+
+**[测量结果、图表和要点对照](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)**（[在网站上查看](https://workdd.github.io/governed-ontology/comparison-auto-ontology.zh-CN.html)），[英文完整对比](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)
+
 ## 快速开始
 
+### 1. 用示例数据先看一看
+
+只需要 Docker。运行后打开它输出的链接。
+
 ```bash
-pip install governed-ontology
-governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
-governed-ontology start --dsn postgresql://user:password@host/db      # 在浏览器中按角色查看
-# 连接代理：quickstart 会输出填好的下一行
-claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology mcp --graph mygraph --allow-propose
+git clone https://github.com/workdd/governed-ontology.git
+cd governed-ontology
+docker compose up
+```
+
+### 2. 连接自己的数据库
+
+[uv](https://docs.astral.sh/uv/) 无需安装本包即可运行，并自带合适的 Python。应用会询问连接信息，展示谁能读到什么，然后构建图谱（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)）。
+
+```bash
+uvx governed-ontology start
+```
+
+要连接代理，请用命令构建图谱并添加 MCP 服务器：
+
+```bash
+uvx governed-ontology quickstart --dsn postgresql://user:password@host/db --schema public --graph mygraph
+claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- uvx governed-ontology mcp --graph mygraph --allow-propose
 # 然后在 Claude Code 中提出：fill in the descriptions for mygraph
 ```
 
-需要 Python 3.11 或更高版本：在更低的版本上，pip 只会提示 `No matching distribution found`。用 [uv](https://docs.astral.sh/uv/) 运行 `uv tool install --python 3.12 governed-ontology` 会自带合适的 Python。
+`quickstart` 会输出填好的 `claude mcp add` 命令，该命令以已安装 `governed-ontology` 为前提。使用 uv 时，请像上面那样在 `governed-ontology mcp` 前加上 `uvx`。
 
-不需要 API 密钥：由你自己的代理提出描述，由人来批准。如果希望在 `quickstart` 期间由模型撰写，请设置 `ANTHROPIC_API_KEY`；要使用任何兼容 OpenAI 的端点（包括你在本地运行的），请设置 `ONTOLOGY_LLM_ENDPOINT` 和 `ONTOLOGY_LLM_MODEL`（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)）。
+- **数据库：** 普通 PostgreSQL 即可，无需扩展。登录账号需要能创建模式和角色（角色也可用 `--approver` 指定）。安装了 Apache AGE 扩展时，构建图谱需要超级用户，读取则不需要。
+- **读者：** 对表拥有 `SELECT` 权限的角色。
+- **API 密钥：** 不需要。由你自己的代理提出描述，由人来批准。如果希望在 `quickstart` 期间由模型撰写，请设置 `ANTHROPIC_API_KEY`；要使用任何兼容 OpenAI 的端点（包括本地运行的），请设置 `ONTOLOGY_LLM_ENDPOINT` 和 `ONTOLOGY_LLM_MODEL`（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#which-model-writes-the-descriptions)）。
 
-更习惯用浏览器？只需运行 `governed-ontology start`：它会询问连接信息，展示谁能读到什么，然后就地构建图谱（[详情](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#start-on-your-own-machine)）。
+### 3. 供团队使用
 
-普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建模式和角色（角色也可用 `--approver` 指定）。在安装了 Apache AGE 扩展的数据库中，构建图谱需要超级用户，读取则不需要。对表拥有 `SELECT` 权限的角色成为图谱的读者。
+- **容器镜像：** `docker pull ghcr.io/workdd/governed-ontology`，然后[为团队打开应用](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#serve-a-team)，每人以自己的角色查看。
+- **Helm chart：** [`charts/governed-ontology`](https://github.com/workdd/governed-ontology/tree/main/charts/governed-ontology) 在 Kubernetes 上运行应用、REST API 和定时加载（[配置项与示例](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm)）。
 
-**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？克隆本仓库后运行 `docker compose up`，即可打开带示例数据的应用。
+### 其他安装方式
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
+```bash
+pip install governed-ontology
+```
+
+需要 Python 3.11 或更高版本：在更低的版本上，pip 只会提示 `No matching distribution found`。安装后，上面的命令无需 `uvx` 即可运行。
 
 ## 按目的选择
 
@@ -59,12 +100,6 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 | 部署 | 容器镜像，以及用于应用、REST API 和定时 `load`、`status`、`audit` 的 Helm chart | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm)、[Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **状态：alpha。** 在 CI 中于 PostgreSQL 16 与 AGE 1.6.0，以及不含 AGE 的 PostgreSQL 17 上测试。超级用户、表的所有者以及 `vle_roles` 中的角色可以看到整个图谱，读者仍能看到标签名等目录元数据：[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)。如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
-
-## 与 NVIDIA Auto Ontology 的对比
-
-Auto Ontology 起草语义层，并通过 SQL 回答问题。governed-ontology 控制图谱中谁能看到什么、以哪个时间点为准，以及由谁批准。
-在 70 个删除了外键的公开 [BIRD](https://bird-bench.github.io/) 数据库上，governed-ontology 用 70 次 LLM 调用找到 637 个键中的 418 个（66%），Auto Ontology 用 2,770 次找到 303 个（48%）；后者的调用还会生成术语和描述。
-**[测量结果、图表和要点对照](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)**（[在网站上查看](https://workdd.github.io/governed-ontology/comparison-auto-ontology.zh-CN.html)），[英文完整对比](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)
 
 ## 文档
 
