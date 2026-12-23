@@ -552,19 +552,6 @@ def test_diff_follows_a_renamed_label_in_terms_and_ignores_order():
     assert diff(old, reordered) == []
 
 
-def test_server_json_matches_the_package_for_the_mcp_registry():
-    import json
-    from pathlib import Path
-
-    import governed_ontology
-    root = Path(__file__).resolve().parents[1]
-    server = json.loads((root / "server.json").read_text(encoding="utf-8"))
-    assert server["version"] == server["packages"][0]["version"] == governed_ontology.__version__
-    assert len(server["description"]) <= 100
-    # the registry proves the PyPI package is ours by this line in the README that PyPI shows
-    assert f"<!-- mcp-name: {server['name']} -->" in (root / "README.md").read_text(encoding="utf-8")
-
-
 def test_helm_chart_installs_this_release():
     from pathlib import Path
 

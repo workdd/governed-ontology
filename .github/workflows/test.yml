@@ -138,6 +138,18 @@ jobs:
           ask localhost:9000/api/session | grep -q '"login": "p_nina"'
           ask 'localhost:9000/api/search?q=Ada' | grep -q '"text": "Ada"'
           ! run postgresql://postgres:test@db:5432/postgres --rm 2> refused.txt; grep -q superuser refused.txt
+  image-mcp:
+    # The image as the MCP Registry lists it: an MCP server over stdio, on both platforms of the release
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: docker build -t governed-ontology:ci .
+      - run: uv run pytest -q tests/test_registry.py
+        env: { GOVERNED_ONTOLOGY_IMAGE: "governed-ontology:ci" }
   helm:
     runs-on: ubuntu-latest
     steps:
