@@ -1,6 +1,7 @@
 // Explore: the graph as one role sees it at one instant, or the difference between two instants.
 import { api } from "./api.js";
 import { el, fail, full, icon, muted, shapeIcon, show, tag } from "./dom.js";
+import { SIGN, chips } from "./diff.js";
 import { Graph, idOf, overlay } from "./graph.js";
 import { t } from "./strings.js";
 
@@ -9,6 +10,7 @@ let graph, root, parts, ctx, drawn = "", current = null, extra = { vertices: [],
 function build() {
   const button = (name, ic, act) => el("button", { onclick: act, title: t(`explore.${name}`), "aria-label": t(`explore.${name}`) }, icon(ic));
   parts = {
+    changes: el("button", { hidden: true, onclick: () => graph.frame() }, t("explore.fit_changes")), crowded: el("div", { class: "muted", hidden: true }, t("explore.crowded")),
     cy: el("div", { id: "cy", role: "img" }), title: el("h1", {}), sub: el("div", { class: "muted", id: "counts" }), legend: el("div", { id: "legend" }),
     side: el("aside", { id: "side", "aria-live": "polite" }), empty: el("div", { id: "empty", hidden: true }), diff: el("div", { id: "diff" }),
     mode: el("div", { class: "seg", role: "group", "aria-label": t("explore.mode") }, ["data", "model"].map((m) =>
@@ -17,7 +19,7 @@ function build() {
   root = el("div", { class: "explore" }, el("div", { id: "canvas" }, parts.cy,
     el("div", { class: "over head" }, parts.title, parts.sub, parts.diff), el("div", { class: "over tools" }, parts.mode,
       el("div", { class: "seg" }, button("zoom_in", "plus", () => graph.zoom(1.3)), button("zoom_out", "minus", () => graph.zoom(1 / 1.3)),
-        el("button", { onclick: () => graph.fit() }, t("explore.fit")), el("button", { onclick: () => graph.tidy() }, t("explore.tidy")))),
+        parts.changes, el("button", { onclick: () => graph.fit() }, t("explore.fit")), el("button", { onclick: () => graph.tidy() }, t("explore.tidy")))),
     parts.legend, parts.empty), parts.side);
 }
 
@@ -26,7 +28,7 @@ export const explore = {
   mount(main) {
     if (!root) build();
     main.replaceChildren(root);
-    graph ||= new Graph(parts.cy, { onPick: (d) => ctx.set({ node: d.id }), onOpen: (d) => !d.model && expand(d.id), onClear: () => ctx.state.node && ctx.set({ node: null }) });
+    graph ||= new Graph(parts.cy, { onPick: (d) => !d.source && ctx.set({ node: d.id }), top: () => below(), onRoom: (n) => { parts.crowded.hidden = !n; }, onOpen: (d) => !d.model && expand(d.id), onClear: () => ctx.state.node && ctx.set({ node: null }) });
     window.explore = graph;  // for tests and the curious
   },
   async show(c) {
@@ -36,7 +38,6 @@ export const explore = {
     const when = [t(state.at ? "explore.title_at" : "explore.title_now", { role: c.who, at: full(state.at) }),
       state.known ? t("explore.title_known", { known: full(state.known) }) : ""];
     parts.title.textContent = when.join("");
-    parts.cy.setAttribute("aria-label", t("explore.graph_label", { role: c.who }));
     const view = [role, state.at, state.known, state.from, model].join();
     if (view !== drawn) {
       root.classList.add("busy");
@@ -47,7 +48,7 @@ export const explore = {
         current = { o, g, d };
         extra = { vertices: [], edges: [] };
         graph.kinds = o.labels.filter((l) => l.kind === "vertex").map((l) => l.label);
-        paint(model);
+        paint(model, true);
         drawn = view;
       } catch (e) {
         if (!c.current()) return;
@@ -69,11 +70,20 @@ async function changesOf(c, stops) {
   return api.changes(c.role, a, b);
 }
 
-function paint(model) {
+/** Where the title ends, and on a narrow screen the buttons under it: pixels from the top of the canvas. */
+function below() {
+  const top = parts.cy.getBoundingClientRect().top, narrow = matchMedia("(max-width: 960px)").matches;
+  return Math.max(84, ...[...root.querySelectorAll(narrow ? ".head, .tools" : ".head")].map((e) => e.getBoundingClientRect().bottom - top + 8));
+}
+
+/** fresh: another view, not the same one with more nodes. */
+function paint(model, fresh = false) {
   const { o, g, d } = current;
   parts.diff.replaceChildren();
+  parts.changes.hidden = true;
   if (model) {
     graph.drawModel(o.labels);
+    parts.cy.setAttribute("aria-label", t("explore.graph_label", { role: ctx.who }));
     parts.sub.textContent = t("explore.model_hint");
     parts.empty.hidden = true;
     legend(o, false);
@@ -81,19 +91,37 @@ function paint(model) {
   }
   const { vertices, edges, marks } = overlay({ vertices: [...g.graph.vertices, ...extra.vertices], edges: [...g.graph.edges, ...extra.edges] }, d || { changes: [] });
   if (d) {
-    const count = (k) => Object.values(d.labels).filter((l) => l.kind === "vertex").reduce((s, l) => s + l[k], 0);
-    parts.diff.replaceChildren(el("span", { class: "muted" }, t("explore.since", { from: full(ctx.state.from) }), ": "),
-      ...[["added", "+"], ["removed", "−"], ["changed", "~"]].map(([k, sign]) => el("span", { class: `mark ${k}` }, `${sign} ${count(k)} ${t(`explore.${k}`)} `)),
+    if (fresh) graph.only = null;
+    tally(d);
+    parts.changes.hidden = !marks.size;
+    parts.crowded.hidden = true;
+    parts.diff.append(parts.crowded,
       d.truncated ? muted(t("explore.more_changes")) : "",
       d.not_compared.length ? muted(t("explore.not_compared", { labels: d.not_compared.join(", ") })) : "");
   }
-  graph.draw(vertices, edges, marks);
   const say = [t("explore.counts", { v: g.graph.vertices.length, e: g.graph.edges.length })];
   if (g.graph.truncated.length) say.push(t("explore.sampled", { labels: g.graph.truncated.join(", ") }));
   parts.sub.replaceChildren(say.join(". "), g.warning ? el("div", { class: "err" }, g.warning) : "");
+  const only = fresh ? null : graph.only, fitted = marks.size || graph.framed;
+  graph.draw(vertices, edges, marks);
+  parts.cy.setAttribute("aria-label", t("explore.graph_label", { role: ctx.who }) + graph.spoken());
+  if (fresh && fitted) graph.frame();
+  else if (only) graph.isolate(only);
   parts.empty.hidden = vertices.length > 0;
   if (!vertices.length) parts.empty.replaceChildren(el("b", {}, t("explore.empty", { role: ctx.who })), muted(t(o.labels.every((l) => l.visible === null) ? "explore.empty_grant" : "explore.empty_help")));
   legend(o, true);
+}
+
+/** How many nodes were added, changed and removed, or links where only links were; each a button that leaves only that kind. */
+function tally(d) {
+  const of = (kind) => Object.fromEntries(Object.keys(SIGN).map((k) => [k, Object.values(d.labels).filter((l) => l.kind === kind).reduce((s, l) => s + l[k], 0)]));
+  const nodes = of("vertex"), links = of("edge"), some = (n) => Object.values(n).some(Boolean);
+  const row = el("div", { class: "chips" });
+  const draw = () => row.replaceChildren(el("span", { class: "muted" }, t("explore.since", { from: full(ctx.state.from) }), ":"),
+    ...(some(nodes) ? chips(nodes, graph.only, pick) : some(links) ? [...chips(links, graph.only, pick), el("span", { class: "muted" }, t("explore.links_only"))] : [t("explore.no_change")]));
+  const pick = (k) => { const was = graph.only; graph.isolate(k); draw(); row.querySelector(`[data-kind=${k || was}]`)?.focus(); };
+  draw();
+  parts.diff.replaceChildren(row);
 }
 
 function legend(o, canHide) {
@@ -185,8 +213,7 @@ function nodeCard(o, label, key, n) {
 
 function story(h) {
   if (!h) return [muted(t("node.history_absent"))];
-  const kind = { added: "ok", removed: "bad", changed: "warn" };
-  return [...h.events.map((e) => el("div", { class: "event" }, el("div", { class: "line" }, el("span", {}, full(e.at)), tag(t(`node.${e.change}`), kind[e.change])),
+  return [...h.events.map((e) => el("div", { class: "event" }, el("div", { class: "line" }, el("span", {}, full(e.at)), tag(`${SIGN[e.change]} ${t(`node.${e.change}`)}`, "mod")),
     Object.entries(e.fields || {}).map(([k, [a, b]]) => el("div", { class: "small" }, `${k}: `, el("s", {}, show(a)), " ", el("b", {}, show(b)))))),
   h.events.length ? "" : muted(t("node.history_none")), h.partial ? muted(t("node.history_partial")) : "", h.events.length ? el("p", { class: "muted small" }, t("node.entered")) : ""];
 }

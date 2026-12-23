@@ -2,6 +2,7 @@
 // compare with, and a bar per load for what it changed.
 import { $, S, day, el, full, icon } from "./dom.js";
 import { STATIC } from "./api.js";
+import { brisk } from "./diff.js";
 import { t } from "./strings.js";
 
 const STEP = 46, SIDE = 48, LINE = 60, BAR = 40;
@@ -85,12 +86,13 @@ export class Timeline {
       if (l && sum(l)) {
         const cut = sum(l) > most, unit = BAR / (cut ? sum(l) : most);
         let y = LINE - 7;
-        for (const k of ["added", "removed", "changed"]) {
+        for (const k of ["changed", "added", "removed"]) {
           if (!l[k]) continue;
-          const h = Math.max(2, l[k] * unit);
+          const h = Math.max(1, l[k] * unit);
           g.append(S("rect", { x: x - wide / 2, y: y - h, width: wide, height: h, rx: 1.5, class: k }));
           y -= h + 1;
         }
+        if (l.changed && this.gap >= 40) g.append(S("text", { x: x + wide / 2 + 3, y: LINE - 8, class: "count changed" }, `~${brisk(l.changed)}`));
         if (cut) g.append(S("path", { d: `M${x - wide / 2 - 3} ${LINE - 24}l${wide + 6} -5v4l${-wide - 6} 5z`, class: "break" }));  // taller than drawn
         g.append(S("title", {}, t("time.bar", { at: this.names[i], ...l })));
       }
