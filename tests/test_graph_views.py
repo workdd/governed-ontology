@@ -387,6 +387,20 @@ def test_a_change_stands_out_and_says_what_changed(chromium, store):  # noqa: F8
         assert now.pop(ada["id"])["opacity"] == 1 and all(m["opacity"] < 0.2 and not m["label"] for m in now.values())
         page.keyboard.press("Enter")  # the chip keeps the focus, and lets go again
         assert all(m["opacity"] == 1 for m in look(page, "explore"))
+        page.click("#diff [data-kind=changed]")
+        page.evaluate("(id) => explore.cy.getElementById(id).emit('tap')", ada["id"])
+        with page.expect_response("**/api/neighbours?*"):
+            page.click("#expand")
+        page.wait_for_timeout(300)
+        assert page.get_attribute("#diff [data-kind=changed]", "aria-pressed") == "true"  # more links, still one kind
+        assert page.evaluate("() => explore.only") == "changed"
+
+        page.click("[data-mode=model]")
+        settled(page)
+        page.click("#nav a[data-view=changes]")
+        page.click("#on-graph")  # the data, though the model was open last
+        settled(page)
+        assert any(m["kind"] == "changed" for m in look(page, "explore"))
         page.click("#compare-toggle")
         settled(page)
         assert look(page, "explore") == [] and not page.evaluate("() => explore.cy.nodes('.quiet').length")
@@ -476,6 +490,19 @@ def test_many_changes_and_changed_links_stay_readable(chromium, store):  # noqa:
         assert min(m["size"] for m in links.values()) > 3.5
         page.click("#load-side button.change >> nth=0")
         assert page.inner_text(".oldnew tbody tr").split() == ["to", "Thing", "5", "→", "Thing", "2"]
+
+        twin = {**link(2, 3), "kind": "edge", "change": "changed"}  # two links between the same nodes
+        answer["is"] = [{**twin, "key": "a", "fields": {"price": [1, 2]}}, {**twin, "key": "a#2", "fields": {"price": [4, 5]}}]
+        page.click(f"[data-load='{T1}']")
+        settled(page)
+        page.click(f"[data-load='{T2}']")
+        settled(page)
+        for i, said in enumerate(("1 → 2", "4 → 5")):
+            page.click(f"#load-side button.change >> nth={i}")
+            assert [" ".join(x.split()) for x in page.locator(".oldnew tbody tr").all_inner_texts()] == [f"price {said}"]
+            page.click("#load-side button.close")
+        page.evaluate("() => loadMap.cy.edges('.changed').emit('tap')")  # they are one line: both changes
+        assert page.locator(".oldnew").count() == 2
 
 
 def test_a_static_copy_draws_both_also_at_a_past_instant(chromium, store, tmp_path):  # noqa: F811

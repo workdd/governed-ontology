@@ -91,6 +91,7 @@ function paint(model, fresh = false) {
   }
   const { vertices, edges, marks } = overlay({ vertices: [...g.graph.vertices, ...extra.vertices], edges: [...g.graph.edges, ...extra.edges] }, d || { changes: [] });
   if (d) {
+    if (fresh) graph.only = null;
     tally(d);
     parts.changes.hidden = !marks.size;
     parts.crowded.hidden = true;
@@ -119,7 +120,6 @@ function tally(d) {
   const draw = () => row.replaceChildren(el("span", { class: "muted" }, t("explore.since", { from: full(ctx.state.from) }), ":"),
     ...(some(nodes) ? chips(nodes, graph.only, pick) : some(links) ? [...chips(links, graph.only, pick), el("span", { class: "muted" }, t("explore.links_only"))] : [t("explore.no_change")]));
   const pick = (k) => { const was = graph.only; graph.isolate(k); draw(); row.querySelector(`[data-kind=${k || was}]`)?.focus(); };
-  graph.only = null;
   draw();
   parts.diff.replaceChildren(row);
 }

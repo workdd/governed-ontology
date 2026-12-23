@@ -87,7 +87,8 @@ export function overlay(g, d) {
   for (const c of d.changes.filter((x) => x.kind === "edge")) {
     for (const end of [c.from, c.to, c.was_from, c.was_to]) if (end) need(end);
     edges.push({ label: c.label, from: c.from, to: c.to });
-    marks.set(`${c.label}|${idOf(...c.from)}|${idOf(...c.to)}`, { change: c.change, says: saying(fieldsOf(c, name)) });
+    const id = `${c.label}|${idOf(...c.from)}|${idOf(...c.to)}`, other = marks.get(id);
+    if (c.change === "changed" || other?.change !== "changed" || other.was) marks.set(id, { change: c.change, says: saying(fieldsOf(c, name)) });
     const was = c.was_from && `${c.label}|${idOf(...c.was_from)}|${idOf(...c.was_to)}`;
     if (was && !marks.has(was) && !links.has(was)) {  // where it led before: dashed, but one change and not a removal
       edges.push({ label: c.label, from: c.was_from, to: c.was_to });

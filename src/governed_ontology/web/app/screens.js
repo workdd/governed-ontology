@@ -52,7 +52,7 @@ function list(c, d, draw) {
   const rows = d.changes.filter((x) => (!only.change || x.change === only.change) && (!only.label || x.label === only.label));
   return [...(d.warnings || []).map((w) => el("div", { class: "err" }, w)),
     d.changes.length ? el("div", { class: "chips" }, chips(totals, only.change, (k) => { only.change = k; draw(); }), el("span", { class: "gap" }),
-      Object.entries(d.labels).map(([l, n]) => chip("label", l, `${l} `, el("span", { class: "muted" }, n.added + n.removed + n.changed))), el("span", { class: "gap" }), el("button", { id: "on-graph", onclick: () => c.go({ view: "explore", node: null }) }, t("changes.on_graph"))) : muted(t("changes.none")),
+      Object.entries(d.labels).map(([l, n]) => chip("label", l, `${l} `, el("span", { class: "muted" }, n.added + n.removed + n.changed))), el("span", { class: "gap" }), el("button", { id: "on-graph", onclick: () => c.go({ view: "explore", node: null, mode: null }) }, t("changes.on_graph"))) : muted(t("changes.none")),
     d.not_compared.length ? muted(t("changes.not_compared", { labels: d.not_compared.join(", ") })) : "",
     rows.length ? table([t("changes.change"), t("changes.label"), t("changes.key"), t("changes.what")], rows.map((x) => row(tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, TAG[x.change]), x.label,
       x.from ? "" : el("button", { class: "link", onclick: () => c.go({ view: "explore", node: `${x.label}|${x.key}` }) }, x.key),

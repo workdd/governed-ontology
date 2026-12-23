@@ -145,10 +145,10 @@ async function drawLoad(c, load, kinds, panel) {
   canvas.setAttribute("aria-label", t("loads.drawn_label", { role: c.who, at: full(load.as_of) }) + graph.spoken());
   const idFor = (x) => (x.kind === "vertex" ? idOf(x.label, x.key) : linkOf(x)), byId = new Map(d.changes.map((x) => [idFor(x), x])), nodes = new Map(vertices.map((v) => [idOf(v.label, v.key), v]));
   const end = (e) => nodes.get(idOf(...e))?.text || e.join(" ");
-  graph.card = (id) => {
+  graph.card = (id, picked) => {  // links between the same two nodes are one line: a row of the list means its own change, the line all of them
     if (!graph.has(id) || !(nodes.has(id) || byId.has(id))) id = null;
     graph.select(id);
-    panel.replaceChildren(...(!id ? listed() : nodes.has(id) ? card(c, nodes.get(id), byId.get(id), kinds, load) : linkCard(byId.get(id), end)));
+    panel.replaceChildren(...(!id ? listed() : nodes.has(id) ? card(c, nodes.get(id), byId.get(id), kinds, load) : linkCard(picked ? [picked] : d.changes.filter((x) => idFor(x) === id), end)));
   };
   graph.row = (id) => {  // the pointer is on a node: show its row
     for (const b of panel.querySelectorAll("[data-node]")) {
@@ -163,7 +163,7 @@ async function drawLoad(c, load, kinds, panel) {
     if (!sum(total)) return [el("p", {}, `${t("changes.none")}.`)];
     const line = (x) => {
       const id = idFor(x), what = saying(fieldsOf(x, end));
-      return el("button", { class: "line change", "data-node": id, onclick: () => graph.card(id), onmouseenter: () => graph.point(id), onmouseleave: () => graph.point(null), onfocus: () => graph.point(id), onblur: () => graph.point(null) },
+      return el("button", { class: "line change", "data-node": id, onclick: () => graph.card(id, x), onmouseenter: () => graph.point(id), onmouseleave: () => graph.point(null), onfocus: () => graph.point(id), onblur: () => graph.point(null) },
         el("span", {}, mark(x.change), x.kind === "vertex" ? [shapeIcon(kinds.indexOf(x.label)), nodes.get(id).text] : `${end(x.from)} → ${end(x.to)}`, what ? el("span", { class: "what" }, what) : ""), el("span", { class: "muted" }, x.label));
     };
     const rows = first ? [] : d.changes.filter((x) => !graph.only || x.change === graph.only).sort((a, b) => STACK.indexOf(a.change) - STACK.indexOf(b.change));
@@ -181,10 +181,13 @@ const kindTag = (x) => tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, TAG[
 const oldNew = (fields) => el("table", { class: "oldnew" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", { scope: "col" }, t("loads.old")), el("th", { scope: "col" }, t("loads.new")))),
   el("tbody", {}, Object.entries(fields).map(([k, [a, b]]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, el("s", {}, show(a))), el("td", {}, "→ ", el("b", {}, show(b)))))));
 
-/** A link of the drawing that the load changed. */
-function linkCard(x, end) {
-  const fields = fieldsOf(x, end);
-  return [closer(), el("h2", {}, `${end(x.from)} → ${end(x.to)}`), muted(x.label), kindTag(x), Object.keys(fields).length ? oldNew(fields) : ""];
+/** A link of the drawing that the load changed, with each of its changes. */
+function linkCard(changes, end) {
+  const [x] = changes;
+  return [closer(), el("h2", {}, `${end(x.from)} → ${end(x.to)}`), muted(x.label), ...changes.flatMap((c) => {
+    const fields = fieldsOf(c, end);
+    return [kindTag(c), Object.keys(fields).length ? oldNew(fields) : ""];
+  })];
 }
 
 /** A node of the drawing: its properties, old and new where the load changed them. */
