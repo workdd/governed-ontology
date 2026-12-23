@@ -479,9 +479,7 @@ def test_many_changes_and_changed_links_stay_readable(chromium, store):  # noqa:
         assert page.is_visible("text=Some names are left out") == (len(boxes(page, "loadMap")) < 40)
 
         answer["is"] = few
-        page.click(f"[data-load='{T1}']")  # and back, for the other answer
-        settled(page)
-        page.click(f"[data-load='{T2}']")
+        page.reload()  # the page asks once for all loads
         settled(page)
         links = {m["said"]: m for m in look(page) if not m["node"]}
         assert set(links) == {f"ORDERS_PRODUCT\n{x}" for x in ("to: Thing 5 → Thing 2", "before", "price: 3 → 4  +1")}
@@ -494,9 +492,7 @@ def test_many_changes_and_changed_links_stay_readable(chromium, store):  # noqa:
 
         twin = {**link(2, 3), "kind": "edge", "change": "changed"}  # two links between the same nodes
         answer["is"] = [{**twin, "key": "a", "fields": {"price": [1, 2]}}, {**twin, "key": "a#2", "fields": {"price": [4, 5]}}]
-        page.click(f"[data-load='{T1}']")
-        settled(page)
-        page.click(f"[data-load='{T2}']")
+        page.reload()
         settled(page)
         for i, said in enumerate(("1 → 2", "4 → 5")):
             page.click(f"#load-side button.change >> nth={i}")
@@ -551,17 +547,12 @@ def test_every_load_that_is_picked_is_painted(chromium, store):  # noqa: F811
         third = painted(page)
         assert third["added"] == ["Lamp"] and len(third["removed"]) == 1 and third["changed"] == []
         assert title() == "2026-03-01, compared with 2026-02-01"  # the last load that succeeded
-        places = "() => Object.fromEntries(loadMap.cy.nodes('.quiet').map((n) => [n.id(), n.position()]))"
-        before = page.evaluate(places)
 
         def pick(at):
             page.click(f"[data-load='{at}']")
             settled(page)
         pick(T2)
         assert painted(page) == second and title() == "2026-02-01, compared with 2026-01-01"
-        after = page.evaluate(places)
-        both = before.keys() & after.keys()
-        assert both and all(before[k] == pytest.approx(after[k]) for k in both)  # what did not change did not move
         pick(T1)
         first = painted(page)
         assert "Ada" in first["added"] and first["changed"] == first["removed"] == []
@@ -600,6 +591,114 @@ def test_every_load_that_is_picked_is_painted(chromium, store):  # noqa: F811
         page.go_back()
         settled(page)
         assert painted(page) == second
+
+
+STILL = """() => { const { cy } = loadMap; return {
+    nodes: Object.fromEntries(cy.nodes().map((n) => [n.id(), [n.renderedPosition('x'), n.renderedPosition('y')]])),
+    view: [cy.zoom(), cy.pan('x'), cy.pan('y')] }; }"""
+
+
+def test_loads_are_one_picture_that_stays_still(chromium, store):  # noqa: F811
+    """From load to load, in any order, no node moves and the view does not either: only the marks change."""
+    third_load(store["admin"])
+    with app(chromium, store, "#loads?role=sales_north") as page:
+        seen = {}
+
+        def look_at(how):
+            page.wait_for_timeout(400)
+            now = page.evaluate(STILL)
+            assert now["view"] == pytest.approx(seen.setdefault("view", now["view"])), how
+            for k, at in now["nodes"].items():
+                assert at == pytest.approx(seen.setdefault(k, at)), (how, k)
+
+        def visit():
+            for at in (T3, T2, T1, T3, T1, T2):  # back, and jumps
+                page.click(f"[data-load='{at}']")
+                settled(page)
+                look_at(at)
+            for step in ("prev", "next", "next", "prev"):
+                page.click(f"[data-step={step}]")
+                settled(page)
+                look_at(step)
+                for mode in ("before", "after", "diff"):
+                    if page.is_enabled(f"[data-show={mode}]"):
+                        page.click(f"[data-show={mode}]")
+                        look_at(f"{step}, {mode}")
+        visit()
+        assert len(seen) > 8
+        page.click("text=Fit changes")  # only the reader moves the view
+        page.click("[aria-label='Zoom in']")
+        page.evaluate("() => { loadMap.cy.panBy({ x: 31, y: -17 }); loadMap.moved = true; }")
+        seen.clear()
+        visit()
+
+        places = "() => Object.fromEntries(loadMap.places)"
+        was = page.evaluate(places)
+        read = {f"{label}|{k}" for label in LABELS for at in (T1, T2, T3)
+                for k in rows(store["admin"], "sales_north", label, at) or {}}
+        assert was.keys() == read  # a gap stands only for what the role itself reads in another load
+        page.set_viewport_size({"width": 1000, "height": 700})
+        page.goto(page.url.replace("at=", "was="))  # opened anew, at another load and on a smaller screen
+        page.reload()
+        settled(page)
+        assert page.evaluate(places) == was
+
+
+def test_a_load_that_cannot_be_read_does_not_take_the_others_with_it(chromium, store):  # noqa: F811
+    third_load(store["admin"])
+    with running(serve(store["admin"], "shopgraph", port=0)) as url:
+        # not opened(): the refused answer is an error in the console
+        page = chromium.new_page(viewport={"width": 1280, "height": 860})
+        try:
+            page.route(f"**/api/changes?*from={T1[:10]}*", lambda r: r.fulfill(status=400, json={"error": "too slow"}))
+            page.goto(url + "#loads?role=sales_north")
+            settled(page)
+            assert painted(page)["added"] == ["Lamp"]
+            page.click("[data-step=prev]")
+            page.wait_for_selector("#load-side >> text=too slow")
+            page.unroute(f"**/api/changes?*from={T1[:10]}*")
+            page.click("#load-side button")
+            page.wait_for_selector("#load-side button.change")
+            settled(page)
+            assert painted(page)["changed"] == ["Ada L."]
+        finally:
+            page.close()
+
+
+def test_before_after_and_diff_show_the_values_of_their_date(chromium, store):  # noqa: F811
+    third_load(store["admin"])
+    with app(chromium, store, "#loads?role=sales_north") as page:
+        names = lambda: {m["said"] for m in look(page) if m["node"]}  # noqa: E731
+
+        def show(mode):
+            page.click(f"[data-show={mode}]")
+            assert page.get_attribute(f"[data-show={mode}]", "aria-pressed") == "true"
+        assert page.get_attribute("[data-show=diff]", "aria-pressed") == "true"
+        gone = painted(page)["removed"][0]
+        assert names() == {"Lamp", gone}
+        show("before")
+        assert names() == {gone} and painted(page) == {"changed": [], "added": [], "removed": [gone]}
+        page.click("#load-side button.change:has-text('Lamp')")
+        assert "Not in the graph at that date" in page.inner_text("#load-side")
+        show("after")
+        assert names() == {"Lamp"} and "12" in page.inner_text("#load-side")  # the card follows: its price
+        page.click("#load-side button.close")
+        assert painted(page) == {"changed": [], "added": ["Lamp"], "removed": []}
+
+        page.click("[data-step=prev]")  # the choice stays for the next load
+        settled(page)
+        assert names() == {"Ada L.\nname: Ada L."}
+        assert not page.evaluate("() => loadMap.cy.nodes('.quiet').length")
+        show("before")
+        assert names() == {"Ada\nname: Ada"} and "2026-01-01" in page.get_attribute("#load-map", "aria-label")
+        page.evaluate("() => loadMap.cy.nodes('.changed').emit('tap')")
+        lines = lambda: [" ".join(x.split()) for x in page.locator("#load-side .line").all_inner_texts()]  # noqa: E731
+        assert "name Ada" in lines() and "2026-01-01" in page.inner_text("#load-side h3 >> nth=0")
+        show("diff")
+        assert names() == {"Ada L.\nname: Ada → Ada L."} and "name Ada L." in lines()
+        page.click("[data-step=prev]")
+        settled(page)
+        assert page.is_disabled("[data-show=before]")  # nothing was there before the first load
 
 
 def test_explore_paints_each_comparison_and_instant(chromium, store):  # noqa: F811

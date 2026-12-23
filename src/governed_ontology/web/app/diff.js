@@ -26,6 +26,12 @@ export function saying(fields) {
   return `${short(name)}: ${short(a)} → ${short(b)}${all.length > 1 ? `  +${all.length - 1}` : ""}`;
 }
 
+/** The value before or after of the first field that changed, and how many more there are. */
+export function was(fields, after) {
+  const all = Object.entries(fields || {});
+  return all.length ? `${short(all[0][0])}: ${short(all[0][1][after ? 1 : 0])}${all.length > 1 ? `  +${all.length - 1}` : ""}` : "";
+}
+
 /** Buttons with the number of changes of each kind; pressing one leaves only that kind. */
 export function chips(totals, only, pick) {
   return KINDS.filter((k) => totals[k]).map((k) => el("button", { class: `chip kind ${k}`, "data-kind": k, "aria-pressed": String(only === k), title: t("explore.only", { kind: t(`explore.${k}`) }),
