@@ -18,6 +18,23 @@
 | 역할별 접근 관리 | Apache AGE 라벨 테이블에 행 수준 보안만 걸면 [Cypher 쿼리 5종 중 4종](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)이 볼 수 없어야 할 데이터를 돌려줍니다 | 5종 모두 막히거나 거부됩니다. 예시 쇼핑몰 감사에서 [검사 16개 중 누출 0개](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
 | 주기 적재 | 적재할 때마다 이전 값을 덮어써서 지난 보고서의 근거가 사라집니다. 아니면 날짜마다 전체 사본을 둬야 합니다 | 과거 시점을 그대로 조회합니다. 8번 적재하며 [확인한 모든 시점이 원본 사본과 일치](https://github.com/workdd/governed-ontology/pull/204)했습니다(역할 3개). 주문, 결제, 리뷰의 1%가 바뀐 적재는 [133 MB 그래프에 1.7 MB](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants)를 더하고, 변경이 없으면 0 MB 입니다 | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
 
+**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 그래프를 역할과 날짜를 바꿔 가며 봅니다. 쓸 데이터베이스가 없으면 이 저장소를 받아 `docker compose up` 을 실행하세요. 예시 데이터로 앱이 열립니다.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
+
+## NVIDIA Auto Ontology 와 비교
+
+Auto Ontology 는 시맨틱 레이어 초안을 만들고 SQL 로 질문에 답하며, governed-ontology 는 그래프에서 누가 무엇을 어느 시점 기준으로 보는지, 누가 승인했는지를 통제합니다.
+
+| 외래 키를 지운 공개 [BIRD](https://bird-bench.github.io/) 데이터베이스 70개 | governed-ontology | Auto Ontology |
+| --- | --- | --- |
+| 찾은 키 (전체 637개) | 418개 (66%) | 303개 (48%) |
+| LLM 호출 | 70번 | 2,770번 |
+
+Auto Ontology 의 호출에는 용어와 설명 생성도 들어 있어, 호출 수는 같은 작업이 아니라 비용을 비교한 값입니다. 도구마다 한 번씩 실행했고, Auto Ontology 는 v1.4.0 이전 커밋으로 측정했습니다.
+
+**[전체 비교, 그림, 각자 나은 점](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md)** ([사이트에서 보기](https://workdd.github.io/governed-ontology/comparison-auto-ontology.ko.html))
+
 ## 빠른 시작
 
 ```bash
@@ -37,10 +54,6 @@ API 키는 필요 없습니다. 쓰던 에이전트가 설명을 제안하고, �
 
 확장을 설치하지 않은 일반 PostgreSQL 에서 그대로 돌아갑니다. 접속 계정은 스키마와 역할을 만들 수 있어야 합니다(역할은 `--approver` 로 대신 지정 가능). Apache AGE 확장이 설치된 데이터베이스에서는 그래프를 만들 때 superuser 가 필요하고, 읽을 때는 필요 없습니다. 테이블에 `SELECT` 권한이 있는 역할이 그래프의 읽기 권한자가 됩니다.
 
-**[라이브 데모](https://workdd.github.io/governed-ontology/demo/)**: 같은 그래프를 역할과 날짜를 바꿔 가며 봅니다. 쓸 데이터베이스가 없으면 이 저장소를 받아 `docker compose up` 을 실행하세요. 예시 데이터로 앱이 열립니다.
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="같은 Cypher 쿼리가 sales_north 에는 다른 행을 돌려주고, support 에는 거부되며, as_of 를 주면 1월의 이름을 돌려준다" width="100%"></p>
-
 ## 목적별로 고르기
 
 처음 써 볼 때는 `quickstart` 만으로 충분합니다. 필요한 행만 열어 보세요.
@@ -59,12 +72,6 @@ API 키는 필요 없습니다. 쓰던 에이전트가 설명을 제안하고, �
 | 배포한다 | 컨테이너 이미지, 앱과 REST API 와 정기 `load`, `status`, `audit` 용 Helm 차트 | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm), [Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **상태: 알파.** CI 에서 PostgreSQL 16 과 AGE 1.6.0, AGE 없는 PostgreSQL 17 로 검증합니다. superuser, 테이블 소유자, `vle_roles` 의 역할은 그래프 전체를 보고, 읽기 역할도 라벨 이름 같은 카탈로그 메타데이터는 볼 수 있습니다: [위협 모델](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). 우회 방법을 찾았다면 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)를 보세요.
-
-## NVIDIA Auto Ontology 와 비교
-
-Auto Ontology 는 시맨틱 레이어 초안을 만들고 SQL 로 질문에 답합니다. governed-ontology 는 그래프에서 누가 무엇을 어느 시점 기준으로 보는지, 누가 승인했는지를 통제합니다.
-외래 키를 지운 공개 [BIRD](https://bird-bench.github.io/) 데이터베이스 70개에서 governed-ontology 는 키 637개 중 418개(66%)를 LLM 호출 70번으로, Auto Ontology 는 303개(48%)를 2,770번으로 찾았습니다. Auto Ontology 의 호출에는 용어와 설명 생성도 들어 있습니다.
-**[전체 비교, 그림, 각자 나은 점](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.ko.md)** ([사이트에서 보기](https://workdd.github.io/governed-ontology/comparison-auto-ontology.ko.html))
 
 ## 문서
 

@@ -18,6 +18,23 @@
 | 按角色的访问控制 | 只在 Apache AGE 的标签表上启用行级安全时，[5 类 Cypher 查询中有 4 类](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated)会返回该角色无权读取的数据 | 5 类全部被拦截或拒绝。示例商店的审计：[16 项探测中 0 项泄漏](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
 | 定时加载 | 每次加载都覆盖上一次，过去报告的依据随之消失；或者为每个日期保存一份完整副本 | 过去的日期仍可查询：8 次加载中，[检查的每个时间点都与源数据副本一致](https://github.com/workdd/governed-ontology/pull/204)（3 个角色）。订单、支付、评价各变 1% 的加载[只为 133 MB 的图谱增加 1.7 MB](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants)，没有变化时为 0 MB | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
 
+**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？克隆本仓库后运行 `docker compose up`，即可打开带示例数据的应用。
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
+
+## 与 NVIDIA Auto Ontology 的对比
+
+Auto Ontology 起草语义层，并通过 SQL 回答问题；governed-ontology 控制图谱中谁能看到什么、以哪个时间点为准，以及由谁批准。
+
+| 70 个删除了外键的公开 [BIRD](https://bird-bench.github.io/) 数据库 | governed-ontology | Auto Ontology |
+| --- | --- | --- |
+| 找到的键（共 637 个） | 418 个（66%） | 303 个（48%） |
+| LLM 调用 | 70 次 | 2,770 次 |
+
+Auto Ontology 的调用还会生成术语和描述，因此调用次数比较的是成本，而不是相同的工作。每个工具各运行一次，Auto Ontology 使用的是 v1.4.0 之前的提交。
+
+**[测量结果、图表和要点对照](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)**（[在网站上查看](https://workdd.github.io/governed-ontology/comparison-auto-ontology.zh-CN.html)），[英文完整对比](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)
+
 ## 快速开始
 
 ```bash
@@ -37,10 +54,6 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 
 普通 PostgreSQL 即可，无需安装扩展。登录账号需要能创建模式和角色（角色也可用 `--approver` 指定）。在安装了 Apache AGE 扩展的数据库中，构建图谱需要超级用户，读取则不需要。对表拥有 `SELECT` 权限的角色成为图谱的读者。
 
-**[在线演示](https://workdd.github.io/governed-ontology/demo/)**：同一个图谱在不同角色和日期下的样子。手边没有数据库？克隆本仓库后运行 `docker compose up`，即可打开带示例数据的应用。
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="同一条 Cypher 查询对 sales_north 返回不同的行，对 support 被拒绝，加上 as_of 则返回一月份的名称" width="100%"></p>
-
 ## 按目的选择
 
 试用时只需 `quickstart`。需要时再打开对应的行。
@@ -59,12 +72,6 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- governed-ontology m
 | 部署 | 容器镜像，以及用于应用、REST API 和定时 `load`、`status`、`audit` 的 Helm chart | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm)、[Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **状态：alpha。** 在 CI 中于 PostgreSQL 16 与 AGE 1.6.0，以及不含 AGE 的 PostgreSQL 17 上测试。超级用户、表的所有者以及 `vle_roles` 中的角色可以看到整个图谱，读者仍能看到标签名等目录元数据：[威胁模型](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model)。如发现绕过方法，请参阅 [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md)。
-
-## 与 NVIDIA Auto Ontology 的对比
-
-Auto Ontology 起草语义层，并通过 SQL 回答问题。governed-ontology 控制图谱中谁能看到什么、以哪个时间点为准，以及由谁批准。
-在 70 个删除了外键的公开 [BIRD](https://bird-bench.github.io/) 数据库上，governed-ontology 用 70 次 LLM 调用找到 637 个键中的 418 个（66%），Auto Ontology 用 2,770 次找到 303 个（48%）；后者的调用还会生成术语和描述。
-**[测量结果、图表和要点对照](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.zh-CN.md)**（[在网站上查看](https://workdd.github.io/governed-ontology/comparison-auto-ontology.zh-CN.html)），[英文完整对比](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)
 
 ## 文档
 

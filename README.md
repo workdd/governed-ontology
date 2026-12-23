@@ -20,6 +20,23 @@
 | Access per role | Row-level security on Apache AGE's label tables alone: [4 of 5 kinds of Cypher query](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#why-the-access-policy-is-generated) return data the role may not read | All 5 are blocked or denied. The audit of the example shop: [0 of 16 probes leak](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#try-it-in-five-minutes) | [Access](https://workdd.github.io/governed-ontology/demo/#access) |
 | Scheduled loads | Each load overwrites the last, and what a report was based on is gone; or every date is kept as a full copy | Past dates stay readable: over 8 loads, [every instant checked matched a copy of the source](https://github.com/workdd/governed-ontology/pull/204), for 3 roles. A load where 1% of orders, payments and reviews changed [adds 1.7 MB to a 133 MB graph](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#keeping-and-reading-past-instants), one with no change 0 MB | [Loads](https://workdd.github.io/governed-ontology/demo/#loads) |
 
+**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? In a clone of this repository, `docker compose up` starts the app with sample data.
+
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
+
+## Compared with NVIDIA Auto Ontology
+
+Auto Ontology drafts a semantic layer and answers questions over SQL; governed-ontology controls who sees what in a graph, at which date, and who approved it.
+
+| 70 public [BIRD](https://bird-bench.github.io/) databases, foreign keys removed | governed-ontology | Auto Ontology |
+| --- | --- | --- |
+| Keys found, of 637 | 418 (66%) | 303 (48%) |
+| LLM calls | 70 | 2,770 |
+
+Auto Ontology's calls also write terms and descriptions, so the call counts compare cost, not the same work. Each tool ran once, with Auto Ontology at a commit before v1.4.0.
+
+**[Full comparison, figures and where each is stronger](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)** ([on the site](https://workdd.github.io/governed-ontology/comparison-auto-ontology.html))
+
 ## Quick start
 
 ```bash
@@ -39,10 +56,6 @@ Prefer the browser? `governed-ontology start` alone asks for the connection, sho
 
 Plain PostgreSQL is enough, with no extension to install. The login must be able to create a schema and a role (or pass `--approver`). Where the Apache AGE extension is installed, building the graph takes a superuser; reading it does not. The roles that hold `SELECT` on your tables become the graph's readers.
 
-**[Live demo](https://workdd.github.io/governed-ontology/demo/)**: one graph as different roles see it, on any date. No database at hand? In a clone of this repository, `docker compose up` starts the app with sample data.
-
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/hero.svg" alt="The same Cypher query returns different rows for sales_north, is denied for support, and returns January's names with as_of" width="100%"></p>
-
 ## Pick by goal
 
 `quickstart` is enough to try it. Open a row only when you need it.
@@ -61,12 +74,6 @@ Plain PostgreSQL is enough, with no extension to install. The login must be able
 | Deploy it | A container image, and a Helm chart for the app, the REST API and scheduled `load`, `status` and `audit` | [Deploy](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#deploy-container-and-helm), [Commands](https://github.com/workdd/governed-ontology/blob/main/docs/guide.md#commands) |
 
 **Status: alpha.** Tested in CI on PostgreSQL 16 with AGE 1.6.0, and on PostgreSQL 17 without AGE. Superusers, table owners and roles in `vle_roles` see the whole graph, and readers can still see catalog metadata such as label names: [threat model](https://github.com/workdd/governed-ontology/blob/main/docs/security.md#threat-model). Found a way around it? See [SECURITY.md](https://github.com/workdd/governed-ontology/blob/main/SECURITY.md).
-
-## Compared with NVIDIA Auto Ontology
-
-Auto Ontology drafts a semantic layer and answers questions over SQL. governed-ontology controls who sees what in a graph, at which date, and who approved it.
-On 70 public [BIRD](https://bird-bench.github.io/) databases with their foreign keys removed, governed-ontology found 418 of 637 keys (66%) with 70 LLM calls, and Auto Ontology 303 (48%) with 2,770; its calls also write terms and descriptions.
-**[Full comparison, figures and where each is stronger](https://github.com/workdd/governed-ontology/blob/main/docs/comparison-auto-ontology.md)** ([on the site](https://workdd.github.io/governed-ontology/comparison-auto-ontology.html))
 
 ## Documentation
 
