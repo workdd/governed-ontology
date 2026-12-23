@@ -50,7 +50,8 @@ const TEXT = {
   },
   explore: {
     title_now: "What {role} sees now", title_at: "What {role} saw on {at}", title_known: ", as known {known}",
-    data: "Data", model: "Model", fit: "Fit", tidy: "Tidy up", zoom_in: "Zoom in", zoom_out: "Zoom out", mode: "Show",
+    data: "Data", model: "Model", fit: "Fit all", fit_changes: "Fit changes", only: "Show only what was {kind}", end_from: "from", end_to: "to", before: "before", links_only: "(links)",
+    crowded: "Some names are left out. Pick one kind, zoom in, or point at a node.", spoken: "Changed: {what}{more}.", spoken_more: "; and {n} more", tidy: "Tidy up", zoom_in: "Zoom in", zoom_out: "Zoom out", mode: "Show",
     counts: "{v} nodes, {e} links", sampled: "A sample: {labels} have more. Search, or open a node's links, to reach the rest.",
     empty: "{role} sees nothing here at this time.", empty_grant: "It has no grant on any label of this graph. Pick another role in View as.", empty_help: "Pick another role in View as, or a later stop on the timeline.",
     denied: "{label}: no grant", hide: "Hide or show {label}", graph_label: "Graph of what {role} sees. The panel beside it lists the same labels and counts.",
@@ -98,7 +99,7 @@ const TEXT = {
     title: "Changes", lead: "Nodes and links added, removed and changed between two instants, as {role} sees them. A row that came into its reach counts as added.",
     pick: "Pick two instants on the timeline: the outlined handle is the start, the filled one the end.", from_to: "{from} to {to}", change: "Change", label: "Label", key: "Key",
     what: "What", was: "was {from} to {to}", none: "No change that this role may see", more: "More changes are left out. governed-ontology changes lists them.",
-    rows: "Rows visible at each load", no_access: "no access", all: "All", need_two: "There is only one instant so far, so there is nothing to compare.",
+    rows: "Rows visible at each load", no_access: "no access", all: "All", on_graph: "Show on the graph", need_two: "There is only one instant so far, so there is nothing to compare.",
     not_compared: "Not compared, because this role could not read them at one of the two: {labels}",
   },
   access: {

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.1 (2026-12-23)
+
+- **Changed nodes stand out in the graph** (#228), on Loads and when comparing in Explore. A changed node is the largest, drawn on top, with a heavy purple ring, a `~` and what changed under its name, such as `status: open → shipped`. Added has a `+` and removed a `−`, so the difference does not rest on colour. The rest of the graph steps back, and the view starts at the changes.
+- `~ 2 changed`, `+ 24 added` and `− 1 removed` are buttons that leave only that kind. On Loads, pointing at a row of the list lights up its node, and the reverse.
+- Links with changed values, or that lead elsewhere now, are marked and labelled as well.
+- The charts of Loads and the timeline print the number of changed rows beside its bar, and draw changed rows at the base, where loads compare.
+- The purple is the same in the graph, the charts, the buttons and the lists. Amber was too close to the colours of two labels.
+- Changes has a button that opens the comparison on the graph.
+- Nothing to do after upgrading: what a role may read and what is counted are as before.
+
 ## 0.20.0 (2026-12-22)
 
 - **Access is a drawing** (#226): roles on the left, labels on the right, a line for each membership and each grant, dashed with its rule where a row rule applies. Pick a role to follow its lines; a label it has no grant on gets a lock. Click a line for the rows it gives and the audit result. It follows the timeline: a past instant shows the access of then and of now combined. The table of row counts, the audit of all roles and the rules are below it.

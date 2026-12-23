@@ -846,7 +846,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: load
-              image: ghcr.io/workdd/governed-ontology:0.20.0
+              image: ghcr.io/workdd/governed-ontology:0.20.1
               args: [load, --graph, shopgraph, --scheduled-by, "0 2 * * *", --time-zone, Asia/Seoul, --max-age, 26h]
               envFrom: [{secretRef: {name: shopgraph-load}}]   # ONTOLOGY_DSN, ONTOLOGY_SOURCE_DSN, GOVERNED_ONTOLOGY_NEO4J_*
 ```
@@ -982,10 +982,10 @@ With `--tokens`, one server opens the same app for many people. Each signs in wi
 
 1. **Pick a role in View as.** The graph redraws in place, so what one role sees and another does not is what appears and disappears.
 2. **Move the handle on the timeline**, or press Play. Each dot is a load, each flag a tag, and the bars show how many nodes a load added, removed and changed for that role.
-3. **Press Compare** for a second handle. Added nodes get a green ring, removed ones are dashed red, changed ones have a double amber ring.
+3. **Press Compare** for a second handle. A changed node is the largest, with a heavy purple ring, a `~` and what changed under its name, such as `status: open → shipped`. Added nodes have a green ring and a `+`, removed ones a dashed red ring and a `−`; the rest of the graph steps back. The view starts at the changes: **Fit all** shows the whole graph, **Fit changes** goes back. Press `~ 2 changed` to see one kind only.
 4. **Click a node** to read why the role may see it (the grant and the row rule), its properties, and its history.
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-compare.png" alt="The same graph with order 103 added in green, order 101 dashed in red and two customers with an amber ring" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-compare.png" alt="The same graph with order 103 added in green, order 101 dashed in red and two customers with a purple ring and their old and new values" width="100%"></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/dashboard-node.png" alt="Customer Cyd selected as sales_south saw it on 1 March: the grant, the row rule on region, the properties and the history" width="100%"></p>
 
@@ -1013,13 +1013,13 @@ Explore, Compare roles, Changes, Access and Query read as the role you pick, and
 
 <p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/access-graph.png" alt="Access: sales_south is in sales, whose lines lead to five labels; the line to Customers says region = south, Payments has a lock, and the panel says 18 rows are visible and match the rules" width="100%"></p>
 
-**Loads: what each load changed.** A column per load, a row per label. The counts are what the role itself reads before and after the load, so a row that comes into its reach counts as added, and a label it cannot read shows no count at all. "n/a" marks a label it could not read at one of the two instants. Click a load to draw it: added green, changed with an amber ring, removed dashed red. Click a node for its old and new values. A red ✕ is a failed run, and leads to its error; it shows only if your login may see runs. The newest 24 loads are counted, or as many as fit in 8 seconds. Neo4j and Memgraph show no such counts.
+**Loads: what each load changed.** A column per load, a row per label. The counts are what the role itself reads before and after the load, so a row that comes into its reach counts as added, and a label it cannot read shows no count at all. "n/a" marks a label it could not read at one of the two instants. The number of changed rows stands beside its bar, because a bar of one or two rows is thin. Click a load to draw it, with the same marks as Compare in Explore. Point at a row of the list to find its node, or at a node to find its row; click either for the old and new values. A link that carries values, or leads elsewhere now, is marked too, with its old way dashed. Where there is no room for every name, changed nodes get theirs first, and the page says that some are left out. A red ✕ is a failed run, and leads to its error; it shows only if your login may see runs. The newest 24 loads are counted, or as many as fit in 8 seconds. Neo4j and Memgraph show no such counts.
 
 **Loads: the runs.** Green is fresh, red is stale: older than the `--max-age` its loads recorded, or than `dashboard --max-age 1d` where they recorded none. The login that loads and the graph's approvers see runs; other logins see none. The app only reads; it cannot start a load.
 
 See it with sample data on the [live demo](https://workdd.github.io/governed-ontology/demo/#loads).
 
-<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/load-changes.png" alt="The Loads screen of the demo: bars per label for twelve monthly loads as sales_all sees them, a failed run in red, and the October load drawn on the graph, with its 24 added and 3 changed rows listed beside it" width="100%"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/workdd/governed-ontology/main/docs/img/load-changes.png" alt="The Loads screen of the demo: bars per label for twelve monthly loads as sales_all sees them, a failed run in red, and the October load drawn on the graph, with its 24 added and 3 changed rows marked and listed beside it" width="100%"></p>
 
 Scenarios come from `--scenarios FILE`, a JSON list of `{title, description, cypher, columns, labels, runs: [{label, role, as_of, known_at}]}` (`sql` in place of `cypher` and `columns` on the postgres store); `labels` names the vertex labels to draw. Without it they are derived from the applied spec and the load log: each reader, each load's valid time, and the graph as it stood before each later load.
 
@@ -1174,7 +1174,7 @@ A permission error is 403, a refused or malformed request 400, a missing or wron
 The image holds the CLI, the REST API and the MCP server; releases push it to `ghcr.io/workdd/governed-ontology`, and `docker build -t governed-ontology .` builds it from a checkout. It runs as a non-root user.
 
 ```bash
-docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.20.0 status --graph shopgraph
+docker run --rm -e ONTOLOGY_DSN=postgresql://... ghcr.io/workdd/governed-ontology:0.20.1 status --graph shopgraph
 ```
 
 `charts/governed-ontology` runs on Kubernetes, next to a PostgreSQL, and a Neo4j or Memgraph if the graph is there, that run elsewhere:

@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from itertools import combinations
 
 import psycopg
 import pytest
@@ -328,6 +329,155 @@ def test_loads_show_bars_failures_and_what_a_load_changed(chromium, store):  # n
         assert "orders is gone" in page.evaluate("() => document.activeElement.innerText")
 
 
+# ------------------------------------------------- changes stand out
+def look(page, graph="loadMap"):
+    """What each marked element of a drawing looks like on the screen."""
+    return page.evaluate("""(name) => { const { cy } = window[name], zoom = cy.zoom();
+        return cy.elements('.mark').map((e) => ({
+        id: e.id(), node: e.isNode(), kind: ['added', 'changed', 'removed'].find((k) => e.hasClass(k)),
+        said: e.data('said'), label: e.style('label'), level: e.numericStyle('z-index'), opacity: e.numericStyle('opacity'),
+        color: e.style(e.isNode() ? 'border-color' : 'line-color'), line: e.style(e.isNode() ? 'border-style' : 'line-style'),
+        size: e.isNode() ? e.renderedWidth() : e.numericStyle('width') * zoom,
+        ring: e.isNode() ? e.numericStyle('border-width') * zoom : 0,
+        sign: e.isNode() ? String(e.style('background-image')).match(/mark-(\\w+)\\.svg/)?.[1] : null,
+        at: e.isNode() ? [e.renderedPosition('x') / cy.width(), e.renderedPosition('y') / cy.height()] : null })); }""", graph)
+
+
+def boxes(page, graph):
+    """The places of the names of the changes, in pixels."""
+    return page.evaluate("""(name) => window[name].cy.nodes('.mark').filter((n) => n.style('label')).map((n) => {
+        const z = window[name].cy.zoom();
+        const b = n.boundingBox({ includeNodes: false, includeOverlays: false, includeUnderlays: false });
+        return [n.id(), b.x1 * z, b.x2 * z, b.y1 * z, b.y2 * z]; })""", graph)
+
+
+def test_a_change_stands_out_and_says_what_changed(chromium, store):  # noqa: F811
+    """Ada is renamed, a lamp comes, a review goes. A card number changes too, for finance only."""
+    third_load(store["admin"])
+    with app(chromium, store, f"#explore?role=sales_north&from={T1.replace('+', '%2B')}") as page:
+        seen = [m for m in look(page, "explore") if m["node"]]
+        by = {k: [m for m in seen if m["kind"] == k] for k in ("added", "changed", "removed")}
+        assert [m["said"] for m in by["changed"]] == ["Ada L.\nname: Ada → Ada L."] == [m["label"] for m in by["changed"]]
+        assert [m["said"] for m in by["added"]] == ["Lamp"] and len(by["removed"]) == 1
+        ada = by["changed"][0]
+        for other in by["added"] + by["removed"]:
+            assert ada["size"] > 1.3 * other["size"] and ada["ring"] > other["ring"] and ada["level"] > other["level"]
+        assert [{m["sign"] for m in by[k]} for k in by] == [{k} for k in by]  # +, ~ and −, not the colour alone
+        assert {m["line"] for m in by["removed"]} == {"dashed"} and ada["line"] == "solid"
+        colors = {k: {m["color"] for m in by[k]} for k in by}
+        assert len(set.union(*colors.values())) == 3
+        labels = page.evaluate("() => [...new Set(explore.cy.nodes().map((n) => n.style('background-color')))]")
+        assert len(labels) > 2 and not colors["changed"] & set(labels)
+        quiet = page.evaluate("() => explore.cy.nodes('.quiet').map((n) => n.numericStyle('opacity'))")
+        assert max(quiet) < 0.5 < ada["opacity"]
+        assert all(0 < x < 1 and 0 < y < 1 for m in seen for x, y in [m["at"]])  # the first view holds every change
+        told = page.get_attribute("#cy", "aria-label")
+        assert "Ada L., name: Ada → Ada L." in told
+        assert "card_last4" not in told + json.dumps(seen) and "0000" not in told + json.dumps(seen)
+
+        for _ in range(4):
+            page.click("[aria-label='Zoom out']")
+        page.wait_for_timeout(100)
+        far = next(m for m in look(page, "explore") if m["kind"] == "changed")
+        assert far["size"] == pytest.approx(ada["size"], rel=0.05)  # as large on the screen when zoomed out
+
+        page.click("#diff [data-kind=changed]")
+        now = {m["id"]: m for m in look(page, "explore") if m["node"]}
+        assert page.get_attribute("#diff [data-kind=changed]", "aria-pressed") == "true"
+        assert now.pop(ada["id"])["opacity"] == 1 and all(m["opacity"] < 0.2 and not m["label"] for m in now.values())
+        page.keyboard.press("Enter")  # the chip keeps the focus, and lets go again
+        assert all(m["opacity"] == 1 for m in look(page, "explore"))
+        page.click("#compare-toggle")
+        settled(page)
+        assert look(page, "explore") == [] and not page.evaluate("() => explore.cy.nodes('.quiet').length")
+        assert not page.is_visible("text=Fit changes")
+
+
+def test_the_list_of_a_load_and_its_drawing_point_at_each_other(chromium, store):  # noqa: F811
+    with app(chromium, store, f"#loads?role=sales_north&at={T2.replace('+', '%2B')}") as page:
+        want = expected(store["admin"], "sales_north", T1, T2)["Customers"]["changed"]
+        assert page.locator(f"[data-load='{T2}'] .count.changed").all_text_contents() == [f"~{want}"]
+        row = page.locator("#load-side button.change")
+        assert row.count() == 1 and "changed" in row.inner_text() and "name: Ada → Ada L." in row.inner_text()
+        lit = lambda: page.evaluate("() => loadMap.cy.nodes('.lit.mark').map((n) => n.data('text'))")  # noqa: E731
+        assert lit() == []
+        page.focus("#load-side [data-kind=changed]")
+        page.keyboard.press("Tab")  # on from the chip to the row
+        assert lit() == ["Ada L."]
+        page.keyboard.press("Shift+Tab")
+        assert lit() == []
+        page.evaluate("() => loadMap.cy.nodes('.changed').emit('mouseover')")
+        assert "on" in row.get_attribute("class").split()
+        page.evaluate("() => loadMap.cy.nodes('.changed').emit('mouseout')")
+        assert "on" not in row.get_attribute("class").split()
+        page.focus("#load-side button.change")
+        page.keyboard.press("Enter")
+        assert page.inner_text(".oldnew tbody tr").split() == ["name", "Ada", "→", "Ada", "L."]
+
+
+def test_many_changes_and_changed_links_stay_readable(chromium, store):  # noqa: F811
+    """Made-up answers, for what the shop does not have: links that carry values or lead elsewhere, and a crowd."""
+    node = lambda label, i, text: {"label": label, "key": f"[{i}]", "text": text, "group": None, "properties": {"id": i}}
+    vertices = [node("Orders", i, f"#{i}") for i in range(1, 121)] + [node("Products", i, f"Thing {i}") for i in range(1, 9)]
+    link = lambda i, j: {"label": "ORDERS_PRODUCT", "from": ["Orders", f"[{i}]"], "to": ["Products", f"[{j}]"]}
+    edges = [link(i, i % 8 + 1) for i in range(1, 121)]
+    order = lambda i, change, **more: {"label": "Orders", "kind": "vertex", "key": f"[{i}]", "change": change, **more}
+    fields = {"status": ["open", "shipped " * 9], "quantity": [1, 2], "note": [None, "x"]}
+    crowd = [order(i, "changed", fields=fields) for i in range(1, 41)]
+    crowd += [order(i, "added", properties={"id": i}) for i in range(41, 121)]
+    few = [{**link(1, 2), "kind": "edge", "key": "a", "change": "changed", "fields": {},
+            "was_from": ["Orders", "[1]"], "was_to": ["Products", "[5]"]},
+           {**link(2, 3), "kind": "edge", "key": "b", "change": "changed", "fields": {"price": [3, 4], "rate": [1, 2]}}]
+    answer = {}
+
+    def count(changes, kind):
+        out = {}
+        for c in changes:
+            if c["kind"] == kind:
+                out.setdefault(c["label"], {"kind": kind, "added": 0, "removed": 0, "changed": 0})[c["change"]] += 1
+        return out
+
+    def changes(route):
+        route.fulfill(json={"labels": count(answer["is"], "vertex") | count(answer["is"], "edge"), "changes": answer["is"],
+                            "truncated": False, "incomplete": [], "not_compared": []})
+
+    def graph(route):
+        route.fulfill(json={"graph": {"vertices": vertices, "edges": edges, "truncated": [], "denied": []}, "warning": None})
+    with app(chromium, store, "#access?role=sales_north") as page:
+        page.route("**/api/changes?*", changes)
+        page.route("**/api/graph?*", graph)
+        answer["is"] = crowd
+        page.click("#nav a[data-view=loads]")
+        settled(page)
+        marks = look(page)
+        sizes = [m["size"] for m in marks if m["kind"] == "changed"]
+        assert len(sizes) == 40 and min(sizes) > 30
+        assert all(len(line) < 60 for m in marks for line in m["said"].split("\n")) and "+2" in marks[0]["said"]
+        for only in (None, "changed"):
+            if only:
+                page.click("#load-side [data-kind=changed]")
+                assert page.locator("#load-side button.change").count() == 40
+            named = boxes(page, "loadMap")
+            assert len(named) >= 10
+            for (a, ax1, ax2, ay1, ay2), (b, bx1, bx2, by1, by2) in combinations(named, 2):  # no name covers another
+                assert min(ax2, bx2) - max(ax1, bx1) < 8 or min(ay2, by2) - max(ay1, by1) < 8, (a, b)  # 8: space around a text
+        assert page.is_visible("text=Some names are left out") == (len(boxes(page, "loadMap")) < 40)
+
+        answer["is"] = few
+        page.click(f"[data-load='{T1}']")  # and back, for the other answer
+        settled(page)
+        page.click(f"[data-load='{T2}']")
+        settled(page)
+        links = {m["said"]: m for m in look(page) if not m["node"]}
+        assert set(links) == {f"ORDERS_PRODUCT\n{x}" for x in ("to: Thing 5 → Thing 2", "before", "price: 3 → 4  +1")}
+        assert {m["kind"] for m in links.values()} == {"changed"}  # one change, not a removal and an addition
+        assert links["ORDERS_PRODUCT\nbefore"]["line"] == "dashed"
+        assert links["ORDERS_PRODUCT\nto: Thing 5 → Thing 2"]["line"] == "solid"
+        assert min(m["size"] for m in links.values()) > 3.5
+        page.click("#load-side button.change >> nth=0")
+        assert page.inner_text(".oldnew tbody tr").split() == ["to", "Thing", "5", "→", "Thing", "2"]
+
+
 def test_a_static_copy_draws_both_also_at_a_past_instant(chromium, store, tmp_path):  # noqa: F811
     third_load(store["admin"])
     scenarios = tmp_path / "s.json"
@@ -357,3 +507,4 @@ def test_a_static_copy_draws_both_also_at_a_past_instant(chromium, store, tmp_pa
         page.click(f"[data-load='{T2}']")
         settled(page)
         assert page.evaluate("() => loadMap.cy.nodes('.changed').map((n) => n.data('text'))") == ["Ada L."]
+        assert [m["sign"] for m in look(page)] == ["changed"]  # its sign is a file of the copy

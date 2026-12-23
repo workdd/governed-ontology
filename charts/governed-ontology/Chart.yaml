@@ -4,8 +4,8 @@ description: >-
   A read-only REST API and an app for a team over a graph governed by governed-ontology, with loads, freshness checks and
   audits as CronJobs, one set per graph. PostgreSQL (and Neo4j or Memgraph, if used) runs elsewhere.
 type: application
-version: 0.6.2
-appVersion: "0.20.0"
+version: 0.6.3
+appVersion: "0.20.1"
 home: https://github.com/workdd/governed-ontology
 sources:
   - https://github.com/workdd/governed-ontology

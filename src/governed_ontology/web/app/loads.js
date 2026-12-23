@@ -1,11 +1,12 @@
 // What each load changed, per label, as the picked role sees it; and one load drawn on the graph.
 // The counts come from what the role reads before and after a load, never from the load's own record.
 import { api } from "./api.js";
+import { KINDS, SIGN, TAG, brisk, chips, fieldsOf, mark, saying } from "./diff.js";
 import { S, day, el, fail, full, icon, muted, num, row, shapeIcon, show, table, tag } from "./dom.js";
 import { Graph, idOf, overlay } from "./graph.js";
 import { t } from "./strings.js";
 
-const KINDS = ["added", "changed", "removed"], SIGN = { added: "+", changed: "~", removed: "−" }, KIND = { added: "ok", removed: "bad", changed: "warn" };
+const STACK = ["changed", "added", "removed"];  // from the baseline up: changes are few, and on one line they compare across the loads
 const asked = new Map();  // by role: counting takes a while, and a click on a load shows the page again. The timeline is kept as long
 let graph = null, canvas = null, legendOf = null;
 
@@ -41,7 +42,7 @@ export async function loadChanges(c, runs, sample, toFailure) {
   const box = el("section", { class: "picture" }, head, rows.length ? el("div", { class: "card" }, bars(c, loads, rows, kinds, picked, failuresOf(runs, loads), sample, toFailure)) : muted(t("loads.changes_nothing", { role: who })),
     no.length ? el("p", { class: "muted", id: "locked-labels" }, icon("lock"), " ", t("loads.locked", { role: who, labels: no.join(", ") })) : "",
     el("div", { class: "row" }, el("h2", { id: "drawn-title" }, t(first ? "loads.drawn_first" : "loads.drawn", { at: full(picked.as_of) })), el("span", { class: "grow" }),
-      el("div", { class: "seg" }, zoom("zoom_in", "plus", () => graph.zoom(1.3)), zoom("zoom_out", "minus", () => graph.zoom(1 / 1.3)), el("button", { onclick: () => graph.fit() }, t("explore.fit")))),
+      el("div", { class: "seg" }, zoom("zoom_in", "plus", () => graph.zoom(1.3)), zoom("zoom_out", "minus", () => graph.zoom(1 / 1.3)), el("button", { onclick: () => graph.frame() }, t("explore.fit_changes")), el("button", { onclick: () => graph.fit() }, t("explore.fit")))),
     el("div", { class: "split" }, canvas, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
   return { box, draw: () => drawLoad(c, picked, kinds, panel) };
 }
@@ -63,11 +64,11 @@ function failuresOf(runs, loads) {
 
 // a row per label, a column per load; one scale for all, from the loads after the first, which brings everything
 function bars(c, loads, rows, kinds, picked, failures, sample, toFailure) {
-  const left = 132, right = 8, top = 24, rh = 30, room = 22, w = 960, base = top + rows.length * rh, h = base + 22;
+  const left = 132, right = 8, top = 24, rh = 32, room = 24, w = 960, base = top + rows.length * rh, h = base + 22;
   const columns = [];
   loads.forEach((l, i) => { columns.push(...failures.filter((f) => f.before === i), { load: l }); });
   columns.push(...failures.filter((f) => f.before === loads.length));
-  const slot = (w - left - right) / Math.max(columns.length, 8), bar = Math.min(22, slot * 0.6), times = loads.map((l) => l.as_of);
+  const slot = (w - left - right) / Math.max(columns.length, 8), bar = Math.min(22, slot * 0.36), times = loads.map((l) => l.as_of);
   const whole = loads.filter((l) => l.before !== null), most = Math.max(1, ...(whole.length ? whole : loads).flatMap((l) => rows.map((r) => sum(l.labels[r.label]))));
   const told = (l) => {
     const what = rows.filter((r) => sum(l.labels[r.label])).map((r) => `${r.label}: ${say(l.labels[r.label])}`), not = l.not_compared.length ? `${t("loads.not_compared_help", { role: c.who, labels: l.not_compared.join(", ") })}.` : "";
@@ -99,12 +100,13 @@ function bars(c, loads, rows, kinds, picked, failures, sample, toFailure) {
         if (!total) return null;
         const cut = total > most, unit = room / (cut ? total : most);
         let y = y0;
-        for (const k of KINDS) {
+        for (const k of STACK) {
           if (!v[k]) continue;
-          const tall = Math.max(2, v[k] * unit);
+          const tall = Math.max(1, v[k] * unit);
           g.append(S("rect", { x: mid - bar / 2, y: y - tall, width: bar, height: tall, rx: 1.5, class: k }));
           y -= tall + 1;
         }
+        if (v.changed) g.append(S("text", { x: mid + bar / 2 + 3, y: y0 - 2, class: "count changed" }, `${SIGN.changed}${brisk(v.changed)}`));  // the number beside the bar, so that the bar need not be longer than it is
         if (cut) g.append(S("path", { d: `M${mid - bar / 2 - 3} ${y0 - 16}l${bar + 6} -5v4l${-bar - 6} 5z`, class: "break" }));
         return g;
       }),
@@ -122,9 +124,9 @@ function asTable(loads, rows) {
 
 // ------------------------------------------------------------- one load on the graph
 async function drawLoad(c, load, kinds, panel) {
-  graph ||= new Graph(canvas, { inPage: true, onPick: (x) => graph.card?.(x.id), onOpen() {}, onClear: () => graph.card?.(null) });  // needs its place on the page
+  graph ||= new Graph(canvas, { inPage: true, onPick: (x) => graph.card?.(x.id), onOpen() {}, onClear: () => graph.card?.(null), onPoint: (id) => graph.row?.(id), onRoom: (n) => graph.room?.(n) });  // needs its place on the page
   window.loadMap = graph;  // for tests and the curious
-  graph.card = null;
+  graph.card = graph.row = graph.room = null;
   let g, d;
   try {
     [g, d] = await Promise.all([api.graph(c.role, load.as_of), load.before === null ? null : api.changes(c.role, load.before, load.as_of)]);
@@ -134,39 +136,63 @@ async function drawLoad(c, load, kinds, panel) {
   const first = !d, base = g.graph;
   d ||= { truncated: false, not_compared: [], labels: load.labels, changes: base.vertices.map((v) => ({ ...v, kind: "vertex", change: "added" })) };  // nothing was there before
   const { vertices, edges, marks } = overlay(base, d);
-  if (first) for (const e of edges) marks.set(`${e.label}|${idOf(...e.from)}|${idOf(...e.to)}`, "added");
+  if (first) for (const e of edges) marks.set(linkOf(e), { change: "added", says: "" });
+  const crowded = el("span", { hidden: true }, t("explore.crowded"));
+  graph.room = (n) => { crowded.hidden = !n; };
   graph.kinds = kinds;
-  graph.draw(vertices, edges, marks, !first);
-  graph.fit();
-  const byId = new Map(d.changes.filter((x) => x.kind === "vertex").map((x) => [idOf(x.label, x.key), x])), nodes = new Map(vertices.map((v) => [idOf(v.label, v.key), v]));
+  graph.draw(vertices, edges, marks);
+  graph.frame();
+  canvas.setAttribute("aria-label", t("loads.drawn_label", { role: c.who, at: full(load.as_of) }) + graph.spoken());
+  const idFor = (x) => (x.kind === "vertex" ? idOf(x.label, x.key) : linkOf(x)), byId = new Map(d.changes.map((x) => [idFor(x), x])), nodes = new Map(vertices.map((v) => [idOf(v.label, v.key), v]));
   const end = (e) => nodes.get(idOf(...e))?.text || e.join(" ");
   graph.card = (id) => {
-    if (!nodes.has(id)) id = null;
+    if (!graph.has(id) || !(nodes.has(id) || byId.has(id))) id = null;
     graph.select(id);
-    panel.replaceChildren(...(id ? card(c, nodes.get(id), byId.get(id), kinds, load) : listed()));
+    panel.replaceChildren(...(!id ? listed() : nodes.has(id) ? card(c, nodes.get(id), byId.get(id), kinds, load) : linkCard(byId.get(id), end)));
   };
+  graph.row = (id) => {  // the pointer is on a node: show its row
+    for (const b of panel.querySelectorAll("[data-node]")) {
+      const on = b.dataset.node === id;
+      b.classList.toggle("on", on);
+      if (on) panel.scrollTop += Math.min(0, b.offsetTop - panel.scrollTop) + Math.max(0, b.offsetTop + b.offsetHeight - panel.scrollTop - panel.clientHeight);
+    }
+  };
+  let pressed = null;
   const listed = () => {
     const total = Object.fromEntries(KINDS.map((k) => [k, Object.values(d.labels).reduce((s, l) => s + l[k], 0)]));
     if (!sum(total)) return [el("p", {}, `${t("changes.none")}.`)];
-    return [el("div", { class: "chips" }, KINDS.filter((k) => total[k]).map((k) => tag(`${SIGN[k]} ${total[k].toLocaleString("en-US")} ${t(`explore.${k}`)}`, KIND[k]))), muted(t("loads.drawn_help")),
-      ...(first ? [] : d.changes).map((x) => (x.kind === "vertex" ? el("button", { class: "line", "data-node": idOf(x.label, x.key), onclick: () => graph.card(idOf(x.label, x.key)) }, el("span", {}, mark(x.change), shapeIcon(kinds.indexOf(x.label)), nodes.get(idOf(x.label, x.key)).text), el("span", { class: "muted" }, x.label))
-        : el("div", { class: "line" }, el("span", { class: "wrap" }, mark(x.change), `${end(x.from)} → ${end(x.to)}`), el("span", { class: "muted" }, x.label)))),
+    const line = (x) => {
+      const id = idFor(x), what = saying(fieldsOf(x, end));
+      return el("button", { class: "line change", "data-node": id, onclick: () => graph.card(id), onmouseenter: () => graph.point(id), onmouseleave: () => graph.point(null), onfocus: () => graph.point(id), onblur: () => graph.point(null) },
+        el("span", {}, mark(x.change), x.kind === "vertex" ? [shapeIcon(kinds.indexOf(x.label)), nodes.get(id).text] : `${end(x.from)} → ${end(x.to)}`, what ? el("span", { class: "what" }, what) : ""), el("span", { class: "muted" }, x.label));
+    };
+    const rows = first ? [] : d.changes.filter((x) => !graph.only || x.change === graph.only).sort((a, b) => STACK.indexOf(a.change) - STACK.indexOf(b.change));
+    return [el("div", { class: "chips" }, chips(total, graph.only, (k) => { graph.isolate(k); graph.card(null); panel.querySelector(`[data-kind=${k || pressed}]`)?.focus(); pressed = k; })), muted(t("loads.drawn_help")), ...rows.map(line),
       d.truncated ? muted(t("loads.more")) : "", d.not_compared.length ? muted(t("loads.not_compared_help", { role: c.who, labels: d.not_compared.join(", ") })) : ""];
   };
-  legendOf.replaceChildren(...KINDS.map((k) => el("span", {}, el("i", { class: `ring ${k}` }), t(`explore.${k}`))), first ? "" : el("span", {}, el("i", { class: "ring quiet" }), t("loads.quiet")),
-    base.truncated.length ? el("span", {}, t("loads.cut", { labels: base.truncated.join(", ") })) : "");
+  legendOf.replaceChildren(...KINDS.map((k) => el("span", {}, el("i", { class: `ring ${k}` }), `${SIGN[k]} ${t(`explore.${k}`)}`)), first ? "" : el("span", {}, el("i", { class: "ring quiet" }), t("loads.quiet")),
+    base.truncated.length ? el("span", {}, t("loads.cut", { labels: base.truncated.join(", ") })) : "", crowded);
   graph.card(null);
 }
 
-const mark = (change) => el("b", { class: `mark ${change}`, title: t(`explore.${change}`) }, SIGN[change]);
+const linkOf = (e) => `${e.label}|${idOf(...e.from)}|${idOf(...e.to)}`;
+const closer = () => el("button", { class: "close", "aria-label": t("loads.back"), title: t("loads.back"), onclick: () => graph.card(null) }, icon("close"));
+const kindTag = (x) => tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, TAG[x.change]);
+const oldNew = (fields) => el("table", { class: "oldnew" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", { scope: "col" }, t("loads.old")), el("th", { scope: "col" }, t("loads.new")))),
+  el("tbody", {}, Object.entries(fields).map(([k, [a, b]]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, el("s", {}, show(a))), el("td", {}, "→ ", el("b", {}, show(b)))))));
+
+/** A link of the drawing that the load changed. */
+function linkCard(x, end) {
+  const fields = fieldsOf(x, end);
+  return [closer(), el("h2", {}, `${end(x.from)} → ${end(x.to)}`), muted(x.label), kindTag(x), Object.keys(fields).length ? oldNew(fields) : ""];
+}
 
 /** A node of the drawing: its properties, old and new where the load changed them. */
 function card(c, v, x, kinds, load) {
   const line = (k, value) => el("div", { class: "line" }, el("span", {}, k), el("b", {}, value)), fields = x?.fields || {};
-  return [el("button", { class: "close", "aria-label": t("loads.back"), title: t("loads.back"), onclick: () => graph.card(null) }, icon("close")), el("h2", {}, shapeIcon(kinds.indexOf(v.label)), v.text), muted(t("node.key", { label: v.label, key: v.key })),
-    x ? tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, KIND[x.change]) : muted(t("loads.quiet")), x?.change === "added" && load.before !== null ? muted(t("node.entered")) : "",
-    Object.keys(fields).length ? el("table", { class: "oldnew" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", { scope: "col" }, t("loads.old")), el("th", { scope: "col" }, t("loads.new")))),
-      el("tbody", {}, Object.entries(fields).map(([k, [a, b]]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, el("s", {}, show(a))), el("td", {}, "→ ", el("b", {}, show(b))))))) : "",
+  return [closer(), el("h2", {}, shapeIcon(kinds.indexOf(v.label)), v.text), muted(t("node.key", { label: v.label, key: v.key })),
+    x ? kindTag(x) : muted(t("loads.quiet")), x?.change === "added" && load.before !== null ? muted(t("node.entered")) : "",
+    Object.keys(fields).length ? oldNew(fields) : "",
     el("h3", {}, t("node.properties")), ...Object.entries(v.properties || {}).map(([k, value]) => line(k, show(value))),
     x?.change === "removed" ? "" : el("button", { onclick: () => c.go({ view: "explore", at: load.as_of, from: null, node: idOf(v.label, v.key) }) }, t("loads.open"))];
 }
