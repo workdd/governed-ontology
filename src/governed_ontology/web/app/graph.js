@@ -126,7 +126,8 @@ export class Graph {
     this.cy.on("zoom", () => { this.due ||= requestAnimationFrame(() => { this.due = 0; this.#scale(); }); });
     this.cy.on("free", "node", (e) => this.places.set(e.target.id(), { ...e.target.position() }));
     this.cy.on("dragpan scrollzoom pinchzoom", () => { this.moved = true; });
-    new ResizeObserver(() => { this.cy.resize(); if (!this.moved) (this.framed ? this.frame() : this.fit()); }).observe(root);  // the timeline grows once its bars are there
+    new ResizeObserver(() => { if (!root.clientWidth) return;  // off the page for now
+      this.cy.resize(); if (!this.moved) (this.framed ? this.frame() : this.fit()); }).observe(root);  // the timeline grows once its bars are there
   }
 
   #focus(n) {
@@ -165,6 +166,7 @@ export class Graph {
     if (first) this.cy.elements().remove();
     this.mode = "data";
     const added = [];
+    this.#home();
     this.cy.batch(() => {
       this.cy.elements().filter((x) => !(x.isNode() ? nodes : links).has(x.id())).remove();
       for (const all of [nodes, links]) for (const [id, item] of all) {
@@ -189,8 +191,14 @@ export class Graph {
       const n = this.cy.getElementById(id);
       n.style("opacity", 0).animate({ style: { opacity: 1 } }, { duration: 350, complete: () => n.removeStyle("opacity") });
     }
+    if (this.marks.size) this.#spread();
     this.#scale();
     this.#focus(this.cy.$(":selected"));
+  }
+
+  /** Every node back to its own place: room made for one set of changes does not move the next. */
+  #home() {
+    this.cy.batch(() => this.cy.nodes().forEach((n) => { const at = this.places.get(n.id()); if (at) n.position({ ...at }); }));
   }
 
   #mark() {
@@ -229,6 +237,7 @@ export class Graph {
 
   /** Move changes, and what they are linked to, off each other: they are drawn larger than the layout knows. The rest stays where it is. */
   #spread() {
+    this.#home();
     const k = this.#unit(), many = this.#many(), all = this.near.union(this.cy.nodes(".mark")).nodes().not(".aside").map((n) => ({ n, ...n.position(), r: n.hasClass("mark") ? (across(n, many) / 2 + (n.hasClass("changed") ? 16 : many ? 5 : 10)) * k : n.data("size") / 2 + 3 }));
     let moved = false;
     for (let round = 0; round < 40; round++) {
@@ -242,7 +251,7 @@ export class Graph {
       }
       if (calm) break;
     }
-    if (moved) this.cy.batch(() => { for (const { n, x, y } of all) { n.position({ x, y }); this.places.set(n.id(), { x, y }); } });
+    if (moved) this.cy.batch(() => { for (const { n, x, y } of all) n.position({ x, y }); });
     return moved;
   }
 
@@ -398,6 +407,19 @@ export class Graph {
     this.framed = true;
     this.#view(this.near.nodes(), 44);
     if (this.#spread()) this.#view(this.near.nodes(), 44);
+  }
+  /** For the next set of changes: leave the view where it is if they are all in it and large enough, or else glide to them, so that the eye can follow. */
+  follow() {
+    if (!this.marks.size || !this.near?.nodes().length) return;
+    const near = this.near.nodes().filter((n) => n.style("display") !== "none"), was = { zoom: this.cy.zoom(), pan: { ...this.cy.pan() } }, [w, h] = [this.cy.width(), this.cy.height()];
+    const seen = near.every((n) => { const p = n.renderedPosition(); return p.x > 40 && p.x < w - 40 && p.y > 30 && p.y < h - 50; });
+    if (seen && !this.framed) return;
+    this.frame();
+    const to = { zoom: this.cy.zoom(), pan: { ...this.cy.pan() } };
+    if (seen && to.zoom < 1.5 * was.zoom) { this.cy.viewport(was); this.#spread(); this.#scale(); return; }
+    if (calm) return;
+    this.cy.viewport(was);
+    this.cy.animate(to, { duration: 300 });
   }
   #view(nodes, room) {  // room: pixels kept free for names, whose size does not follow the zoom
     this.moved = false;

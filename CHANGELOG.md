@@ -3,6 +3,8 @@
 ## 0.20.1 (2026-12-23)
 
 - **Changed nodes stand out in the graph** (#228), on Loads and when comparing in Explore. A changed node is the largest, drawn on top, with a heavy purple ring, a `~` and what changed under its name, such as `status: open → shipped`. Added has a `+` and removed a `−`, so the difference does not rest on colour. The rest of the graph steps back, and the view starts at the changes.
+- **Fix: Loads draws the load you pick** (#228). After the first drawing the graph did not change any more, while the title, the counts and the list did. 0.20.0 has this fault too.
+- Loads says what is compared, such as `2026-11-01, compared with 2026-10-01`: always the last load before it that succeeded. Two buttons beside it step to the previous and the next load. Nodes keep their places from load to load, except those that make room for a change.
 - `~ 2 changed`, `+ 24 added` and `− 1 removed` are buttons that leave only that kind. On Loads, pointing at a row of the list lights up its node, and the reverse.
 - Links with changed values, or that lead elsewhere now, are marked and labelled as well.
 - The charts of Loads and the timeline print the number of changed rows beside its bar, and draw changed rows at the base, where loads compare.

@@ -1,5 +1,6 @@
 """Access and Loads as pictures: what they show is what the database answers the same role, asked in plain SQL."""
 
+import base64
 import json
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -503,6 +504,135 @@ def test_many_changes_and_changed_links_stay_readable(chromium, store):  # noqa:
             page.click("#load-side button.close")
         page.evaluate("() => loadMap.cy.edges('.changed').emit('tap')")  # they are one line: both changes
         assert page.locator(".oldnew").count() == 2
+
+
+def painted(page, graph="loadMap", root="#load-map"):
+    """The changed, added and removed nodes that are on the screen, from its pixels: {kind: names}.
+
+    Not from the data of the drawing, which can be right while the canvas still shows an earlier one. Fails when a
+    ring of a change is painted anywhere but at a node that has it now.
+    """
+    page.wait_for_timeout(450)  # a view that glides, nodes that fade in
+    page.locator(root).scroll_into_view_if_needed()
+    page.mouse.move(2, 2)
+    shot = base64.b64encode(page.locator(root).screenshot()).decode()
+    found = page.evaluate("""async ([name, shot]) => {
+        const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), (c) => c.charCodeAt(0))]));
+        const paper = new OffscreenCanvas(picture.width, picture.height), pen = paper.getContext('2d'), { cy } = window[name];
+        pen.drawImage(picture, 0, 0);
+        const { data } = pen.getImageData(0, 0, picture.width, picture.height), scale = picture.width / cy.width();
+        const inks = { changed: '#86198f', added: '#2e7d4f', removed: '#b42318' };
+        for (const k in inks) { const n = cy.nodes('.' + k)[0]; if (n) inks[k] = n.data('ink'); }
+        const out = { stray: 0 };
+        for (const [kind, ink] of Object.entries(inks)) {
+          const rgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16));
+          const nodes = cy.nodes('.' + kind).map((n) => (
+            { text: n.data('text'), n: 0, r: n.renderedOuterWidth() / 2 + 8, ...n.renderedPosition() }));
+          for (let i = 0; i < data.length; i += 4) {
+            if (rgb.some((c, j) => Math.abs(data[i + j] - c) > 6)) continue;
+            const x = (i / 4) % picture.width / scale, y = Math.floor(i / 4 / picture.width) / scale;
+            const at = nodes.find((n) => Math.abs(n.x - x) < n.r && Math.abs(n.y - y) < n.r);
+            if (at) at.n++; else if (kind === 'changed') out.stray++;  // links have the other two colours as well
+          }
+          out[kind] = nodes.filter((n) => n.n > 40).map((n) => n.text).sort();
+        }
+        return out; }""", [graph, shot])
+    assert found.pop("stray") == 0, "the ring of an earlier drawing is still on the canvas"
+    return found
+
+
+def test_every_load_that_is_picked_is_painted(chromium, store):  # noqa: F811
+    """The canvas once kept the first load that was drawn, while the title, the list and the data moved on."""
+    failed_run(store["admin"])  # between the second and the third load: not something to compare with
+    third_load(store["admin"])
+    second = {"changed": ["Ada L."], "added": [], "removed": []}
+    with app(chromium, store, "#loads?role=sales_north") as page:
+        title = lambda: page.inner_text("#drawn-title")  # noqa: E731
+        third = painted(page)
+        assert third["added"] == ["Lamp"] and len(third["removed"]) == 1 and third["changed"] == []
+        assert title() == "2026-03-01, compared with 2026-02-01"  # the last load that succeeded
+        places = "() => Object.fromEntries(loadMap.cy.nodes('.quiet').map((n) => [n.id(), n.position()]))"
+        before = page.evaluate(places)
+
+        def pick(at):
+            page.click(f"[data-load='{at}']")
+            settled(page)
+        pick(T2)
+        assert painted(page) == second and title() == "2026-02-01, compared with 2026-01-01"
+        after = page.evaluate(places)
+        both = before.keys() & after.keys()
+        assert both and all(before[k] == pytest.approx(after[k]) for k in both)  # what did not change did not move
+        pick(T1)
+        first = painted(page)
+        assert "Ada" in first["added"] and first["changed"] == first["removed"] == []
+        assert "first load" in title() and page.is_disabled("[data-step=prev]")
+        pick(T3)
+        assert painted(page) == third
+        pick(T2)  # an earlier choice again
+        assert painted(page) == second
+
+        page.focus("[data-step=next]")  # the buttons, from the keyboard: they keep the focus from load to load
+        page.keyboard.press("Enter")
+        settled(page)
+        assert painted(page) == third and page.is_disabled("[data-step=next]")
+        assert page.evaluate("() => document.activeElement.dataset.step") == "prev"  # there is no next one
+        for want in (second, first):
+            page.keyboard.press("Enter")
+            settled(page)
+            assert painted(page) == want
+        page.click("[data-step=next]")
+        settled(page)
+        assert painted(page) == second
+
+        page.click("#nav a[data-view=access]")  # away, and back
+        settled(page)
+        page.click("#nav a[data-view=loads]")
+        settled(page)
+        assert painted(page) == second
+        page.select_option("#role", "support")  # another role, which reads other rows
+        settled(page)
+        want = expected(store["admin"], "support", T1, T2).values()
+        assert {k: len(v) for k, v in painted(page).items()} == {k: sum(c[k] for c in want) for k in second}
+        page.select_option("#role", "sales_north")
+        settled(page)
+        assert painted(page) == second
+        page.go_back()
+        page.go_back()
+        settled(page)
+        assert painted(page) == second
+
+
+def test_explore_paints_each_comparison_and_instant(chromium, store):  # noqa: F811
+    third_load(store["admin"])
+    none = {"changed": [], "added": [], "removed": []}
+    second = none | {"changed": ["Ada L."]}
+    see = lambda: painted(page, "explore", "#cy")  # noqa: E731
+    with app(chromium, store, "#explore?role=sales_north") as page:
+        def to(**state):
+            view = "#explore?" + "&".join(f"{k}={v.replace('+', '%2B')}" for k, v in state.items())
+            page.evaluate("(h) => { location.hash = h; }", view)
+            page.wait_for_timeout(100)
+            settled(page)
+        to(role="sales_north", **{"from": T1, "at": T2})
+        assert see() == second
+        to(role="sales_north", **{"from": T2})
+        third = see()
+        assert third["added"] == ["Lamp"] and len(third["removed"]) == 1 and third["changed"] == []
+        page.click("#nav a[data-view=loads]")
+        settled(page)
+        assert painted(page) == third
+        page.click("#nav a[data-view=explore]")  # the menu opens it without a comparison
+        settled(page)
+        assert see() == none
+        to(role="sales_north", **{"from": T2})
+        assert see() == third
+        page.click("#compare-toggle")
+        settled(page)
+        assert see() == none
+        to(role="sales_north", at=T1)
+        assert see() == none
+        to(role="sales_north", **{"from": T1, "at": T2})
+        assert see() == second
 
 
 def test_a_static_copy_draws_both_also_at_a_past_instant(chromium, store, tmp_path):  # noqa: F811

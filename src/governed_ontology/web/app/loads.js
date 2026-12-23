@@ -8,7 +8,7 @@ import { t } from "./strings.js";
 
 const STACK = ["changed", "added", "removed"];  // from the baseline up: changes are few, and on one line they compare across the loads
 const asked = new Map();  // by role: counting takes a while, and a click on a load shows the page again. The timeline is kept as long
-let graph = null, canvas = null, legendOf = null;
+let graph = null, canvas = null, stage = null, legendOf = null, back = null, placed = null;
 
 const sum = (n) => (n ? n.added + n.changed + n.removed : 0);
 const brief = (n) => KINDS.filter((k) => n[k]).map((k) => `${SIGN[k]}${n[k].toLocaleString("en-US")}`).join(" ");
@@ -36,15 +36,38 @@ export async function loadChanges(c, runs, sample, toFailure) {
   const notes = [loads[0].before === null && loads.length > 1 ? t("loads.first") : "", still.length ? t("loads.still", { labels: still.join(", ") }) : "", d.partial ? t("loads.partial") : "", ...unsure(loads)].filter(Boolean);
   const panel = el("aside", { class: "beside", id: "load-side", "aria-live": "polite" }), first = picked.before === null;
   canvas ||= el("div", { class: "map tall", id: "load-map", role: "img" });
+  stage ||= el("div", { class: "stage" }, canvas);  // moves from page to page with the canvas in it: Cytoscape stops painting for good once its canvas leaves its parent
+  canvas.classList.add("busy");  // until this load is drawn, it shows the one before
   legendOf = el("div", { class: "legend" });
-  canvas.setAttribute("aria-label", t("loads.drawn_label", { role: who, at: full(picked.as_of) }));
+  const title = first ? t("loads.drawn_first", { at: full(picked.as_of) }) : t("loads.drawn", { at: full(picked.as_of), before: full(picked.before) });
+  let aim = loads.indexOf(picked);  // two quick clicks are two steps, also before the first is drawn
+  const move = (by) => { const l = loads[aim + by]; if (l) { aim += by; toLoad(c, loads, l, by < 0 ? "prev" : "next"); } };
+  const step = (name, by) => el("button", { "data-step": name, onclick: () => move(by), disabled: !loads[aim + by], title: t(`loads.step_${name}`), "aria-label": t(`loads.step_${name}`) }, icon(name));
   const zoom = (name, ic, act) => el("button", { onclick: act, title: t(`explore.${name}`), "aria-label": t(`explore.${name}`) }, icon(ic));
   const box = el("section", { class: "picture" }, head, rows.length ? el("div", { class: "card" }, bars(c, loads, rows, kinds, picked, failuresOf(runs, loads), sample, toFailure)) : muted(t("loads.changes_nothing", { role: who })),
     no.length ? el("p", { class: "muted", id: "locked-labels" }, icon("lock"), " ", t("loads.locked", { role: who, labels: no.join(", ") })) : "",
-    el("div", { class: "row" }, el("h2", { id: "drawn-title" }, t(first ? "loads.drawn_first" : "loads.drawn", { at: full(picked.as_of) })), el("span", { class: "grow" }),
+    el("div", { class: "row" }, el("div", { class: "seg", id: "load-steps" }, step("prev", -1), step("next", 1)), el("h2", { id: "drawn-title", "aria-live": "polite" }, title), el("span", { class: "grow" }),
       el("div", { class: "seg" }, zoom("zoom_in", "plus", () => graph.zoom(1.3)), zoom("zoom_out", "minus", () => graph.zoom(1 / 1.3)), el("button", { onclick: () => graph.frame() }, t("explore.fit_changes")), el("button", { onclick: () => graph.fit() }, t("explore.fit")))),
-    el("div", { class: "split" }, canvas, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
-  return { box, draw: () => drawLoad(c, picked, kinds, panel) };
+    el("div", { class: "split" }, stage, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
+  return { box, draw: () => { restore(box); return drawLoad(c, picked, kinds, panel); } };
+}
+
+/** Show another load. The page is built anew for it, so keep in mind what had the focus and where the drawing was. */
+function toLoad(c, loads, l, step) {
+  back = { step, load: l.as_of, top: document.getElementById("load-steps").getBoundingClientRect().top };
+  c.go({ at: l === loads[loads.length - 1] ? null : l.as_of, node: null });
+}
+
+function restore(box) {
+  if (!back) return;
+  const { step, load, top } = back, steps = box.querySelector("#load-steps");
+  back = null;
+  const to = step ? steps.querySelector(`[data-step=${step}]:enabled`) || steps.querySelector(":enabled") : box.querySelector(`[data-load="${load}"]`);
+  to?.focus({ preventScroll: true });
+  if (!step) return;  // and the button stays under the pointer, whether the page scrolls or, on a phone, the window
+  const off = () => steps.getBoundingClientRect().top - top;
+  box.closest("#main").scrollTop += off();
+  window.scrollBy(0, off());
 }
 
 /** What makes counts unsure: versions that prune deleted, or more of them than are read. */
@@ -77,7 +100,7 @@ function bars(c, loads, rows, kinds, picked, failures, sample, toFailure) {
   };
   const line = el("div", { class: "muted say" }), tell = (text) => { line.textContent = text; }, rest = () => tell(told(picked));
   const act = (f) => ({ onclick: f, onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } } });
-  const latest = loads[loads.length - 1], every = Math.ceil(54 / slot);
+  const every = Math.ceil(54 / slot);
   const svg = S("svg", { viewBox: `0 0 ${w} ${h}`, width: "100%", role: "group", "aria-label": t("loads.changes"), id: "load-bars", onmouseleave: rest },
     rows.map((r, i) => {
       const y = top + (i + 1) * rh, k = kinds.indexOf(r.label), name = r.label.length > 17 ? `${r.label.slice(0, 16)}…` : r.label;
@@ -92,7 +115,7 @@ function bars(c, loads, rows, kinds, picked, failures, sample, toFailure) {
       }
       const on = l === picked, n = loads.indexOf(l);
       return S("g", { class: `per${on ? " on" : ""}`, role: "button", tabindex: 0, "aria-pressed": String(on), "aria-label": told(l), "data-load": l.as_of, onmouseenter: () => tell(told(l)), onfocus: () => tell(told(l)),
-        ...act(() => c.go({ at: l === latest ? null : l.as_of, node: null })) },
+        ...act(() => toLoad(c, loads, l)) },
       S("rect", { x: x + 1, y: 4, width: slot - 2, height: h - 5, rx: 4, class: "band" }),
       rows.map((r, j) => {
         const y0 = top + (j + 1) * rh, v = l.labels[r.label], total = sum(v), g = S("g", { "data-label": r.label });
@@ -127,12 +150,12 @@ async function drawLoad(c, load, kinds, panel) {
   graph ||= new Graph(canvas, { inPage: true, onPick: (x) => graph.card?.(x.id), onOpen() {}, onClear: () => graph.card?.(null), onPoint: (id) => graph.row?.(id), onRoom: (n) => graph.room?.(n) });  // needs its place on the page
   window.loadMap = graph;  // for tests and the curious
   graph.card = graph.row = graph.room = null;
-  let g, d;
+  let g, d, last = null;
   try {
-    [g, d] = await Promise.all([api.graph(c.role, load.as_of), load.before === null ? null : api.changes(c.role, load.before, load.as_of)]);
+    [g, d, last] = await Promise.all([api.graph(c.role, load.as_of), load.before === null ? null : api.changes(c.role, load.before, load.as_of),
+      placed === c.role ? null : api.graph(c.role, null).catch(() => null)]);
   } catch (e) { if (c.current()) { canvas.classList.add("busy"); panel.replaceChildren(fail(e)); } return; }
   if (!c.current()) return;
-  canvas.classList.remove("busy");
   const first = !d, base = g.graph;
   d ||= { truncated: false, not_compared: [], labels: load.labels, changes: base.vertices.map((v) => ({ ...v, kind: "vertex", change: "added" })) };  // nothing was there before
   const { vertices, edges, marks } = overlay(base, d);
@@ -140,9 +163,14 @@ async function drawLoad(c, load, kinds, panel) {
   const crowded = el("span", { hidden: true }, t("explore.crowded"));
   graph.room = (n) => { crowded.hidden = !n; };
   graph.kinds = kinds;
+  graph.cy.resize();  // the canvas may have another place on the page
+  const again = graph.mode === "data";
+  if (last) graph.draw(last.graph.vertices, last.graph.edges);  // the latest graph gives nearly every node its place, whichever load is opened first
+  if (last) placed = c.role;
   graph.draw(vertices, edges, marks);
-  graph.frame();
-  canvas.setAttribute("aria-label", t("loads.drawn_label", { role: c.who, at: full(load.as_of) }) + graph.spoken());
+  if (again) graph.follow(); else graph.frame();
+  canvas.classList.remove("busy");
+  canvas.setAttribute("aria-label", t(first ? "loads.drawn_label_first" : "loads.drawn_label", { role: c.who, at: full(load.as_of), before: full(load.before) }) + graph.spoken());
   const idFor = (x) => (x.kind === "vertex" ? idOf(x.label, x.key) : linkOf(x)), byId = new Map(d.changes.map((x) => [idFor(x), x])), nodes = new Map(vertices.map((v) => [idOf(v.label, v.key), v]));
   const end = (e) => nodes.get(idOf(...e))?.text || e.join(" ");
   graph.card = (id, picked) => {  // links between the same two nodes are one line: a row of the list means its own change, the line all of them
