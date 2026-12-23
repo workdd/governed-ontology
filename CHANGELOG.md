@@ -3,7 +3,7 @@
 ## 0.20.2 (2026-12-23)
 
 - **Changed nodes stand out in the graph** (#228), on Loads and when comparing in Explore. Everything that changed has the same size and the same ring, drawn on top. A sign before the name says what happened: `+` added, `~` changed, with what changed below it, such as `status: open → shipped`, and `−` removed, with a dashed ring. The rest of the graph steps back.
-- **Fix: Loads draws the load you pick** (#228). After the first drawing the graph did not change any more, while the title, the counts and the list did. 0.20.0 has this fault too.
+- **Fix: Loads draws the load you pick** (#228). After the first drawing the graph did not change any more, while the title, the counts and the list did. 0.20.0 and 0.20.1 have this fault too.
 - Loads says what is compared, such as `2026-11-01, compared with 2026-10-01`: always the last load before it that succeeded. Two buttons beside it step to the previous and the next load.
 - **Loads is one picture that stays still** (#228). Every node has one place in all the loads, and the view moves only when you move it, so going from load to load shows what differs. The places come from what the picked role reads in the loads shown, and from nothing else.
 - **Side by side** (#228), the other view beside **Diff**: the load before on the left, the load you picked on the right, each whole and in its normal colours. The nodes that differ have a thin ring and a name, with the old value on the left and the new one on the right. Both sides zoom and move together, and stand one above the other on a narrow screen.
@@ -13,6 +13,13 @@
 - In the charts of Loads and the timeline, changed rows are purple. Amber was too close to the colours of two labels.
 - Changes has a button that opens the comparison on the graph.
 - Nothing to do after upgrading: what a role may read and what is counted are as before.
+
+## 0.20.1 (2026-12-23)
+
+- **The container image is in the MCP Registry** (#231), next to the PyPI package, so a client can run the MCP server with Docker and no Python. A database on your own machine is at `host.docker.internal`, not `localhost`. The entry for `uvx` is unchanged.
+- **The image is built for linux/arm64 too** (#231), so it runs natively on Apple Silicon. Before, it was linux/amd64 only.
+- **The commands `quickstart` prints work as pasted when you ran it with `uvx`** (#231): `start`, `claude mcp add` and `load` then begin with `uvx`. For an installed package they are as before. The next step that `ontology approve` prints and the command in the preview of `start` do the same.
+- Nothing to do after upgrading: no change to the database, the spec or the token file.
 
 ## 0.20.0 (2026-12-22)
 

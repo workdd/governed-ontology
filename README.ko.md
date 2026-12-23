@@ -63,7 +63,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- uvx governed-ontolo
 # 그다음 Claude Code 에서 이렇게 요청합니다: fill in the descriptions for mygraph
 ```
 
-`quickstart` 는 값을 채운 `claude mcp add` 줄을 출력합니다. 출력된 줄은 `governed-ontology` 가 설치된 환경 기준이므로, uv 로 실행할 때는 위처럼 `governed-ontology mcp` 앞에 `uvx` 를 붙입니다.
+`quickstart` 는 값을 채운 `claude mcp add` 줄을 출력합니다.
 
 - **데이터베이스:** 확장이 없는 일반 PostgreSQL 이면 됩니다. 접속 계정은 스키마와 역할을 만들 수 있어야 합니다(역할은 `--approver` 로 대신 지정 가능). Apache AGE 확장이 있으면 그래프를 만들 때 superuser 가 필요하고, 읽을 때는 필요 없습니다.
 - **읽기 권한:** 테이블에 `SELECT` 권한이 있는 역할이 그래프를 읽습니다.

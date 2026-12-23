@@ -41,15 +41,17 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-qemu-action@v3  # runs the arm64 half of the build on this amd64 runner
+        with: { platforms: arm64 }
+      - uses: docker/setup-buildx-action@v3
       - run: |
           v="${GITHUB_REF_NAME#v}"
-          docker build -t "ghcr.io/workdd/governed-ontology:$v" -t ghcr.io/workdd/governed-ontology:latest .
-          docker push "ghcr.io/workdd/governed-ontology:$v"
-          docker push ghcr.io/workdd/governed-ontology:latest
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            -t "ghcr.io/workdd/governed-ontology:$v" -t ghcr.io/workdd/governed-ontology:latest .
   mcp-registry:
-    # Lists this release in the official MCP Registry. The registry checks the `mcp-name:` line in the
-    # PyPI README, so it runs after the PyPI upload; GitHub OIDC proves the io.github.workdd namespace.
-    needs: publish
+    # Lists this release in the official MCP Registry. The registry checks the `mcp-name:` line in the PyPI
+    # README and the label of the image, so it runs after both uploads; GitHub OIDC proves the io.github.workdd namespace.
+    needs: [publish, image]
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -61,7 +63,10 @@ jobs:
       - name: Version from the tag
         run: |
           v="${GITHUB_REF_NAME#v}"
-          jq --arg v "$v" '.version = $v | .packages[0].version = $v' server.json > server.tmp && mv server.tmp server.json
+          # an oci package has no version field: the tag at the end of its identifier is the version
+          jq --arg v "$v" '.version = $v | .packages |= map(if .registryType == "oci"
+            then .identifier |= sub(":[^:/]+$"; ":" + $v) else .version = $v end)' server.json > server.tmp
+          mv server.tmp server.json
       - name: Wait for the release on PyPI
         run: |
           v="${GITHUB_REF_NAME#v}"
