@@ -1,15 +1,16 @@
 # Changelog
 
-## 0.20.1 (2026-12-23)
+## 0.20.2 (2026-12-23)
 
-- **Changed nodes stand out in the graph** (#228), on Loads and when comparing in Explore. A changed node is the largest, drawn on top, with a heavy purple ring, a `~` and what changed under its name, such as `status: open → shipped`. Added has a `+` and removed a `−`, so the difference does not rest on colour. The rest of the graph steps back, and the view starts at the changes.
+- **Changed nodes stand out in the graph** (#228), on Loads and when comparing in Explore. Everything that changed has the same size and the same ring, drawn on top. A sign before the name says what happened: `+` added, `~` changed, with what changed below it, such as `status: open → shipped`, and `−` removed, with a dashed ring. The rest of the graph steps back.
 - **Fix: Loads draws the load you pick** (#228). After the first drawing the graph did not change any more, while the title, the counts and the list did. 0.20.0 has this fault too.
 - Loads says what is compared, such as `2026-11-01, compared with 2026-10-01`: always the last load before it that succeeded. Two buttons beside it step to the previous and the next load.
-- **Loads is one picture that stays still** (#228). Every node has one place in all the loads, and the view moves only when you move it, so going from load to load shows what differs. **Before**, **After** and **Diff** draw the same load as it was, as it became, and with the changes marked. The places come from what the picked role reads in the loads shown, and from nothing else.
+- **Loads is one picture that stays still** (#228). Every node has one place in all the loads, and the view moves only when you move it, so going from load to load shows what differs. The places come from what the picked role reads in the loads shown, and from nothing else.
+- **Side by side** (#228), the other view beside **Diff**: the load before on the left, the load you picked on the right, each whole and in its normal colours. The nodes that differ have a thin ring and a name, with the old value on the left and the new one on the right. Both sides zoom and move together, and stand one above the other on a narrow screen.
 - `~ 2 changed`, `+ 24 added` and `− 1 removed` are buttons that leave only that kind. On Loads, pointing at a row of the list lights up its node, and the reverse.
 - Links with changed values, or that lead elsewhere now, are marked and labelled as well.
 - The charts of Loads and the timeline print the number of changed rows beside its bar, and draw changed rows at the base, where loads compare.
-- The purple is the same in the graph, the charts, the buttons and the lists. Amber was too close to the colours of two labels.
+- In the charts of Loads and the timeline, changed rows are purple. Amber was too close to the colours of two labels.
 - Changes has a button that opens the comparison on the graph.
 - Nothing to do after upgrading: what a role may read and what is counted are as before.
 

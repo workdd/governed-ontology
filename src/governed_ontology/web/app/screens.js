@@ -1,9 +1,9 @@
 // The screens beside Explore: Changes, Access, Versions, Loads and Query.
 import { STATIC, api, staticInfo } from "./api.js";
 import { accessGraph } from "./access.js";
-import { KINDS, SIGN, TAG, chips } from "./diff.js";
+import { KINDS, SIGN, chips } from "./diff.js";
 import { S, day, el, fail, full, icon, loading, muted, note, num, row, rowsTable, show, table, tag } from "./dom.js";
-import { loadChanges } from "./loads.js";
+import { loadChanges, release } from "./loads.js";
 import { t } from "./strings.js";
 
 let main;
@@ -54,7 +54,7 @@ function list(c, d, draw) {
     d.changes.length ? el("div", { class: "chips" }, chips(totals, only.change, (k) => { only.change = k; draw(); }), el("span", { class: "gap" }),
       Object.entries(d.labels).map(([l, n]) => chip("label", l, `${l} `, el("span", { class: "muted" }, n.added + n.removed + n.changed))), el("span", { class: "gap" }), el("button", { id: "on-graph", onclick: () => c.go({ view: "explore", node: null, mode: null }) }, t("changes.on_graph"))) : muted(t("changes.none")),
     d.not_compared.length ? muted(t("changes.not_compared", { labels: d.not_compared.join(", ") })) : "",
-    rows.length ? table([t("changes.change"), t("changes.label"), t("changes.key"), t("changes.what")], rows.map((x) => row(tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, TAG[x.change]), x.label,
+    rows.length ? table([t("changes.change"), t("changes.label"), t("changes.key"), t("changes.what")], rows.map((x) => row(tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, "mod"), x.label,
       x.from ? "" : el("button", { class: "link", onclick: () => c.go({ view: "explore", node: `${x.label}|${x.key}` }) }, x.key),
       el("div", {}, x.text ? el("b", {}, `${x.text} `) : null, x.from ? `${end(x.from)} → ${end(x.to)} ` : null,
         x.was_to !== undefined ? el("span", { class: "muted" }, `(${t("changes.was", { from: end(x.was_from), to: end(x.was_to) })}) `) : null,
@@ -183,6 +183,8 @@ export const loads = screen(false, async (c) => {
         ...[x.rows_read, x.versions_created, x.versions_closed].map((v) => num(v?.toLocaleString("en-US")))))) : muted(t("loads.before")));
   return { page: whole, draw: picture.draw };
 });
+
+loads.leave = release;  // the graphs of the page that is left
 
 // one column per run, oldest first; its height is how long the run took
 function durations(runs) {

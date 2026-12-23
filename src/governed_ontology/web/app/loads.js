@@ -1,7 +1,7 @@
 // What each load changed, per label, as the picked role sees it; and one load drawn on the graph.
 // The counts come from what the role reads before and after a load, never from the load's own record.
 import { api } from "./api.js";
-import { KINDS, SIGN, TAG, brisk, chips, fieldsOf, mark, saying } from "./diff.js";
+import { KINDS, SIGN, brisk, chips, fieldsOf, mark, saying } from "./diff.js";
 import { S, day, el, fail, full, icon, loading, muted, num, row, shapeIcon, show, table, tag } from "./dom.js";
 import { Graph, idOf, moment, overlay, roomOf } from "./graph.js";
 import { layout } from "./layout.js";
@@ -9,7 +9,7 @@ import { t } from "./strings.js";
 
 const STACK = ["changed", "added", "removed"];  // from the baseline up: changes are few, and on one line they compare across the loads
 const asked = new Map();  // by role: counting takes a while, and a click on a load shows the page again. The timeline is kept as long
-let graph = null, canvas = null, stage = null, legendOf = null, back = null, placed = null;
+let stage = null, legendOf = null, back = null;
 
 const sum = (n) => (n ? n.added + n.changed + n.removed : 0);
 const brief = (n) => KINDS.filter((k) => n[k]).map((k) => `${SIGN[k]}${n[k].toLocaleString("en-US")}`).join(" ");
@@ -36,19 +36,18 @@ export async function loadChanges(c, runs, sample, toFailure) {
   const kinds = o.labels.filter((l) => l.kind === "vertex").map((l) => l.label);
   const notes = [loads[0].before === null && loads.length > 1 ? t("loads.first") : "", still.length ? t("loads.still", { labels: still.join(", ") }) : "", d.partial ? t("loads.partial") : "", ...unsure(loads)].filter(Boolean);
   const panel = el("aside", { class: "beside", id: "load-side", "aria-live": "polite" }), first = picked.before === null;
-  canvas ||= el("div", { class: "map tall", id: "load-map", role: "img" });
-  stage ||= el("div", { class: "stage" }, canvas);  // moves from page to page with the canvas in it: Cytoscape stops painting for good once its canvas leaves its parent
+  stage ||= el("div", { class: "stage" });  // moves from page to page with the canvas in it: Cytoscape stops painting for good once its canvas leaves its parent
   legendOf = el("div", { class: "legend" });
   const title = first ? t("loads.drawn_first", { at: full(picked.as_of) }) : t("loads.drawn", { at: full(picked.as_of), before: full(picked.before) });
   let aim = loads.indexOf(picked);  // two quick clicks are two steps, also before the first is drawn
   const move = (by) => { const l = loads[aim + by]; if (l) { aim += by; toLoad(c, loads, l, by < 0 ? "prev" : "next"); } };
-  const switches = modes(first), step = (name, by) => el("button", { "data-step": name, onclick: () => move(by), disabled: !loads[aim + by], title: t(`loads.step_${name}`), "aria-label": t(`loads.step_${name}`) }, icon(name));
+  const switches = modes(), step = (name, by) => el("button", { "data-step": name, onclick: () => move(by), disabled: !loads[aim + by], title: t(`loads.step_${name}`), "aria-label": t(`loads.step_${name}`) }, icon(name));
   const zoom = (name, ic, act) => el("button", { onclick: act, title: t(`explore.${name}`), "aria-label": t(`explore.${name}`) }, icon(ic));
   const box = el("section", { class: "picture" }, head, rows.length ? el("div", { class: "card" }, bars(c, loads, rows, kinds, picked, failuresOf(runs, loads), sample, toFailure)) : muted(t("loads.changes_nothing", { role: who })),
     no.length ? el("p", { class: "muted", id: "locked-labels" }, icon("lock"), " ", t("loads.locked", { role: who, labels: no.join(", ") })) : "",
     el("div", { class: "row" }, el("div", { class: "seg", id: "load-steps" }, step("prev", -1), step("next", 1)), el("h2", { id: "drawn-title", "aria-live": "polite" }, title), switches, el("span", { class: "grow" }),
-      el("div", { class: "seg" }, zoom("zoom_in", "plus", () => graph.zoom(1.3)), zoom("zoom_out", "minus", () => graph.zoom(1 / 1.3)), el("button", { onclick: () => graph.frame() }, t("explore.fit_changes")), el("button", { onclick: () => graph.fit() }, t("explore.fit")))),
-    el("div", { class: "split" }, stage, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
+      el("div", { class: "seg" }, zoom("zoom_in", "plus", () => view?.main.zoom(1.3)), zoom("zoom_out", "minus", () => view?.main.zoom(1 / 1.3)), el("button", { onclick: () => view?.main.frame(view.graphs.flatMap((g) => g.around())) }, t("explore.fit_changes")), el("button", { onclick: () => view?.main.fit() }, t("explore.fit")))),
+    el("div", { class: `split${mode === "side" ? " side" : ""}` }, stage, panel), legendOf, notes.length ? el("p", { class: "muted" }, notes.join(" ")) : "", asTable(loads, rows));
   return { box, draw: () => { restore(box); return drawLoad(c, picked, loads, kinds, panel, switches); } };
 }
 
@@ -146,7 +145,7 @@ function asTable(loads, rows) {
 }
 
 // ------------------------------------------------------------- one load on the graph
-const MODES = ["before", "after", "diff"], albums = new Map();  // by role: every load, and the one place each node has in all of them
+const MODES = ["diff", "side"], albums = new Map();  // by role: every load, and the one place each node has in all of them
 let mode = "diff";
 
 /** The graph after each load and what the load changed, with the places. Only what the role reads at these instants takes part. */
@@ -177,83 +176,128 @@ async function collect(role, loads) {
   return { graphs, changes, broken, places: layout(ids, links, crowds) };
 }
 
-/** Before, After or Diff: buttons that draw the same load another way. The first load has nothing before it. */
-function modes(first) {
+/** Diff or Side by side: buttons that draw the same load another way. */
+function modes() {
   return el("div", { class: "seg", id: "load-modes", role: "group", "aria-label": t("loads.show") }, MODES.map((m) =>
-    el("button", { "data-show": m, disabled: first && m === "before", onclick: () => { mode = m; graph.turn?.(); } }, t(`loads.mode_${m}`))));
+    el("button", { "data-show": m, onclick: () => { mode = m; on.turn?.(); } }, t(`loads.mode_${m}`))));
+}
+
+let view = null, on = {};  // the graphs on the page, {key, graphs, main, heads, places}; and what the load that is drawn does when one of them is used
+const kept = new Map();  // by way of drawing: the part of the picture the reader chose to look at
+
+/** Let go of the graphs: when the page is left, or drawn another way. */
+export function release() {
+  if (!view) return;
+  if (view.main.moved || view.main.framed) kept.set(view.key, { moved: view.main.moved, framed: view.main.framed, zoom: view.main.cy.zoom(), pan: { ...view.main.cy.pan() } });
+  for (const g of view.graphs) g.destroy();
+  view = null;
+  window.loadMap = window.loadMapBefore = undefined;
+  stage.replaceChildren();
+}
+
+/** The canvases for a way of drawing, each time new: one, or two that show the same part; the older one only where there is an older load. */
+function build(side, first, places, kinds) {
+  const key = side ? "side" : "diff", alone = side && first;
+  if (view && view.places !== places) { release(); kept.clear(); }  // another role
+  if (view?.key === key && view.alone === alone) return;
+  release();
+  const canvas = (id) => el("div", { class: "map tall", id, role: "img" }), right = canvas("load-map"), left = side && !first ? canvas("load-map-before") : null, heads = side ? [el("h3", {}), el("h3", {})] : [];
+  stage.classList.toggle("side", side);
+  stage.replaceChildren(...(side ? [el("div", { class: "pane", id: "pane-before" }, heads[0], left || el("p", { class: "muted", id: "no-before" })), el("div", { class: "pane", id: "pane-after" }, heads[1], right)] : [right]));
+  const make = (root, other) => new Graph(root, { inPage: true, onPick: (x) => on.card?.(x.id), onOpen() {}, onClear: () => on.card?.(null),
+    onPoint: (id) => { on.row?.(id); other()?.point(id); }, onRoom: (n) => on.room?.(root.id, n), onView: () => { if (other()) other().follow(view.graphs.find((g) => g !== other())); } });
+  view = { key, alone, places, heads, graphs: [] };
+  if (left) view.graphs.push(make(left, () => view?.graphs[1]));
+  view.graphs.push(make(right, () => (left ? view?.graphs[0] : null)));
+  view.main = view.graphs[view.graphs.length - 1];
+  for (const g of view.graphs) { g.kinds = kinds; g.keep(places); }
+  view.fresh = true;
+  [window.loadMap, window.loadMapBefore] = [view.main, left ? view.graphs[0] : undefined];  // for tests and the curious
+}
+
+/** The part of the picture that was last looked at this way. */
+function look() {
+  const was = kept.get(view.key), { main } = view;
+  if (!was) return;
+  if (!was.moved) main.frame(was.framed);
+  else { main.moved = true; main.cy.viewport({ zoom: was.zoom, pan: was.pan }); }
 }
 
 async function drawLoad(c, load, loads, kinds, panel, switches) {
-  graph ||= new Graph(canvas, { inPage: true, onPick: (x) => graph.card?.(x.id), onOpen() {}, onClear: () => graph.card?.(null), onPoint: (id) => graph.row?.(id), onRoom: (n) => graph.room?.(n) });  // needs its place on the page
-  window.loadMap = graph;  // for tests and the curious
-  graph.card = graph.row = graph.room = graph.turn = null;
+  on = {};
   if (!albums.has(c.role)) panel.replaceChildren(loading());
   let all;
   try { all = await album(c.role, loads); } catch (e) { if (c.current()) panel.replaceChildren(fail(e)); return; }
   if (!c.current()) return;
   const broken = all.broken(load);
-  canvas.classList.toggle("busy", !!broken);  // what it still shows is another load
-  if (broken) { panel.replaceChildren(fail(broken), el("button", { onclick: () => { albums.delete(c.role); c.set({}); } }, t("app.retry"))); return; }
+  stage.classList.toggle("busy", !!broken);  // what it still shows is another load
+  if (broken) { for (const b of switches.children) b.disabled = true; panel.replaceChildren(fail(broken), el("button", { onclick: () => { albums.delete(c.role); c.set({}); } }, t("app.retry"))); return; }
   const first = load.before === null, d = all.changes.get(load.as_of), base = all.graphs.get(load.as_of), old = all.graphs.get(load.before) || { vertices: [], edges: [], truncated: [] };
   const crowded = el("span", { hidden: true }, t("explore.crowded"));
-  graph.room = (n) => { crowded.hidden = !n; };
-  graph.kinds = kinds;
-  graph.cy.resize();  // the canvas may have another place on the page
-  const fresh = placed !== all;
-  if (fresh) graph.keep(all.places);
-  placed = all;
+  const left = new Map();  // by canvas: how many changes have no name there
+  on.room = (id, n) => { left.set(id, n); crowded.hidden = ![...left.values()].some(Boolean); };
   const both = overlay(base, d), byName = (vs) => new Map(vs.map((v) => [idOf(v.label, v.key), v]));
   if (first) for (const e of both.edges) both.marks.set(linkOf(e), { change: "added", says: "" });
   const nodes = byName(both.vertices), idFor = (x) => (x.kind === "vertex" ? idOf(x.label, x.key) : linkOf(x)), byId = new Map(d.changes.map((x) => [idFor(x), x]));
-  const pictures = { diff: both, before: moment(old, d, false), after: moment(base, d, true) };
   const end = (e) => nodes.get(idOf(...e))?.text || e.join(" ");
-  let shown = "diff", open = [null];
-  graph.turn = () => {
-    shown = first && mode === "before" ? "diff" : mode;
-    for (const b of switches.children) { b.classList.toggle("on", b.dataset.show === shown); b.setAttribute("aria-pressed", String(b.dataset.show === shown)); }
-    const { vertices, edges, marks } = pictures[shown], only = graph.only;
-    graph.draw(vertices, edges, marks);
-    if (only && !fresh) graph.isolate(d.changes.some((x) => x.change === only) ? only : null);
-    canvas.setAttribute("aria-label", t(shown !== "diff" ? "loads.drawn_label_at" : first ? "loads.drawn_label_first" : "loads.drawn_label",
-      { role: c.who, at: full(shown === "before" ? load.before : load.as_of), before: full(load.before) }) + graph.spoken());
-    graph.card(...open);
+  let open = [null], only = null;
+  on.turn = () => {
+    const side = mode === "side";
+    for (const b of switches.children) { b.classList.toggle("on", b.dataset.show === mode); b.setAttribute("aria-pressed", String(b.dataset.show === mode)); }
+    stage.parentNode.classList.toggle("side", side);
+    left.clear();
+    build(side, first, all.places, kinds);
+    const pictures = side ? [...(first ? [] : [moment(old, d, false)]), moment(base, d, true)] : [both], dates = first || !side ? [load.as_of] : [load.before, load.as_of];
+    view.graphs.forEach((g, i) => {
+      g.cy.resize();  // the canvas may have another place on the page
+      g.draw(pictures[i].vertices, pictures[i].edges, pictures[i].marks);
+      if (only) g.isolate(only);
+      g.root.setAttribute("aria-label", t(side ? "loads.drawn_label_at" : first ? "loads.drawn_label_first" : "loads.drawn_label", { role: c.who, at: full(dates[i]), before: full(load.before) }) + g.spoken());
+    });
+    if (view.fresh) look();
+    view.fresh = false;
+    if (side) {
+      view.heads[0].textContent = first ? t("loads.no_before") : t("loads.head_before", { at: full(load.before) });
+      view.heads[1].textContent = t("loads.head_after", { at: full(load.as_of) });
+      if (first) stage.querySelector("#no-before").textContent = t("loads.no_before_help", { at: full(load.as_of) });
+    }
+    legendOf.replaceChildren(el("span", {}, el("i", { class: `ring ${side ? "thin" : "mod"}` }), t(side ? "loads.key_side" : "loads.key_diff")), side || first ? "" : el("span", {}, el("i", { class: "ring quiet" }), t("loads.quiet")),
+      base.truncated.length ? el("span", {}, t("loads.cut", { labels: base.truncated.join(", ") })) : "", crowded);
+    on.card(...open);
   };
-  graph.card = (id, picked) => {  // links between the same two nodes are one line: a row of the list means its own change, the line all of them
+  on.card = (id, picked) => {  // links between the same two nodes are one line: a row of the list means its own change, the line all of them
     if (!nodes.has(id) && !byId.has(id)) id = null;
     open = [id, picked];
-    graph.select(id);
-    const gone = shown === "diff" && byId.get(id)?.change === "removed", then = { at: gone || shown === "before" ? load.before : load.as_of, v: byName(pictures[shown].vertices).get(id) };
-    panel.replaceChildren(...(!id ? listed() : nodes.has(id) ? card(c, nodes.get(id), byId.get(id), kinds, load, then) : linkCard(picked ? [picked] : d.changes.filter((x) => idFor(x) === id), end)));
+    for (const g of view.graphs) g.select(id);
+    panel.replaceChildren(...(!id ? listed() : nodes.has(id) ? card(c, nodes.get(id), byId.get(id), kinds, load) : linkCard(picked ? [picked] : d.changes.filter((x) => idFor(x) === id), end)));
   };
-  graph.row = (id) => {  // the pointer is on a node: show its row
+  on.row = (id) => {  // the pointer is on a node: show its row
     for (const b of panel.querySelectorAll("[data-node]")) {
-      const on = b.dataset.node === id;
-      b.classList.toggle("on", on);
-      if (on) panel.scrollTop += Math.min(0, b.offsetTop - panel.scrollTop) + Math.max(0, b.offsetTop + b.offsetHeight - panel.scrollTop - panel.clientHeight);
+      const hit = b.dataset.node === id;
+      b.classList.toggle("on", hit);
+      if (hit) panel.scrollTop += Math.min(0, b.offsetTop - panel.scrollTop) + Math.max(0, b.offsetTop + b.offsetHeight - panel.scrollTop - panel.clientHeight);
     }
   };
   let pressed = null;
+  const point = (id) => { for (const g of view?.graphs || []) g.point(id); };
   const listed = () => {
     const total = Object.fromEntries(KINDS.map((k) => [k, Object.values(d.labels).reduce((s, l) => s + l[k], 0)]));
     if (!sum(total)) return [el("p", {}, `${t("changes.none")}.`)];
     const line = (x) => {
       const id = idFor(x), what = saying(fieldsOf(x, end));
-      return el("button", { class: "line change", "data-node": id, onclick: () => graph.card(id, x), onmouseenter: () => graph.point(id), onmouseleave: () => graph.point(null), onfocus: () => graph.point(id), onblur: () => graph.point(null) },
+      return el("button", { class: "line change", "data-node": id, onclick: () => on.card(id, x), onmouseenter: () => point(id), onmouseleave: () => point(null), onfocus: () => point(id), onblur: () => point(null) },
         el("span", {}, mark(x.change), x.kind === "vertex" ? [shapeIcon(kinds.indexOf(x.label)), nodes.get(id).text] : `${end(x.from)} → ${end(x.to)}`, what ? el("span", { class: "what" }, what) : ""), el("span", { class: "muted" }, x.label));
     };
-    const rows = first ? [] : d.changes.filter((x) => !graph.only || x.change === graph.only).sort((a, b) => STACK.indexOf(a.change) - STACK.indexOf(b.change));
-    return [el("div", { class: "chips" }, chips(total, graph.only, (k) => { graph.isolate(k); graph.card(null); panel.querySelector(`[data-kind=${k || pressed}]`)?.focus(); pressed = k; })), muted(t("loads.drawn_help")), ...rows.map(line),
+    const rows = first ? [] : d.changes.filter((x) => !only || x.change === only).sort((a, b) => STACK.indexOf(a.change) - STACK.indexOf(b.change));
+    return [el("div", { class: "chips" }, chips(total, only, (k) => { only = k; for (const g of view.graphs) g.isolate(k); on.card(null); panel.querySelector(`[data-kind=${k || pressed}]`)?.focus(); pressed = k; })), muted(t("loads.drawn_help")), ...rows.map(line),
       d.truncated ? muted(t("loads.more")) : "", d.not_compared.length ? muted(t("loads.not_compared_help", { role: c.who, labels: d.not_compared.join(", ") })) : ""];
   };
-  legendOf.replaceChildren(...KINDS.map((k) => el("span", {}, el("i", { class: `ring ${k}` }), `${SIGN[k]} ${t(`explore.${k}`)}`)), first ? "" : el("span", {}, el("i", { class: "ring quiet" }), t("loads.quiet")),
-    base.truncated.length ? el("span", {}, t("loads.cut", { labels: base.truncated.join(", ") })) : "", crowded);
-  graph.only = null;
-  graph.turn();
+  on.turn();
 }
 
 const linkOf = (e) => `${e.label}|${idOf(...e.from)}|${idOf(...e.to)}`;
-const closer = () => el("button", { class: "close", "aria-label": t("loads.back"), title: t("loads.back"), onclick: () => graph.card(null) }, icon("close"));
-const kindTag = (x) => tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, TAG[x.change]);
+const closer = () => el("button", { class: "close", "aria-label": t("loads.back"), title: t("loads.back"), onclick: () => on.card(null) }, icon("close"));
+const kindTag = (x) => tag(`${SIGN[x.change]} ${t(`explore.${x.change}`)}`, "mod");
 const oldNew = (fields) => el("table", { class: "oldnew" }, el("thead", {}, el("tr", {}, el("th", {}), el("th", { scope: "col" }, t("loads.old")), el("th", { scope: "col" }, t("loads.new")))),
   el("tbody", {}, Object.entries(fields).map(([k, [a, b]]) => el("tr", {}, el("th", { scope: "row" }, k), el("td", {}, el("s", {}, show(a))), el("td", {}, "→ ", el("b", {}, show(b)))))));
 
@@ -267,11 +311,12 @@ function linkCard(changes, end) {
 }
 
 /** A node of the drawing: its properties, old and new where the load changed them. */
-function card(c, v, x, kinds, load, then) {
+function card(c, v, x, kinds, load) {
+  const at = x?.change === "removed" ? load.before : load.as_of;
   const line = (k, value) => el("div", { class: "line" }, el("span", {}, k), el("b", {}, value)), fields = x?.fields || {};
   return [closer(), el("h2", {}, shapeIcon(kinds.indexOf(v.label)), v.text), muted(t("node.key", { label: v.label, key: v.key })),
     x ? kindTag(x) : muted(t("loads.quiet")), x?.change === "added" && load.before !== null ? muted(t("node.entered")) : "",
     Object.keys(fields).length ? oldNew(fields) : "",
-    el("h3", {}, t("loads.properties_at", { at: full(then.at) })), ...(then.v ? Object.entries(then.v.properties || {}).map(([k, value]) => line(k, show(value))) : [muted(t("loads.not_there"))]),
-    !then.v ? "" : el("button", { onclick: () => c.go({ view: "explore", at: then.at, from: null, node: idOf(v.label, v.key) }) }, t("loads.open"))];
+    el("h3", {}, t("loads.properties_at", { at: full(at) })), ...Object.entries(v.properties || {}).map(([k, value]) => line(k, show(value))),
+    el("button", { onclick: () => c.go({ view: "explore", at, from: null, node: idOf(v.label, v.key) }) }, t("loads.open"))];
 }

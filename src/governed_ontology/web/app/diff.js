@@ -4,8 +4,7 @@ import { t } from "./strings.js";
 
 export const KINDS = ["added", "changed", "removed"];
 export const SIGN = { added: "+", changed: "~", removed: "−" };
-export const TAG = { added: "ok", changed: "chg", removed: "bad" };
-export const COLOR = { added: "#2f7d4f", changed: "#86198f", removed: "#b42318" };  // as in app.css; none is a label's colour
+export const INK = "#c2410c";  // of every change, as --mod in app.css: the sign says which kind it is, and no kind stands out more than another
 
 /** The sign of a change in a list, with its name for a screen reader. */
 export const mark = (change) => el("b", { class: `mark ${change}`, title: t(`explore.${change}`) }, el("span", { "aria-hidden": "true" }, SIGN[change]), el("span", { class: "sr" }, t(`explore.${change}`)));
@@ -28,8 +27,8 @@ export function saying(fields) {
 
 /** The value before or after of the first field that changed, and how many more there are. */
 export function was(fields, after) {
-  const all = Object.entries(fields || {});
-  return all.length ? `${short(all[0][0])}: ${short(all[0][1][after ? 1 : 0])}${all.length > 1 ? `  +${all.length - 1}` : ""}` : "";
+  const all = Object.values(fields || {});
+  return all.length ? `${short(all[0][after ? 1 : 0])}${all.length > 1 ? ` +${all.length - 1}` : ""}` : "";
 }
 
 /** Buttons with the number of changes of each kind; pressing one leaves only that kind. */

@@ -53,7 +53,7 @@ async function render() {
   $("role").value = role;
   document.title = `${t(`nav.${state.view}`)} · ${session.graph}`;
   document.body.dataset.view = state.view;
-  if (mounted !== screen) { mounted = screen; screen.mount($("main")); }
+  if (mounted !== screen) { mounted?.leave?.(); mounted = screen; screen.mount($("main")); }
   $("time").hidden = !screen.timeline;
   if (!screen.timeline) timeline.stop();
   if (line.role !== role) {

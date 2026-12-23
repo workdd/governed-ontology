@@ -1,6 +1,6 @@
 // The graph canvas: one Cytoscape instance that keeps every node where it was when the role or the time changes,
 // so that what differs between two views is what appears and disappears.
-import { COLOR, SIGN, fieldsOf, saying, was } from "./diff.js";
+import { INK, SIGN, fieldsOf, saying, was } from "./diff.js";
 import { COLORS, OTHER, SHAPES } from "./dom.js";
 import { BOX, spot } from "./layout.js";
 import { t } from "./strings.js";
@@ -24,24 +24,22 @@ const STYLE = [
   { selector: "edge.near", style: {
     label: "data(name)", "font-size": 9, color: "#4c5653", "text-rotation": "autorotate", "text-background-color": "#fff", "text-background-opacity": 0.9,
     "text-background-padding": 2, "line-color": "#1f6f78", "target-arrow-color": "#1f6f78", width: 2, "min-zoomed-font-size": 7 } },
-  // a change: larger, on top, with a heavy ring, a sign, and what changed as its name. Sizes are kept on the screen, whatever the zoom (#scale)
+  // a change: larger, on top, with a heavy ring, and a sign before its name. Every kind has the same size, ring and colour. Sizes are kept on the screen, whatever the zoom (#scale)
   { selector: "node.mark", style: {
     width: "data(size)", height: "data(size)", "z-index": "data(level)", "border-width": "data(ring)", "border-color": "data(ink)", "outline-width": "data(gap)", "outline-color": "#fff",
     label: "data(shown)", "font-size": "data(font)", "font-weight": 700, "text-max-width": "data(room)", "text-wrap": "wrap", "min-zoomed-font-size": 0, "text-background-opacity": 0.92, "text-background-padding": "data(gap)",
-    "text-valign": "data(down)", "text-halign": "data(along)", "text-margin-x": "data(mx)", "text-margin-y": "data(my)", "text-justification": "data(justify)",
-    "background-image": "data(sign)", "background-width": "data(badge)", "background-height": "data(badge)", "background-position-x": "120%", "background-position-y": "-20%",
-    "background-clip": "none", "background-image-containment": "over", "bounds-expansion": "data(badge)" } },
-  { selector: "node.mark.changed", style: { color: "#5b1163" } },
-  { selector: "node.mark.removed", style: { "background-opacity": 0.1, "border-style": "dashed", color: "#92190f" } },
-  { selector: "node.mark.hint", style: { "background-image": "none", "background-opacity": 1, "border-style": "solid", color: "#24292b" } },  // before or after a change: only a thin ring
+    "text-valign": "data(down)", "text-halign": "data(along)", "text-margin-x": "data(mx)", "text-margin-y": "data(my)", "text-justification": "data(justify)", color: "#7c2d12" } },
+  { selector: "node.mark.removed", style: { "background-opacity": 0.1, "border-style": "dashed" } },
+  { selector: "node.mark.hint", style: { "background-opacity": 1, "border-style": "solid", "outline-width": 0, "font-weight": 400, color: "#24292b" } },  // one of two graphs side by side: only a thin ring
+  { selector: "node.named", style: { label: "data(shown)", "font-size": "data(font)", "text-max-width": "data(room)", "min-zoomed-font-size": 0, "text-margin-y": "data(my)" } },
   { selector: "edge.mark", style: { width: "data(wide)", "line-color": "data(ink)", "target-arrow-color": "data(ink)", "arrow-scale": 1.1, "z-index": "data(level)" } },
   { selector: "edge.mark.removed, edge.mark.was", style: { "line-style": "dashed" } },
   { selector: "edge.mark.changed", style: {
-    label: "data(shown)", "font-size": "data(font)", "font-weight": 700, color: "#5b1163", "text-rotation": "none", "text-wrap": "wrap", "text-max-width": "data(room)", "text-background-color": "#fff", "text-background-opacity": 0.92, "text-background-padding": 2, "min-zoomed-font-size": 0 } },
+    label: "data(shown)", "font-size": "data(font)", "font-weight": 700, color: "#7c2d12", "text-rotation": "none", "text-wrap": "wrap", "text-max-width": "data(room)", "text-background-color": "#fff", "text-background-opacity": 0.92, "text-background-padding": 2, "min-zoomed-font-size": 0 } },
   { selector: ".aside", style: { opacity: 0.13, label: "" } },
   { selector: ".quiet.faded, .aside.faded", style: { opacity: 0.1 } },
   { selector: ".lit", style: { opacity: 1 } },
-  { selector: "node.unnamed.lit, node.quiet.lit, node.beside.lit", style: { label: "data(text)" } },
+  { selector: "node.unnamed.lit, node.named.lit, node.quiet.lit, node.beside.lit", style: { label: "data(text)" } },
   { selector: "node.mark.lit", style: { label: "data(said)", "z-index": 60 } },
   { selector: "edge.mark.changed.lit", style: { label: "data(said)" } },
   { selector: "node:selected", style: { "underlay-color": "#1f6f78", "underlay-opacity": 0.22, "underlay-padding": 9, "underlay-shape": "ellipse", "font-weight": 700 } },
@@ -59,14 +57,14 @@ const STYLE = [
 
 const textOf = (c) => c.text || (c.properties?.id !== undefined ? `#${c.properties.id}` : c.key);
 
-const SIGNS = Object.fromEntries(Object.keys(SIGN).map((k) => [k, new URL(`./mark-${k}.svg`, import.meta.url).href]));  // files: the policy refuses data:
 const ORDER = ["changed", "removed", "added"];  // who gets a name first where there is no room for all
 /** Pixels across the mark of a change. */
-const across = (e, many) => (e.hasClass("changed") ? 34 : many ? 15 : 24);
+const SIZE = 30, SMALL = 18, HINT = 15;  // small: where one load marks very many
+const across = (e, many) => (e.hasClass("hint") ? HINT : many ? SMALL : SIZE);
 const pen = document.createElement("canvas").getContext("2d");
 const FACE = "-apple-system, Segoe UI, Roboto, Helvetica Neue, Arial, sans-serif";
 
-const BLANK = { shown: "", said: "", font: 11, room: 110, ring: 3, gap: 2, badge: "15px", wide: 2.4, down: "bottom", along: "center", mx: 0, my: 5, justify: "center" };  // until #scale
+const BLANK = { shown: "", said: "", font: 11, room: 110, ring: 3, gap: 2, wide: 2.4, down: "bottom", along: "center", mx: 0, my: 5, justify: "center" };  // until #scale
 
 /** The size a name takes at 12 px. */
 function sizeOf(text) {
@@ -126,24 +124,28 @@ export function moment(g, d, after) {
 export function roomOf(vertices, marks) {
   const nodes = vertices.filter((v) => marks.has(idOf(v.label, v.key))), many = nodes.length > 60;
   return nodes.map((v) => {
-    const id = idOf(v.label, v.key), m = marks.get(id), r = (m.change === "changed" ? 34 : many ? 15 : 24) / 2;
-    const s = sizeOf([v.text, m.says].filter(Boolean).join("\n")), named = !many || m.change === "changed";
+    const id = idOf(v.label, v.key), m = marks.get(id), r = (many ? SMALL : SIZE) / 2;
+    const s = sizeOf([`${SIGN[m.change]} ${v.text}`, m.says].filter(Boolean).join("\n")), named = !many || m.change === "changed";
     return { id, up: r + 7, down: r + (named ? s.h + 8 : 3), side: Math.max(r + 7, named ? Math.min(s.w, 230) / 2 + 3 : 0) };
   });
 }
 
 /** The box around the centres of nodes: the size of a mark depends on the zoom, and the zoom on this box. */
-function around(nodes) {
-  const xs = nodes.map((n) => n.position("x")), ys = nodes.map((n) => n.position("y"));
+function boxOf(places) {
+  const xs = places.map((p) => p.x), ys = places.map((p) => p.y);
   const [x1, x2, y1, y2] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   return { x1, x2, y1, y2, w: x2 - x1, h: y2 - y1 };
 }
 
+const rank = (a, b) => b.degree(false) - a.degree(false) || (a.id() < b.id() ? -1 : 1);  // the most linked first, and the same order whatever was drawn before
+
 export class Graph {
   /** inPage: the canvas is part of a page that scrolls, so the wheel scrolls the page, and nothing lies over the canvas. */
-  constructor(root, { onPick, onOpen, onClear, onPoint = () => {}, onRoom = () => {}, top = () => 84, inPage = false }) {
+  constructor(root, { onPick, onOpen, onClear, onPoint = () => {}, onRoom = () => {}, onView = () => {}, top = () => 84, inPage = false }) {
     this.inPage = inPage;
+    this.root = root;
     this.top = top;  // pixels the title takes over the canvas
+    this.onView = onView;  // told when the reader or a button moved or zoomed the view
     this.onRoom = onRoom;  // told how many changes have no name for lack of room
     this.marks = new Map();
     this.only = null;  // the one kind of change that is shown, or null for all
@@ -160,9 +162,27 @@ export class Graph {
     this.cy.on("mouseout", "node, edge.mark", () => { this.#focus(this.cy.$(":selected")); onPoint(null); });
     this.cy.on("zoom", () => { this.due ||= requestAnimationFrame(() => { this.due = 0; this.#scale(); }); });
     this.cy.on("free", "node", (e) => this.places.set(e.target.id(), { ...e.target.position() }));
-    this.cy.on("dragpan scrollzoom pinchzoom", () => { this.moved = true; });
-    new ResizeObserver(() => { if (!root.clientWidth) return;  // off the page for now
-      this.cy.resize(); if (!this.moved) (this.framed ? this.frame() : this.fit()); }).observe(root);  // the timeline grows once its bars are there
+    this.cy.on("dragpan scrollzoom pinchzoom", () => { this.moved = true; this.onView(); });
+    this.cy.on("pan", () => { if (this.fixed) this.due ||= requestAnimationFrame(() => { this.due = 0; this.#scale(); }); });  // names of what comes into view
+    this.cy.on("viewport", () => this.onView());
+    this.watch = new ResizeObserver(() => { if (!root.clientWidth) return;  // off the page for now
+      this.cy.resize(); if (!this.moved) (this.framed ? this.frame(this.framed) : this.fit()); });
+    this.watch.observe(root);  // the timeline grows once its bars are there
+  }
+
+  /** Let go of the canvas and of all that listens to it. */
+  destroy() {
+    this.watch.disconnect();
+    cancelAnimationFrame(this.due);
+    this.onView = this.onRoom = () => {};
+    this.cy.destroy();
+  }
+
+  /** Show the same part as another graph with the same places. */
+  follow(other) {
+    [this.framed, this.moved] = [other.framed, other.moved];
+    const zoom = other.cy.zoom(), pan = other.cy.pan();
+    if (zoom !== this.cy.zoom() || pan.x !== this.cy.pan("x") || pan.y !== this.cy.pan("y")) this.cy.viewport({ zoom, pan: { ...pan } });
   }
 
   #focus(n) {
@@ -179,6 +199,7 @@ export class Graph {
   /** Give every node its place for good. From then on only the reader moves the view, and nothing makes room for a change. */
   keep(places) {
     this.fixed = true;
+    this.cy.autoungrabify(true);
     this.places = new Map(places);
     if (this.mode === "data") this.cy.elements().remove();
     this.mode = "";
@@ -247,17 +268,20 @@ export class Graph {
 
   #mark() {
     this.cy.elements().removeClass("mark added removed changed was hint quiet beside aside");
-    if (!this.marks.size) return;
+    if (!this.marks.size && !this.fixed) return;
     this.cy.elements().forEach((e) => { if (e.data("wide") === undefined) e.data(BLANK); });
+    if (!this.marks.size) { this.near = null; return; }
     let near = this.cy.collection();
     for (const [id, m] of this.marks) {
       const e = this.cy.getElementById(id), on = !this.only || m.change === this.only;
-      if (!e.length) continue;
+      if (!e.length || (m.hint && !on)) continue;
       e.addClass(`mark ${m.change}${m.was ? " was" : ""}${m.hint ? " hint" : ""}${on ? "" : " aside"}`);
-      e.data({ ink: COLOR[m.change], level: 40 - 10 * ORDER.indexOf(m.change), said: [e.isNode() ? e.data("text") : e.data("name"), m.says].filter(Boolean).join("\n"), sign: SIGNS[m.change] });
+      const name = e.isNode() ? e.data("text") : e.data("name");  // side by side: the name and the value of that side, on one line
+      e.data({ ink: INK, level: 30, called: m.hint ? name : `${SIGN[m.change]} ${name}`,
+        said: m.hint ? [name, m.says === name ? "" : m.says].filter(Boolean).join(" ") : [`${SIGN[m.change]} ${name}`, m.says].filter(Boolean).join("\n") });
       if (on) near = near.union(e.isNode() ? e.closedNeighborhood() : e.union(e.connectedNodes()));
     }
-    if (!this.cy.elements(".hint").length) {
+    if (![...this.marks.values()].some((m) => m.hint)) {
       this.cy.elements().not(".mark").addClass("quiet");
       near.not(".mark").removeClass("quiet").addClass("beside");
     }
@@ -284,7 +308,7 @@ export class Graph {
   /** Move changes, and what they are linked to, off each other: they are drawn larger than the layout knows. The rest stays where it is. */
   #spread() {
     this.#home();
-    const k = this.#unit(), many = this.#many(), all = this.near.union(this.cy.nodes(".mark")).nodes().not(".aside").map((n) => ({ n, ...n.position(), r: n.hasClass("mark") ? (across(n, many) / 2 + (n.hasClass("changed") ? 16 : many ? 5 : 10)) * k : n.data("size") / 2 + 3 }));
+    const k = this.#unit(), many = this.#many(), all = this.near.union(this.cy.nodes(".mark")).nodes().not(".aside").map((n) => ({ n, ...n.position(), r: n.hasClass("mark") ? (across(n, many) / 2 + (many ? 5 : 12)) * k : n.data("size") / 2 + 3 }));
     let moved = false;
     for (let round = 0; round < 40; round++) {
       let calm = true;
@@ -304,8 +328,7 @@ export class Graph {
   /** Keep the changes as large on the screen at every zoom, and give names to those that have room for one. */
   #scale() {
     if (this.mode !== "data") return;
-    if (this.fixed) this.cy.batch(() => this.cy.nodes().forEach((n) => { n.toggleClass("unnamed", this.cy.zoom() < 1.6 && !!n.data("minor") && !n.hasClass("mark") && !n.hasClass("beside")); }));
-    if (!this.marks.size) return;
+    if (!this.marks.size && !this.fixed) return;
     const k = this.#unit(), many = this.#many();
     const shown = (e) => !e.hasClass("aside") && e.style("display") !== "none", list = this.cy.elements(".mark").filter(shown);
     const taken = [], put = [], hits = (b, self, over) => taken.some((o) => o.of !== self && !(over && o.added) && b.x1 < o.x2 && b.x2 > o.x1 && b.y1 < o.y2 && b.y2 > o.y1);
@@ -313,47 +336,65 @@ export class Graph {
     for (const n of list.nodes()) { const p = n.position(), r = big(n) / 2 + 2 * k; taken.push({ of: n.id(), added: n.hasClass("added"), x1: p.x - r, x2: p.x + r, y1: p.y - r, y2: p.y + r }); }
     const view = this.cy.extent(), inside = (b) => b.x1 >= view.x1 && b.x2 <= view.x2 && b.y1 >= view.y1 && b.y2 <= view.y2;
     let left = 0;
-    const name = (e, texts, places) => {
+    const name = (e, texts, places, plain = false) => {
       const p = e.isNode() ? e.position() : e.source().position(), seen = inside({ x1: p.x, x2: p.x, y1: p.y, y2: p.y });  // the first text that fits at the first place that is free
       for (const text of texts) {
         const s = sizeOf(text), w = s.w * k, h = s.h * k;
         for (const at of places(w, h)) if (!hits(at, e.id()) && (inside(at) || !seen)) { taken.push({ ...at, of: null }); return { shown: text, ...at.data }; }
       }
-      if (e.isNode() && (e.hasClass("changed") || e.degree(false) > 6)) {  // a changed node and a hub keep their names, over an added node if need be
-        const text = e.data("text"), s = sizeOf(text), at = places(s.w * k, s.h * k).find((p) => !hits(p, e.id(), true));
+      if (e.isNode() && !plain && (e.hasClass("changed") || e.degree(false) > 6)) {  // a changed node and a hub keep their names, over an added node if need be
+        const text = e.data("called") || e.data("text"), s = sizeOf(text), at = places(s.w * k, s.h * k).find((p) => !hits(p, e.id(), true));
         if (at) { taken.push({ ...at, of: null }); return { shown: text, ...at.data }; }
       }
       return { shown: "" };
     };
-    for (const e of this.cy.elements(".aside")) put.push([e, { size: 14 * k, ring: 2 * k, badge: `${9 * k}px`, wide: 1.5 * k, gap: k }]);
-    for (const kind of ORDER) for (const e of [...list.nodes(`.${kind}`).sort((a, b) => b.degree(false) - a.degree(false)), ...list.edges(`.${kind}`)]) {  // the most linked first
-      const said = e.data("said"), base = { font: 12 * k, room: 230 * k, gap: 2 * k };
+    for (const e of this.cy.elements(".aside")) put.push([e, { size: 14 * k, ring: 2 * k, wide: 1.5 * k, gap: k }]);
+    for (const kind of ORDER) for (const e of [...list.nodes(`.${kind}`).sort(rank), ...list.edges(`.${kind}`)]) {  // the most linked first
+      const said = e.data("said"), hint = e.hasClass("hint"), base = { font: (hint ? 11 : 12) * k, room: 230 * k, gap: 2 * k };
       if (e.isEdge()) {
         if (kind !== "changed") { put.push([e, { wide: 2.4 * k }]); continue; }
         const [a, b] = [e.source().position(), e.target().position()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
         const at = name(e, [said], (w, h) => [{ x1: x - w / 2, x2: x + w / 2, y1: y - h / 2, y2: y + h / 2 }]);
         if (!at.shown) left++;
-        put.push([e, { ...base, wide: 4 * k, ...at }]);
+        put.push([e, { ...base, wide: (hint ? 1.6 : 2.4) * k, ...at }]);
         continue;
       }
       const { x, y } = e.position(), size = big(e), r = size / 2 + 5 * k;
       const free = { down: "bottom", along: "center", mx: 0, my: 5 * k, justify: "center" };
       const under = (w, h, by) => ({ x1: x - w / 2 + by, x2: x + w / 2 + by, y1: y + r, y2: y + r + h, data: { ...free, mx: by } });
       const over = (w, h, by) => ({ x1: x - w / 2 + by, x2: x + w / 2 + by, y1: y - r - h - 5 * k, y2: y - r - 5 * k, data: { ...free, down: "top", mx: by, my: -9 * k } });
-      const at = name(e, said === e.data("text") ? [said] : [said, e.data("text")], (w, h) => [under(w, h, 0),
+      const at = name(e, said === e.data("called") ? [said] : [said, e.data("called")], (w, h) => [under(w, h, 0),
         { x1: x + r + 6 * k, x2: x + r + 6 * k + w, y1: y - h / 2, y2: y + h / 2, data: { down: "center", along: "right", mx: 9 * k, my: 0, justify: "left" } },
         { x1: x - r - w, x2: x - r, y1: y - h / 2, y2: y + h / 2, data: { down: "center", along: "left", mx: -5 * k, my: 0, justify: "right" } },
         over(w, h, 0), under(w, h, -w / 3), under(w, h, w / 3), over(w, h, -w / 3), over(w, h, w / 3)]);
       if (!at.shown) left++;
-      put.push([e, { ...base, ...free, size, ring: (e.hasClass("hint") ? 2.5 : kind === "changed" ? 5 : many ? 2 : 3) * k, badge: `${(kind === "changed" ? 18 : many ? 11 : 15) * k}px`, ...at }]);
+      put.push([e, { ...base, ...free, size, ring: (hint ? 2 : many ? 2.5 : 4) * k, ...at }]);
     }
-    for (const n of this.cy.nodes(".beside").filter(shown).sort((a, b) => b.degree(false) - a.degree(false))) {  // what a change is linked to, where there is room
+    for (const n of this.cy.nodes(".beside").filter(shown).sort(rank)) {  // what a change is linked to, where there is room
       const { x, y } = n.position(), r = n.data("size") / 2 + 4;
       const at = name(n, [n.data("text")], (w, h) => [{ x1: x - w / 2, x2: x + w / 2, y1: y + r, y2: y + r + h }]);
       put.push([n, { font: 11 * k, room: 150 * k, ...at }]);
     }
+    if (this.fixed) this.#names(k, name);
     this.cy.batch(() => { for (const [e, data] of put) e.data(data); });
     this.onRoom(left);
+  }
+
+  /** The names of what did not change: of the hubs, and of every node in view once the reader has zoomed in. As large on the screen at every zoom. */
+  #names(k, name) {
+    const near = this.cy.zoom() >= 1.6, view = this.cy.extent();
+    const plain = this.cy.nodes().not(".mark, .quiet, .beside").filter((n) => n.style("display") !== "none").sort(rank);
+    let room = 400;  // names tried, so that a large graph still zooms smoothly
+    this.cy.batch(() => {
+      this.cy.nodes().removeClass("named unnamed");
+      for (const n of plain) {
+        const { x, y } = n.position(), r = n.data("size") / 2, seen = x > view.x1 && x < view.x2 && y > view.y1 && y < view.y2;
+        const at = seen && (near || !n.data("minor")) && room-- > 0 ? name(n, [n.data("text")], (w, h) => [
+          { x1: x - w / 2, x2: x + w / 2, y1: y + r + 2 * k, y2: y + r + 2 * k + h, data: { my: 3 * k } }, { x1: x - w / 2, x2: x + w / 2, y1: y - r - h - 2 * k, y2: y - r - 2 * k, data: { my: -2 * r - h - k } }], true) : { shown: "" };
+        n.addClass(at.shown ? "named" : "unnamed");
+        n.data({ font: 11 * k, room: 150 * k, ...at });
+      }
+    });
   }
 
   /** Put a new node at a free place near its neighbours, and leave the others alone. */
@@ -450,22 +491,32 @@ export class Graph {
     if (this.fixed) this.#show({ x1: 0, x2: BOX.w, y1: 0, y2: BOX.h, ...BOX }, 0, 3, [6, 6, 6]);  // all the places, also those that are empty now
     else this.#view(this.cy.nodes(), 0);
   }
-  /** Show the changes and what they are linked to; the whole graph when nothing changed. */
-  frame() {
+  /** The ids of the changes and of what they are linked to. */
+  around() { return this.near ? this.near.nodes().map((n) => n.id()) : []; }
+  /** Show the changes and what they are linked to; the whole graph when nothing changed. ids: other nodes, on a graph with fixed places. */
+  frame(ids) {
+    if (this.fixed) {
+      const at = (Array.isArray(ids) ? ids : this.around()).map((id) => this.places.get(id)).filter(Boolean);
+      if (!at.length) { this.fit(); return; }
+      this.framed = Array.isArray(ids) ? ids : this.around();
+      this.#show(boxOf(at), 44, 2.5, [24, 32, 36]);
+      return;
+    }
     if (!this.marks.size || !this.near?.nodes().length) { this.fit(); return; }
     this.framed = true;
     this.#view(this.near.nodes(), 44);
-    if (!this.fixed && this.#spread()) this.#view(this.near.nodes(), 44);
+    if (this.#spread()) this.#view(this.near.nodes(), 44);
   }
   #view(nodes, room) {  // room: pixels kept free for names, whose size does not follow the zoom
     const shown = nodes.filter((n) => n.style("display") !== "none");
-    if (shown.length) this.#show(room ? around(shown) : shown.boundingBox(), room, room ? (this.fixed ? 2.5 : 1.1) : 1.35, this.inPage ? [24, 32, 36] : [this.top(), 40, 60]);  // the title and the legend lie over the canvas
+    if (shown.length) this.#show(room ? boxOf(shown.map((n) => n.position())) : shown.boundingBox(), room, room ? 1.1 : 1.35, this.inPage ? [24, 32, 36] : [this.top(), 40, 60]);  // the title and the legend lie over the canvas
   }
   #show(b, room, most, [top, side, bottom]) {
     this.moved = false;
     const [w, h] = [this.cy.width() - 2 * (side + room), this.cy.height() - top - bottom - 1.5 * room];
     const zoom = Math.max(this.cy.minZoom(), Math.min(most, w / Math.max(1, b.w), h / Math.max(1, b.h)));
     this.cy.viewport({ zoom, pan: { x: side + room + w / 2 - (zoom * (b.x1 + b.x2)) / 2, y: top + room / 2 + h / 2 - (zoom * (b.y1 + b.y2)) / 2 } });
+    this.onView();
     this.#scale();
   }
 }

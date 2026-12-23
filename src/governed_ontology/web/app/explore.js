@@ -1,7 +1,7 @@
 // Explore: the graph as one role sees it at one instant, or the difference between two instants.
 import { api } from "./api.js";
 import { el, fail, full, icon, muted, shapeIcon, show, tag } from "./dom.js";
-import { SIGN, TAG, chips } from "./diff.js";
+import { SIGN, chips } from "./diff.js";
 import { Graph, idOf, overlay } from "./graph.js";
 import { t } from "./strings.js";
 
@@ -213,7 +213,7 @@ function nodeCard(o, label, key, n) {
 
 function story(h) {
   if (!h) return [muted(t("node.history_absent"))];
-  return [...h.events.map((e) => el("div", { class: "event" }, el("div", { class: "line" }, el("span", {}, full(e.at)), tag(`${SIGN[e.change]} ${t(`node.${e.change}`)}`, TAG[e.change])),
+  return [...h.events.map((e) => el("div", { class: "event" }, el("div", { class: "line" }, el("span", {}, full(e.at)), tag(`${SIGN[e.change]} ${t(`node.${e.change}`)}`, "mod")),
     Object.entries(e.fields || {}).map(([k, [a, b]]) => el("div", { class: "small" }, `${k}: `, el("s", {}, show(a)), " ", el("b", {}, show(b)))))),
   h.events.length ? "" : muted(t("node.history_none")), h.partial ? muted(t("node.history_partial")) : "", h.events.length ? el("p", { class: "muted small" }, t("node.entered")) : ""];
 }

@@ -5,7 +5,7 @@ description: >-
   audits as CronJobs, one set per graph. PostgreSQL (and Neo4j or Memgraph, if used) runs elsewhere.
 type: application
 version: 0.6.3
-appVersion: "0.20.1"
+appVersion: "0.20.2"
 home: https://github.com/workdd/governed-ontology
 sources:
   - https://github.com/workdd/governed-ontology
