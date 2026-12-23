@@ -63,7 +63,7 @@ claude mcp add mygraph -e ONTOLOGY_DSN='postgresql://...' -- uvx governed-ontolo
 # 然后在 Claude Code 中提出：fill in the descriptions for mygraph
 ```
 
-`quickstart` 会输出填好的 `claude mcp add` 命令，该命令以已安装 `governed-ontology` 为前提。使用 uv 时，请像上面那样在 `governed-ontology mcp` 前加上 `uvx`。
+`quickstart` 会输出填好的 `claude mcp add` 命令。
 
 - **数据库：** 普通 PostgreSQL 即可，无需扩展。登录账号需要能创建模式和角色（角色也可用 `--approver` 指定）。安装了 Apache AGE 扩展时，构建图谱需要超级用户，读取则不需要。
 - **读者：** 对表拥有 `SELECT` 权限的角色。

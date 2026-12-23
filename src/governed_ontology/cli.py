@@ -17,6 +17,7 @@ from . import infer as infer_mod
 from . import instants as instants_mod
 from . import source as source_mod
 from .judge import DEFAULT_MODEL as CLAUDE_MODEL
+from .launch import command
 from .spec import IDENT, Spec, SpecError, label_identity_changes
 from .spec import diff as spec_diff
 
@@ -444,8 +445,8 @@ def approve(dsn: str, graph: str, version: int, comment: str | None) -> None:
             raise click.ClickException(str(e)) from e
     click.echo(f"{graph} v{version}: {state}")
     if state == "certified":
-        click.echo(f"next: `governed-ontology apply --graph {graph}`, then "
-                   f"`governed-ontology load --graph {graph} --source SOURCE_DSN`; "
+        click.echo(f"next: `{command()} apply --graph {graph}`, then "
+                   f"`{command()} load --graph {graph} --source SOURCE_DSN`; "
                    "between the two, `status` calls the graph stale")
 
 
@@ -880,9 +881,9 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
     click.echo(
         f"\n{graph} is ready. Readers, and how many of its {of} labels each may read: "
         f"{', '.join(f'{r} {n}' for r, n in readers.items())}.\n"
-        f"Look at it in the browser, as each of them:\n\ngoverned-ontology start{here} --graph {graph}\n\n"
+        f"Look at it in the browser, as each of them:\n\n{command()} start{here} --graph {graph}\n\n"
         f"Connect an agent as one of them; it sees only what that role may read. This is {reader}:\n\n"
-        f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- governed-ontology mcp --graph {graph}"
+        f"claude mcp add {graph} -e ONTOLOGY_DSN='{as_reader}' -- {command()} mcp --graph {graph}"
         + (" --allow-propose\n\n"
            f"In Claude Code, ask: fill in the descriptions for {graph}\n"
            "It can only propose them, and only for labels its role may read"
@@ -890,7 +891,7 @@ def quickstart(ctx: click.Context, dsn: str, source: str | None, schemas: tuple[
         "This DSN switches your login to the reader role. For anyone else, give the agent their own login.\n"
         "When the source rows change, load them again"
         + (":" if source == dsn else ", with the address you gave as --source:") + "\n\n"
-        f"governed-ontology load{here} --graph {graph}{from_}\n\n"
+        f"{command()} load{here} --graph {graph}{from_}\n\n"
         f"Before others rely on {graph}: review {output}, set governance.approvers to real reviewers, and "
         "use `ontology propose` and `ontology approve` for the next version.")
 

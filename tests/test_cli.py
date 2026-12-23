@@ -8,6 +8,7 @@ import yaml
 from click.testing import CliRunner
 from psycopg.conninfo import make_conninfo
 
+from governed_ontology import launch
 from governed_ontology.cli import main
 
 pytestmark = pytest.mark.integration
@@ -414,6 +415,17 @@ def test_quickstart_goes_from_a_schema_to_an_mcp_command(database, tmp_path):
     again = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", "quickgraph",
                 "--no-llm-describe", "-o", str(tmp_path / "again.yaml"), ok=False)
     assert again.exit_code == 1 and "quickgraph already has versions" in again.output
+
+
+@pytest.mark.parametrize("graph, prefix, start", [
+    ("installedgraph", "/usr/local", ""), ("uvxgraph", "/home/ada/.cache/uv/archive-v0/9TBsPhgHBIkY3lfi", "uvx ")])
+def test_quickstart_prints_commands_that_work_as_pasted(database, tmp_path, monkeypatch, graph, prefix, start):
+    monkeypatch.setattr("sys.prefix", prefix)
+    monkeypatch.setattr(launch, "find_spec", lambda module: None)
+    out = run("quickstart", "--dsn", database, "--schema", "shop", "--graph", graph, "--no-llm-describe",
+              "-o", str(tmp_path / "g.yaml")).output
+    assert f"\n{start}governed-ontology start --dsn" in out and f"\n{start}governed-ontology load --dsn" in out
+    assert f"' -- {start}governed-ontology mcp --graph {graph}" in out
 
 
 def test_quickstart_stops_before_writing_when_the_schema_has_nothing_to_read(database, tmp_path):
